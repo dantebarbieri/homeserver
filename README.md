@@ -168,10 +168,29 @@ convention for new reservations: a wireless NIC takes `**9`, a wired NIC `**8`.
 
 | Device | Reservation | Name | Notes |
 |---|---|---|---|
-| **jiji** (Steam Machine) | `192.168.50.9` | `jiji.home.arpa` | Wi-Fi NIC `5C:BA:75:EA:85:9B`. SSH and a custom fastfetch logo are still to come |
+| **jiji** (Steam Machine) | `192.168.50.9` | `jiji.home.arpa` | Wi-Fi NIC `5C:BA:75:EA:85:9B`. Key-only SSH as `deck`; custom fastfetch logo ([below](#jiji-steamos-by-hand)) |
 
 The Studio's reservation and names are in [`macos/DECISIONS.md`](macos/DECISIONS.md).
 A new reservation applies when the device next renews its lease or reconnects.
+
+### Jiji (SteamOS) by hand
+
+Nothing here needs Developer Mode, but enabling SSH needed Desktop Mode once
+(Konsole: `passwd`, then `sudo systemctl enable --now sshd`). SteamOS's root is
+read-only; `/etc` is an overlay kept in `/var/lib/overlays/etc/upper`, and
+`/home` is untouched by updates, so all of this survives SteamOS updates.
+
+| Piece | Where | Remove |
+|---|---|---|
+| sshd enabled | `systemctl enable sshd` (in the `/etc` overlay) | `sudo systemctl disable --now sshd` |
+| Key-only login | `/etc/ssh/sshd_config.d/10-key-only.conf` (`PasswordAuthentication no`) | delete it, `sudo systemctl reload sshd` |
+| Mac's key | `~deck/.ssh/authorized_keys` | delete the line |
+| fastfetch | official release binary in `~deck/.local/bin/fastfetch` | delete it |
+| Logo and config | `~deck/.config/fastfetch/{jiji.txt,config.jsonc}` (truecolor `file-raw`, 34×28) | delete the folder |
+| Launch | `~deck/.bashrc` block between `>>> jiji fastfetch >>>` markers: first interactive shell, logo on top below 108 columns | delete the block |
+
+`deck`'s password is still needed for `sudo`. On the Mac, `ssh jiji` is a
+`Host jiji` entry in `~/.ssh/config` with `HostKeyAlias jiji`.
 
 ## Wake machines on the LAN
 
