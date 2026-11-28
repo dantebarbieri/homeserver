@@ -46,6 +46,7 @@ The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` b
 | LAN → DHCP Server → DNS Server | **Yes** |
 | Firewall → IPv6 Firewall inbound rules | **Yes** |
 | WAN → Virtual Server / Port Forwarding (IPv4) | No |
+| LAN → DHCP Server → Manual Assignment (adding a reservation) | No (2026-11-28: router stayed reachable after Apply) |
 
 ### External Projects (not in this repo)
 

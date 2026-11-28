@@ -159,6 +159,20 @@ routes by default. Checking these addresses from a machine already on the
 home LAN does not by itself prove subnet routing works. Do not shut down
 calcifer just to test it without a planned maintenance window.
 
+## LAN reservations and names
+
+Reservations are made by hand on the ASUS router (LAN → DHCP Server → Manual
+Assignment) and local names are AdGuard DNS rewrites under `home.arpa`
+(AdGuard UI → Filters → DNS rewrites). Neither is stored in Git. Dante's
+convention for new reservations: a wireless NIC takes `**9`, a wired NIC `**8`.
+
+| Device | Reservation | Name | Notes |
+|---|---|---|---|
+| **jiji** (Steam Machine) | `192.168.50.9` | `jiji.home.arpa` | Wi-Fi NIC `5C:BA:75:EA:85:9B`. SSH and a custom fastfetch logo are still to come |
+
+The Studio's reservation and names are in [`macos/DECISIONS.md`](macos/DECISIONS.md).
+A new reservation applies when the device next renews its lease or reconnects.
+
 ## Wake machines on the LAN
 
 [`wake`](https://github.com/dantebarbieri/wake) sends Wake-on-LAN magic
