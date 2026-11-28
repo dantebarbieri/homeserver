@@ -46,7 +46,7 @@ The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` b
 | LAN → DHCP Server → DNS Server | **Yes** |
 | Firewall → IPv6 Firewall inbound rules | **Yes** |
 | WAN → Virtual Server / Port Forwarding (IPv4) | No |
-| LAN → DHCP Server → Manual Assignment (adding a reservation) | No (2026-11-28: router stayed reachable after Apply) |
+| LAN → DHCP Server → Manual Assignment (adding a reservation) | Wi-Fi restarted when Jiji's reservation was applied (2026-11-28). A full router reboot was not confirmed. |
 
 ### External Projects (not in this repo)
 
