@@ -89,8 +89,8 @@ not an exit node: ordinary internet traffic stays on the client's network.
 
 If calcifer or SSO is down, No-Face still routes directly to the
 [ASUS router](https://192.168.50.1:8443/Main_Login.asp?redirct=false).
-Use the numeric address: `router.home.arpa` depends on calcifer's AdGuard
-and is not in the HTTPS certificate. `redirct=false` keeps the login page
+Use the numeric address for DNS-independent recovery; `router.home.arpa`
+is not in the HTTPS certificate. `redirct=false` keeps the login page
 from switching to `www.asusrouter.com`. Direct access presents the router's
 own certificate, not NPM's.
 
@@ -115,6 +115,10 @@ HTTP.
   Tailscale service must stay running when the Windows user signs out so
   RDP is available at the login screen. Keep Windows authentication and its
   RDP firewall rules; do not expose port 3389 on the internet.
+- **jiji:** native Linux static binaries and a boot-time systemd service,
+  without unlocking SteamOS's root filesystem. Keeps LAN DNS and ordinary
+  key-only SSH (`--accept-dns=false --accept-routes=false --ssh=false`);
+  see [Jiji's inventory](#jiji-steamos-by-hand).
 
 In the hosted admin console, disable key expiry for trusted infrastructure
 nodes that must remain reachable unattended (revoke lost devices promptly).
@@ -126,6 +130,15 @@ name, or as `<name>.<tailnet>.ts.net`. The same name works at home: peers on
 the LAN connect directly, not through a relay. calcifer and No-Face do not
 accept Tailscale DNS, so use the numeric addresses from `tailscale ip -4`
 there.
+
+The existing tailnet split-DNS rule for `home.arpa` uses No-Face
+(`100.94.21.37:53`). Its dedicated dnsmasq configuration,
+`/etc/tailnet-dns.conf`, returns the native Tailscale addresses for
+`calcifer`, `no-face`, `totoro`, `okkoto` and `jiji` under that suffix.
+AdGuard independently returns LAN addresses. Keep **Use Tailscale DNS**
+enabled on remote clients; existing saved profiles can use the same name
+on either network. This DNS service depends on No-Face, not calcifer;
+keep the native MagicDNS name or Tailscale IP as a fallback.
 
 From a remote client on cellular or another network, with only Tailscale
 connected, verify:
@@ -177,20 +190,47 @@ A new reservation applies when the device next renews its lease or reconnects.
 
 Nothing here needs Developer Mode, but enabling SSH needed Desktop Mode once
 (Konsole: `passwd`, then `sudo systemctl enable --now sshd`). SteamOS's root is
-read-only; `/etc` is an overlay kept in `/var/lib/overlays/etc/upper`, and
-`/home` is untouched by updates, so all of this survives SteamOS updates.
+still read-only; `/etc` is an overlay kept in `/var/lib/overlays/etc/upper`.
+The setup uses the writable `/etc`, `/var` and `/home` locations instead
+of modifying `/usr`; recheck the services after SteamOS upgrades.
 
 | Piece | Where | Remove |
 |---|---|---|
 | sshd enabled | `systemctl enable sshd` (in the `/etc` overlay) | `sudo systemctl disable --now sshd` |
 | Key-only login | `/etc/ssh/sshd_config.d/10-key-only.conf` (`PasswordAuthentication no`) | delete it, `sudo systemctl reload sshd` |
-| Mac's key | `~deck/.ssh/authorized_keys` | delete the line |
+| Admin keys | `~deck/.ssh/authorized_keys`: the eight admin keys declared in [`users.nix`](nixos/modules/users.nix), plus Calcifer's `~danteb/.ssh/id_ed25519.pub`; existing restrictions preserved | delete the relevant line |
+| Tailscale binaries | Official static release in `/var/lib/tailscale-bin/{tailscale,tailscaled}`; CLI symlink `~deck/.local/bin/tailscale` | stop the service, remove these files |
+| Tailscale service and state | `/etc/systemd/system/tailscaled.service`, enabled at boot; root-only `/var/lib/tailscale/` state | `sudo /var/lib/tailscale-bin/tailscale logout`, disable the service, delete its unit/state and remove the machine from the tailnet |
+| Tailnet DNS | No-Face's `/etc/tailnet-dns.conf`: `host-record=jiji.home.arpa,100.105.146.77` | remove that record and restart `com.danteb.tailnet-dns` |
 | fastfetch | official release binary in `~deck/.local/bin/fastfetch` | delete it |
 | Logo and config | `~deck/.config/fastfetch/{jiji.txt,config.jsonc}` (truecolor `file-raw`, 34×28) | delete the folder |
 | Launch | `~deck/.bashrc` block between `>>> jiji fastfetch >>>` markers: first interactive shell, logo on top below 108 columns | delete the block |
 
 `deck`'s password is still needed for `sudo`. On the Mac, `ssh jiji` is a
 `Host jiji` entry in `~/.ssh/config` with `HostKeyAlias jiji`.
+
+Keep the built-in `deck` username: SteamOS update authorization and the
+developer service refer to it explicitly. From other clients use
+`ssh deck@jiji.home.arpa` (port 22). In iPhone Termius, select the existing
+iPhone key, which is already in the admin key list. Private keys stay on
+their originating devices; Tailscale SSH is not enabled.
+Calcifer and Totoro also have Jiji's verified host key in their
+`~/.ssh/known_hosts` for `jiji`, `jiji.home.arpa` and its LAN IP.
+
+The key list is a snapshot, not automatically synchronized with NixOS.
+When adding or revoking an admin key, update Jiji too. The Studio key
+retains its LAN-only restriction; service/tunnel keys are not admin keys.
+The pre-expansion backup is `~deck/.ssh/authorized_keys.before-jiji-devices`.
+
+Tailscale was installed from the checksum-verified `1.104.7` amd64 static
+release. It is not managed by pacman or updated automatically: verify a new
+official release, replace the two root-owned binaries, then restart
+`tailscaled`. The service follows the upstream static-release unit with
+binary paths moved under `/var/lib`, leaving `/usr` untouched. Verify it
+after SteamOS upgrades; a working service now is not a future-update test.
+Re-enrolling Jiji with a different Tailscale IP also requires updating the
+No-Face DNS record. Disable node key expiry in the Tailscale admin console
+if unattended access must not require periodic re-authentication.
 
 ## Wake machines on the LAN
 

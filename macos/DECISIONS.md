@@ -263,6 +263,9 @@ For everyday use Dante also chose public, admins-only Authelia portals for
 the modem and router on calcifer, like IPMI; these do not replace the
 No-Face recovery routes.
 
+**Intent** (*Dante*, 2026-11-28): use `jiji.home.arpa` both at home and over
+Tailscale, like the other computers.
+
 **Current**
 
 - Open-source `tailscaled` from Homebrew, installed as the boot-time
@@ -279,10 +282,20 @@ No-Face recovery routes.
   - `192.168.50.50/32`: the server's BMC (approved 2026-11-21);
   - `192.168.50.1/32`: the ASUS router's web UI;
   - `192.168.100.1/32`: the ARRIS SURFboard S33 cable modem's web UI.
-- The admin console's split DNS sends `home.arpa` to No-Face, which resolves
-  it with its own resolvers: calcifer's AdGuard, then `1.1.1.1` (which can't
-  answer `home.arpa`). `router.home.arpa` therefore only works remotely while
-  calcifer is up; the README gives the numeric fallback.
+- The admin console's split DNS sends `home.arpa` to No-Face's dedicated
+  dnsmasq on `100.94.21.37:53`, managed by the boot-time
+  `com.danteb.tailnet-dns` LaunchDaemon. `/etc/tailnet-dns.conf` uses
+  `no-resolv`/`no-hosts`, serves only this local zone and does not forward
+  queries to calcifer or public DNS. Computer records (`calcifer`, `no-face`,
+  `totoro`, `okkoto`, `jiji`) return their native Tailscale IPs; router, BMC
+  and modem records return their routed LAN IPs. AdGuard separately serves
+  the LAN view. Jiji's record was added as `100.105.146.77` on 2026-11-28;
+  no existing record or advertised subnet route changed.
+  DNS config backup: `/etc/tailnet-dns.conf.before-jiji-20261128`.
+  This name service depends on No-Face, not calcifer; keep the numeric
+  recovery addresses in the README for when DNS is unavailable.
+  Jiji runs its own native Tailscale client, not another subnet route
+  through the Studio.
 - No NAT, IP forwarding or pf rules are needed: on macOS `tailscaled` serves
   subnet routes through its userspace network stack, so the targets see
   ordinary connections from `192.168.50.80`. Verified from DANTE-PC: its route
@@ -716,6 +729,7 @@ keeping storage, databases, *arr apps, DNS, NPM and auth on the server.
 | Bazarr forwarding account | `_bazarr`, `/etc/ssh/sshd_config.d/002-bazarr-forwarding.conf`, `/etc/ssh/bazarr-forwarding-keys`, membership in `com.apple.access_ssh` | [Transport removal](ai/README.md#bazarr-transport-and-cutover) |
 | Maintenance forwarding account | `_arrmaint`, `/etc/ssh/sshd_config.d/003-arr-maint-forwarding.conf`, `/etc/ssh/arr-maint-forwarding-keys`, membership in `com.apple.access_ssh` | [Transport removal](ai/README.md#ollama-transport) |
 | Tailscale | `com.tailscale.tailscaled`, `/usr/local/bin/tailscaled`, state in `/Library/Tailscale/`; Homebrew `tailscale` | `sudo tailscale logout`, `sudo tailscaled uninstall-system-daemon`, `brew uninstall tailscale`, delete the machine in the admin console |
+| Tailnet `home.arpa` DNS | `/etc/tailnet-dns.conf`, `/Library/LaunchDaemons/com.danteb.tailnet-dns.plist`, `/var/log/tailnet-dns.log`; Homebrew `dnsmasq` | Remove/change the tailnet split-DNS rule first, then boot out the LaunchDaemon and remove its files |
 | wake | `/usr/local/bin/wake`, `com.danteb.wake-update` (`/Library/LaunchDaemons/com.danteb.wake-update.plist`), `/var/log/wake-update.log` | `curl -fsSL https://raw.githubusercontent.com/dantebarbieri/wake/main/install/install.sh \| sudo sh -s -- --uninstall` |
 | Tunnel and mounts | `com.danteb.studio-transfer`; mounts under `/private/var/lib/studio-worker/mounts/` | Unmount, `bootout`, delete the plist |
 | Native Tdarr node (installed, paused until the cutover) | `com.danteb.studio-tdarr` (plist in `/Library/LaunchDaemons`), the launcher and session script `/Library/PrivilegedHelperTools/com.danteb.studio-tdarr-{launcher,session}`, `/var/log/studio-tdarr`, worker `tdarr/` (node, `Custom/` modules and any `Custom.superseded.*` the installer moved aside), the launcher's Full Disk Access entry in System Settings | `sudo bash macos/install/install-tdarr-node.sh --stop` boots it out, disables it, waits up to a minute for the node, its encoders and any share probe to exit and lists whatever is left (exit 3). To remove it, delete those files (`Custom.superseded.*` is root-owned and needs `sudo`) and the launcher's Full Disk Access entry; optionally `sudo launchctl enable system/com.danteb.studio-tdarr` to clear the disabled flag |
