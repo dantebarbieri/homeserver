@@ -530,6 +530,46 @@ separately; no snapshot trigger, denied-auth retry or unrelated repair
 belongs to this rollout. Wiki publication remains serialized after
 core release; fetch no unpublished catalog inputs.
 
+### Final public 1.0.1.5 wiki catalog pin
+
+Map PR78 source `a02c7474115801b89315513eb95f777bde997aba` follows
+accepted wiki PR88 publication `5dd5793528d0d4d29b837dcb2c09f58907eb47f7`
+(691 texts,35 required parses,26 existing Files/history preserved).
+Only Version1.0.1.5/revision9500 is added to the bundled catalog:
+556 titles, no removals, wiki/image verification date2026-11-29.
+Legacy Version0.9.9.7/revision9263 still redirects to Version1.0.0.0.
+The separately serialized wiki content window released14:48:36Z.
+
+Latest1.0.1.5/noBeta, area13 advice and historical fallback, shield gates,
+selected spider, all404 PNGs/mappings/attribution and reviewed nginx1.30
+security baseline remain unchanged. Both targets rebuild because uploads
+copies updated `src`; no API/config, migration, File import, proxy,
+authentication, storage or other runtime change is required.
+
+Acceptance uses `1015-final-bundle.json`, SHA-256
+`571ba66f974b911706fa73661214655d0651af11d5a200eaf276111a76148213`:
+418 distribution files plus unchanged nginx `50x.html`,417 precache
+entries and cache `d2aef7d45b`. Contract SHA-256
+`a5d99d2de36447c84ca16cae9639d17aedf691bff22fdb5a0078af6daa6565d2`
+records accepted catalog/version/date and unchanged exact advice/shield/
+geometry literals in both bundles.
+
+| Asset | SHA-256 |
+|---|---|
+| `app.e11b10536b.js` | `e11b10536b7c224d06881ea859c85c20fb72d0abd2f86a6c05f4fb8040655326` |
+| `edit.0774e606cf.js` | `0774e606cf874e26a56543c210a17b63b00f709d3ffeff0c8975f5bf0701b0fc` |
+
+This pin is not a live claim or guard waiver. Require normal exact
+candidate review/CI and merged-main CI, fresh whole-clean canonical/
+origin, current runtime/full contracts/exclusive NPM and no conflicting
+writer/window. Preserve acceptedf9632de core images as rollback and
+historical acceptance/failure records. Sole uploads-then-web activation
+requires full IPv4/IPv6 size/SHA verification, independent418-file/
+catalog/gate/geometry proof, one new sharing/identity lifecycle and
+unchanged691 wiki revisions plus26 File metadata/served hashes before
+explicit release. Account scheduled read-only checks separately; no
+snapshot trigger, denied-auth retry or unrelated repair belongs here.
+
 ### Historical beta-wiki acceptance identifiers
 
 Expected predecessor beta-wiki Deno 2.9.7 build identifiers (compare the actual image and live bytes,
