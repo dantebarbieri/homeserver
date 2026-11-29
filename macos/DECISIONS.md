@@ -354,6 +354,11 @@ wakes Jiji in the room when a tweak is needed.
   answered in 1.0s. Overnight standby and shutdown wake remain untested.
   Setup, rollback and the remote invocation are in the
   [Jiji sleep/wake runbook](../README.md#sleep-and-wake).
+- **Dante's choice:** `wake jiji --sleep` should go through Steam's own sleep
+  handler rather than bypass it with `sudo systemctl suspend`. In `wake`
+  0.1.7 the sender asks Jiji's running client to handle a short power-button
+  press over SSH, without sudo. Plain `wake jiji`, Jiji's idle timer and
+  HDMI-CEC settings are unchanged. See the runbook above for trial results.
 
 ## Offload speech-to-text (Whisper)
 

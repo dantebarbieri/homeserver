@@ -301,20 +301,32 @@ service was needed. To undo, run the same modify command with `default`
 instead of `magic`, then reapply. This is per connection: configure a new
 Wi-Fi profile separately and recheck after SteamOS upgrades.
 
-With `wake` 0.1.5 or later:
+With `wake` 0.1.7 or later:
 
 ```bash
 wake jiji                  # on the LAN: wake over Wi-Fi and wait for SSH
 ssh no-face 'wake jiji'    # away from home: send the wake packet from the LAN
-wake jiji --sleep          # request suspend over SSH as deck@jiji.home.arpa
+wake jiji --sleep          # ask Steam to sleep over SSH as deck@jiji.home.arpa
 ```
 
-The sleep command works from a terminal with an authorized SSH key and
-access to `jiji.home.arpa`; no `Host jiji` alias is needed. It reports whether
-Jiji accepted the request, not whether it stayed asleep. In 0.1.6 the prompt
-still shows sudo asterisks, but there is no systemd broadcast or routine SSH
-disconnect notice. In a live LAN test, SSH returned in one second after waking;
-the boot ID was unchanged and the kernel's completed suspend count advanced.
+The sleep command needs an authorized SSH key and access to
+`jiji.home.arpa`; no `Host jiji` alias is needed. Starting in 0.1.7, it asks
+the running Steam client to handle `steam://shortpowerpress`. It checks for
+`deck`'s Steam process and `~/.steam/steam.pipe`, then runs the launcher as
+a transient user service. No sudo password is needed and there is no fallback
+to `systemctl suspend`. Success means the launcher exited successfully, not
+that Jiji is asleep: Steam can defer sleep, for example to finish downloads.
+If SSH disconnects before returning a status, the result is unconfirmed.
+
+**Immediate-wake investigation.** Direct `systemctl` sleeps woke again after
+2-3 seconds on 2026-11-29. Steam's one-hour idle timer later suspended Jiji
+at 16:15:54 CST; it stayed asleep until the deliberate Wi-Fi wake at 17:31:22.
+A separate Steam short-power-press trial with the TV confirmed on logged
+`Issuing Suspend Command` at 17:37:57, then SSH remained unreachable throughout
+the two-minute observation. One successful trial does not rule out a CEC wake
+race. Sleep/CEC settings and idle timers remain unchanged. Versions 0.1.5-0.1.6
+use the older sudo/systemctl sleep path; update the sender to use Steam-managed
+sleep.
 
 On senders still running 0.1.4, use
 `wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60`.
