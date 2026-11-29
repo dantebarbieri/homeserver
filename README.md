@@ -255,13 +255,14 @@ needed: group key rotation on the 6 GHz radios is turned off (below).
 
 **Router: no group key rotation on 6 GHz.** A sleeping Wi-Fi client has to
 stay associated for a magic packet to reach it. The router used to rotate
-the broadcast (group) key hourly, and Jiji's sleeping adapter can't complete
-that handshake. Its log showed `wl1.1: Deauth_ind 5C:BA:75:EA:85:9B, …
+the broadcast (group) key hourly, and Jiji did not complete that handshake
+while asleep. Its log showed `wl1.1: Deauth_ind 5C:BA:75:EA:85:9B, …
 reason: Group key update timeout (10)` 15 minutes into a 2-hour sleep, at
-the first rotation; after that no magic packet could reach Jiji. The adapter
-itself stayed powered (no firmware reload on resume). Short sleeps that
-crossed no rotation always woke, and Ethernet has no association or key to
-lose. On 2026-11-29 the rotation was set to `0` (never rotate) on both
+the first rotation; after that no magic packet could reach Jiji. This
+identifies the lost association, not whether the adapter powered off or why
+its rekey offload failed. Earlier short tests crossed no rotation and woke;
+Ethernet has no Wi-Fi association or key to lose. On 2026-11-29 the interval
+was set to `0` (no periodic rotation) on both
 6 GHz radios over the router's SSH (`ssh router`, port 2882). With
 Smart Connect and the main SSID managed as an SDN network, the web UI hides
 this field and its Save skips it:
@@ -273,9 +274,12 @@ service restart_wireless   # restarts Wi-Fi; no router reboot (uptime continued)
 grep -E '^(bss|ssid|wpa_group_rekey)=' /tmp/wl1_hapd.conf /tmp/wl2_hapd.conf
 ```
 
-The check should show `wpa_group_rekey=0` for `Aggies R Us`. hostapd starts
-no rekey timer at 0. To undo, set `3600` (the previous value) and restart
-Wi-Fi again. The 2.4/5 GHz radios (`wl0`, `wl3`) still rotate hourly. Check
+The post-restart readback showed `wpa_group_rekey=0` for `Aggies R Us` on
+both `wl1.1` and `wl2.1`, in the configuration files used by the running
+hostapd processes. hostapd starts no periodic rekey timer at 0. This disables
+periodic group-key refresh for all clients on these 6 GHz radios, not just
+Jiji. To undo, set `3600` (the previous value) and restart Wi-Fi again.
+The 2.4/5 GHz radios (`wl0`, `wl3`) still rotate hourly. Check
 the setting after router firmware updates. Router syslog (`/jffs/syslog.log`,
 CST) shows each client's deauth reason via `wlceventd`.
 

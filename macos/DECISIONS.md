@@ -347,7 +347,9 @@ wakes Jiji in the room when a tweak is needed.
   alone; the network wake also turned on the TV. A 2-hour sleep then failed
   to wake: the router's hourly group key rotation deauthenticated the
   sleeping Jiji (`Group key update timeout`). Rotation on the 6 GHz radios
-  was set to 0 (never) on 2026-11-29. Long sleeps haven't been retested since;
+  was set to 0 (no periodic rotation) on 2026-11-29; a post-restart readback
+  confirmed 0 for the main SSID on both radios in the running hostapd
+  processes' configuration files. Long sleeps haven't been retested since;
   shutdown wake has not been verified. Setup,
   rollback and the remote invocation are in the
   [Jiji sleep/wake runbook](../README.md#sleep-and-wake).
