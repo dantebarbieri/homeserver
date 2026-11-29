@@ -335,6 +335,18 @@ wakes Jiji in the room when a tweak is needed.
   disconnected and the PC was on Wi-Fi (`.190`), so a magic packet could not
   wake it. No-Face itself can only be woken from sleep (never from shutdown),
   and `pmset` has `sleep 0`, so its preset mostly reports status.
+- Jiji can now be woken over Wi-Fi from No-Face with
+  `wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60`; it is not yet a
+  preset, so `wake all` does not include it. Jiji's saved NetworkManager
+  profile has `802-11-wireless.wake-on-wlan=magic`. On 2026-11-29 this
+  survived a reboot, then resumed the same boot from `s2idle` with SSH
+  answering about one second after the packet; No-Face could reach its
+  Tailscale SSH port afterward too. No additional Studio daemon, scheduled
+  job, router change or cable was needed. Jiji's existing sleep and CEC
+  settings were left alone; the network wake also turned on the TV.
+  Shutdown and overnight standby wake have not been verified. Setup,
+  rollback and the remote invocation are in the
+  [Jiji sleep/wake runbook](../README.md#sleep-and-wake).
 
 ## Offload speech-to-text (Whisper)
 

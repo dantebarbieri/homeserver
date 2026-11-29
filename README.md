@@ -181,7 +181,7 @@ convention for new reservations: a wireless NIC takes `**9`, a wired NIC `**8`.
 
 | Device | Reservation | Name | Notes |
 |---|---|---|---|
-| **jiji** (Steam Machine) | `192.168.50.9` | `jiji.home.arpa` | Wi-Fi NIC `5C:BA:75:EA:85:9B`. Key-only SSH as `deck`; custom fastfetch logo ([below](#jiji-steamos-by-hand)); off the network while asleep ([below](#sleep-and-wake)) |
+| **jiji** (Steam Machine) | `192.168.50.9` | `jiji.home.arpa` | Wi-Fi NIC `5C:BA:75:EA:85:9B`. Key-only SSH as `deck`; custom fastfetch logo ([below](#jiji-steamos-by-hand)); Wi-Fi wake from sleep ([below](#sleep-and-wake)) |
 
 The Studio's reservation and names are in [`macos/DECISIONS.md`](macos/DECISIONS.md).
 A new reservation applies when the device next renews its lease or reconnects.
@@ -202,6 +202,7 @@ of modifying `/usr`; recheck the services after SteamOS upgrades.
 | Tailscale binaries | Official static release in `/var/lib/tailscale-bin/{tailscale,tailscaled}`; CLI symlink `~deck/.local/bin/tailscale` | stop the service, remove these files |
 | Tailscale service and state | `/etc/systemd/system/tailscaled.service`, enabled at boot; root-only `/var/lib/tailscale/` state | `sudo /var/lib/tailscale-bin/tailscale logout`, disable the service, delete its unit/state and remove the machine from the tailnet |
 | Tailnet DNS | No-Face's `/etc/tailnet-dns.conf`: `host-record=jiji.home.arpa,100.105.146.77` | remove that record and restart `com.danteb.tailnet-dns` |
+| Wi-Fi wake | Saved NetworkManager Wi-Fi profile: `802-11-wireless.wake-on-wlan=magic` | restore `default` and reapply the profile ([below](#sleep-and-wake)) |
 | fastfetch | official release binary in `~deck/.local/bin/fastfetch` | delete it |
 | Logo and config | `~deck/.config/fastfetch/{jiji.txt,config.jsonc}` (truecolor `file-raw`, 34×28) | delete the folder |
 | Launch | `~deck/.bashrc` block between `>>> jiji fastfetch >>>` markers: first interactive shell, logo on top below 108 columns | delete the block |
@@ -234,17 +235,50 @@ if unattended access must not require periodic re-authentication.
 
 #### Sleep and wake
 
-Jiji keeps SteamOS's stock sleep, wake and HDMI-CEC behavior. Nothing here
-changes its power settings or adds scheduled jobs; the front light bar has its
+Jiji keeps SteamOS's normal sleep and HDMI-CEC behavior. Wi-Fi magic packets
+add a wake source without changing idle sleep timers or adding scheduled jobs;
+the front light bar has its
 own brightness and colour setting (Settings → Customization, per Valve's
 [Steam Machine LED page](https://help.steampowered.com/en/faqs/view/6945-03B8-1EC9-0237)).
 
-While asleep Jiji is off the network: no ping, SSH cannot connect, and
-Tailscale lists it offline (seen 2026-11-29), even though `sshd` and
-`tailscaled` are enabled. A timeout from `ssh jiji` overnight is expected, not
-a broken service. Jiji is Wi-Fi only and no cable can be run to it, so there
-is no Wake-on-LAN path and `wake` has no `jiji` preset; wake it in the room
-(front button, or the TV if its CEC wake setting is on) before connecting.
+While asleep, SSH and Tailscale cannot answer even though their services are
+enabled. The Wi-Fi adapter can still listen for a magic packet and resume
+the system. Jiji's Qualcomm QCNFA765 (`ath11k_pci`) successfully woke from
+`s2idle` on 2026-11-29, including after a reboot: SSH answered about one
+second after the packet, and the boot ID stayed unchanged across sleep.
+No Ethernet cable, router changes or keep-awake workaround are needed.
+
+The setting is saved on the Wi-Fi connection, not just applied with `iw`.
+To reproduce it on an awake Jiji:
+
+```bash
+profile=$(nmcli -g GENERAL.CON-UUID device show wlan0)
+sudo nmcli connection modify uuid "$profile" 802-11-wireless.wake-on-wlan magic
+sudo nmcli device reapply wlan0
+nmcli -f 802-11-wireless.wake-on-wlan connection show uuid "$profile"
+iw phy phy0 wowlan show
+cat /sys/class/net/wlan0/device/power/wakeup
+```
+
+The checks should show `0x8 (magic)`, magic-packet wake enabled, and `enabled`.
+These survived the reboot automatically; no sysfs startup script or extra
+service was needed. To undo, run the same modify command with `default`
+instead of `magic`, then reapply. This is per connection: configure a new
+Wi-Fi profile separately and recheck after SteamOS upgrades.
+
+From a client with the SSH aliases, wake Jiji through the existing LAN sender:
+
+```bash
+ssh no-face 'wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60'
+ssh jiji
+```
+
+There is no `jiji` preset in `wake` yet; the raw MAC invocation is supported.
+Over Tailscale, SSH reaches No-Face, which sends the broadcast on the LAN;
+Tailscale itself does not forward the magic packet. **The network wake also
+turned on the TV through the unchanged CEC settings.** This was verified from
+short sleeps, not shutdown or overnight standby. If it does not wake, use the
+front button, controller or TV's CEC wake before connecting.
 
 ## Wake machines on the LAN
 
