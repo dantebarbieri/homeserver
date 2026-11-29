@@ -335,9 +335,10 @@ wakes Jiji in the room when a tweak is needed.
   disconnected and the PC was on Wi-Fi (`.190`), so a magic packet could not
   wake it. No-Face itself can only be woken from sleep (never from shutdown),
   and `pmset` has `sleep 0`, so its preset mostly reports status.
-- Jiji can now be woken over Wi-Fi from No-Face with
-  `wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60`; it is not yet a
-  preset, so `wake all` does not include it. Jiji's saved NetworkManager
+- Jiji can be woken over Wi-Fi from No-Face with `wake jiji` starting in
+  0.1.5, which also includes Jiji in `wake all`. Until the Studio's installed
+  copy updates, 0.1.4 supports the same wake via
+  `wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60`. Jiji's saved NetworkManager
   profile has `802-11-wireless.wake-on-wlan=magic`. On 2026-11-29 this
   survived a reboot, then resumed the same boot from `s2idle` with SSH
   answering about one second after the packet; No-Face could reach its

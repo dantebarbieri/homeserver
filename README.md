@@ -198,6 +198,7 @@ of modifying `/usr`; recheck the services after SteamOS upgrades.
 |---|---|---|
 | sshd enabled | `systemctl enable sshd` (in the `/etc` overlay) | `sudo systemctl disable --now sshd` |
 | Key-only login | `/etc/ssh/sshd_config.d/10-key-only.conf` (`PasswordAuthentication no`) | delete it, `sudo systemctl reload sshd` |
+| Sudo password feedback | `/etc/sudoers.d/90-deck-pwfeedback`: `Defaults:deck pwfeedback` (root-owned, mode `0440`) | `sudo rm /etc/sudoers.d/90-deck-pwfeedback`, then `sudo visudo -c` |
 | Admin keys | `~deck/.ssh/authorized_keys`: the eight admin keys declared in [`users.nix`](nixos/modules/users.nix), plus Calcifer's `~danteb/.ssh/id_ed25519.pub`; existing restrictions preserved | delete the relevant line |
 | Tailscale binaries | Official static release in `/var/lib/tailscale-bin/{tailscale,tailscaled}`; CLI symlink `~deck/.local/bin/tailscale` | stop the service, remove these files |
 | Tailscale service and state | `/etc/systemd/system/tailscaled.service`, enabled at boot; root-only `/var/lib/tailscale/` state | `sudo /var/lib/tailscale-bin/tailscale logout`, disable the service, delete its unit/state and remove the machine from the tailnet |
@@ -207,8 +208,11 @@ of modifying `/usr`; recheck the services after SteamOS upgrades.
 | Logo and config | `~deck/.config/fastfetch/{jiji.txt,config.jsonc}` (truecolor `file-raw`, 34×28) | delete the folder |
 | Launch | `~deck/.bashrc` block between `>>> jiji fastfetch >>>` markers: first interactive shell, logo on top below 108 columns | delete the block |
 
-`deck`'s password is still needed for `sudo`. On the Mac, `ssh jiji` is a
-`Host jiji` entry in `~/.ssh/config` with `HostKeyAlias jiji`.
+`deck`'s password is still needed for `sudo`; its prompt shows asterisks in
+local terminals and SSH sessions with a TTY (`ssh -t`). The deck-only
+`pwfeedback` rule was validated with `visudo` before and after installation;
+it changes password display, not authorization. On the Mac, `ssh jiji` is
+a `Host jiji` entry in `~/.ssh/config` with `HostKeyAlias jiji`.
 
 Keep the built-in `deck` username: SteamOS update authorization and the
 developer service refer to it explicitly. From other clients use
@@ -266,15 +270,23 @@ service was needed. To undo, run the same modify command with `default`
 instead of `magic`, then reapply. This is per connection: configure a new
 Wi-Fi profile separately and recheck after SteamOS upgrades.
 
-From a client with the SSH aliases, wake Jiji through the existing LAN sender:
+With `wake` 0.1.5 or later:
 
 ```bash
-ssh no-face 'wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60'
-ssh jiji
+wake jiji                  # on the LAN: wake over Wi-Fi and wait for SSH
+ssh no-face 'wake jiji'    # away from home: send the wake packet from the LAN
+wake jiji --sleep          # request suspend over SSH as deck@jiji.home.arpa
 ```
 
-There is no `jiji` preset in `wake` yet; the raw MAC invocation is supported.
-Over Tailscale, SSH reaches No-Face, which sends the broadcast on the LAN;
+The sleep command works from a terminal with an authorized SSH key and
+access to `jiji.home.arpa`; no `Host jiji` alias is needed. It reports whether
+Jiji accepted the request, not whether it stayed asleep. In 0.1.6 the prompt
+still shows sudo asterisks, but there is no systemd broadcast or routine SSH
+disconnect notice. In a live LAN test, SSH returned in one second after waking;
+the boot ID was unchanged and the kernel's completed suspend count advanced.
+
+On senders still running 0.1.4, use
+`wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60`.
 Tailscale itself does not forward the magic packet. **The network wake also
 turned on the TV through the unchanged CEC settings.** This was verified from
 short sleeps, not shutdown or overnight standby. If it does not wake, use the
@@ -285,7 +297,7 @@ front button, controller or TV's CEC wake before connecting.
 [`wake`](https://github.com/dantebarbieri/wake) sends Wake-on-LAN magic
 packets to the machines in the house. It is installed on calcifer (from the
 flake input in `nixos/flake.nix`, via `nixos/modules/users.nix`), No-Face and
-the Windows PC, and always skips the machine it runs on. Over Tailscale, SSH
+the Windows PC, and skips the machine it runs on when waking. Over Tailscale, SSH
 to No-Face to wake the PC even while calcifer is down.
 
 ```bash
@@ -293,7 +305,7 @@ wake pc            # send the packet
 wake pc --wait     # ...and wait (up to 120 s) until RDP answers
 wake all -w 60     # every other machine
 wake status        # which machines are up
-wake list          # presets: pc, no-face, calcifer
+wake list          # presets in 0.1.5+: totoro (pc), no-face, calcifer, jiji
 ```
 
 - **pc** (`74:56:3C:B4:F5:4E`, RDP on `192.168.50.180:3389`): its **Ethernet
