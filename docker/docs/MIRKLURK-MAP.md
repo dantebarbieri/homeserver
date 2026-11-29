@@ -486,6 +486,50 @@ checks against the identifiers above, `/api/config` 200 and keyless
 1dd155d images (web `sha256:18f6b08eec6c…`, uploads `sha256:7243a9774f79…`)
 as rollback under `rollback-1dd155d-20261126-3b0c3b8`.
 
+### Public 1.0.1.5 core pin
+
+Map PR77 source `f9632de326262c4ede4b3ab0d146cfe63272b8f4` advances
+Latest to 1.0.1.5, with no active Beta. It is not a rules alias: under
+selected 1.0.1.5 rules, area-13 Vile Bulb inspection no longer promises
+revisit replenishment. Exterior and interior inspection pass the saved
+area type; earlier versions and other/unknown contexts retain the old
+advice. Existing plants and mixed occupants are shown as saved, never
+purged, replaced or regrown. A 1.0.1.0 save offers the Latest switch.
+No real 1.0.1.5 revisit/gameplay fixture is claimed.
+
+Catalog555 and verified date2026-11-26 remain the accepted 1.0.1 wiki
+baseline until separate wiki publication and mandatory final catalog
+refresh. All404 PNGs, attribution, shield gates, underground classification
+and selected spider geometry are unchanged. Both targets rebuild because
+uploads copies `src`; the reviewed nginx1.30 security base and smoke
+floor1.30.8 remain unchanged. No API/config, migration, File import,
+storage, authentication or proxy change is required.
+
+Acceptance uses `1015-core-bundle.json`, SHA-256
+`84320e99a771375fd09fb24edbce7d71b22655c8ba69b7d3be57ea871ce7a7f8`:
+418 distribution files plus unchanged nginx `50x.html`,417 precache
+entries and cache `874ed0bb8e`. Contract SHA-256
+`f78919ef4e5dc4f45cca3560666445845e8dce9e95b725efcd3e2d5a1fc1f14b`
+records exact advice/shield predicates and geometry in both bundles.
+
+| Asset | SHA-256 |
+|---|---|
+| `app.8d50e7cf6f.js` | `8d50e7cf6fdca997c253dd2a4e0aaa64b8d548f3a0bf6de27bd2984de57e52e8` |
+| `edit.d988e28b3c.js` | `d988e28b3ca55ae84ccd6ae2d156f84740f605aed379312f01c107b75eb6cb88` |
+| `sw.js` | `77ffb16c5ae43627d05a2ce0fec38e620402e82e4e6375402d7e2213cd0f18ca` |
+
+This pin is not a live claim or guard waiver. Require normal exact-source
+review/candidate CI/merged-main CI and fresh whole-clean canonical state,
+current runtime/mounts/hardening, exclusive NPM trust and no conflicting
+writer/window. Preserve actual accepted3b0c3b8 images as rollback and
+all prior evidence. Sole uploads-then-web activation requires full
+IPv4/IPv6 sizes/SHA, independent418-file/advice/gate/geometry acceptance,
+one new sharing/identity lifecycle and unchanged690 wiki revisions plus
+26 Files before explicit release. Account scheduled read-only checks
+separately; no snapshot trigger, denied-auth retry or unrelated repair
+belongs to this rollout. Wiki publication remains serialized after
+core release; fetch no unpublished catalog inputs.
+
 ### Historical beta-wiki acceptance identifiers
 
 Expected predecessor beta-wiki Deno 2.9.7 build identifiers (compare the actual image and live bytes,
