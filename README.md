@@ -250,7 +250,34 @@ enabled. The Wi-Fi adapter can still listen for a magic packet and resume
 the system. Jiji's Qualcomm QCNFA765 (`ath11k_pci`) successfully woke from
 `s2idle` on 2026-11-29, including after a reboot: SSH answered about one
 second after the packet, and the boot ID stayed unchanged across sleep.
-No Ethernet cable, router changes or keep-awake workaround are needed.
+No Ethernet cable or keep-awake workaround is needed. One router setting is
+needed: group key rotation on the 6 GHz radios is turned off (below).
+
+**Router: no group key rotation on 6 GHz.** A sleeping Wi-Fi client has to
+stay associated for a magic packet to reach it. The router used to rotate
+the broadcast (group) key hourly, and Jiji's sleeping adapter can't complete
+that handshake. Its log showed `wl1.1: Deauth_ind 5C:BA:75:EA:85:9B, …
+reason: Group key update timeout (10)` 15 minutes into a 2-hour sleep, at
+the first rotation; after that no magic packet could reach Jiji. The adapter
+itself stayed powered (no firmware reload on resume). Short sleeps that
+crossed no rotation always woke, and Ethernet has no association or key to
+lose. On 2026-11-29 the rotation was set to `0` (never rotate) on both
+6 GHz radios over the router's SSH (`ssh router`, port 2882). With
+Smart Connect and the main SSID managed as an SDN network, the web UI hides
+this field and its Save skips it:
+
+```bash
+for k in wl1 wl1.1 wl2 wl2.1; do nvram set ${k}_wpa_gtk_rekey=0; done
+nvram commit
+service restart_wireless   # restarts Wi-Fi; no router reboot (uptime continued)
+grep -E '^(bss|ssid|wpa_group_rekey)=' /tmp/wl1_hapd.conf /tmp/wl2_hapd.conf
+```
+
+The check should show `wpa_group_rekey=0` for `Aggies R Us`. hostapd starts
+no rekey timer at 0. To undo, set `3600` (the previous value) and restart
+Wi-Fi again. The 2.4/5 GHz radios (`wl0`, `wl3`) still rotate hourly. Check
+the setting after router firmware updates. Router syslog (`/jffs/syslog.log`,
+CST) shows each client's deauth reason via `wlceventd`.
 
 The setting is saved on the Wi-Fi connection, not just applied with `iw`.
 To reproduce it on an awake Jiji:
@@ -289,8 +316,10 @@ On senders still running 0.1.4, use
 `wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60`.
 Tailscale itself does not forward the magic packet. **The network wake also
 turned on the TV through the unchanged CEC settings.** This was verified from
-short sleeps, not shutdown or overnight standby. If it does not wake, use the
-front button, controller or TV's CEC wake before connecting.
+short sleeps, not shutdown or overnight standby. A 2-hour sleep failed to wake
+before the router fix; a long sleep has not been retested since. If it does
+not wake, use the front button, controller or TV's CEC wake before
+connecting.
 
 ## Wake machines on the LAN
 

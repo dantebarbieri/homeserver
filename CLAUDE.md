@@ -47,6 +47,7 @@ The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` b
 | Firewall → IPv6 Firewall inbound rules | **Yes** |
 | WAN → Virtual Server / Port Forwarding (IPv4) | No |
 | LAN → DHCP Server → Manual Assignment (adding a reservation) | Wi-Fi restarted when Jiji's reservation was applied (2026-11-28). A full router reboot was not confirmed. |
+| 6 GHz group key rotation (`wl1`/`wl2`[`.1`]`_wpa_gtk_rekey`) via `ssh router` (port 2882), `nvram commit` and `service restart_wireless` | No. Only Wi-Fi restarted; router uptime kept counting (2026-11-29) |
 
 ### External Projects (not in this repo)
 

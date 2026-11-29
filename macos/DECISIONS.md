@@ -343,9 +343,12 @@ wakes Jiji in the room when a tweak is needed.
   survived a reboot, then resumed the same boot from `s2idle` with SSH
   answering about one second after the packet; No-Face could reach its
   Tailscale SSH port afterward too. No additional Studio daemon, scheduled
-  job, router change or cable was needed. Jiji's existing sleep and CEC
-  settings were left alone; the network wake also turned on the TV.
-  Shutdown and overnight standby wake have not been verified. Setup,
+  job or cable was needed. Jiji's existing sleep and CEC settings were left
+  alone; the network wake also turned on the TV. A 2-hour sleep then failed
+  to wake: the router's hourly group key rotation deauthenticated the
+  sleeping Jiji (`Group key update timeout`). Rotation on the 6 GHz radios
+  was set to 0 (never) on 2026-11-29. Long sleeps haven't been retested since;
+  shutdown wake has not been verified. Setup,
   rollback and the remote invocation are in the
   [Jiji sleep/wake runbook](../README.md#sleep-and-wake).
 
