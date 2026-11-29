@@ -99,7 +99,4 @@ device upstream status in NPM's access log. For routing problems, check
 on `bond0`, not a Docker bridge. The shared `compose_authelia` bridge is
 pinned to `10.253.240.32/28` in the main Compose index. Global Docker
 address pools were not changed (that would require a wider maintenance
-window), so check the modem route when adding another bridge. A matching
-local Compose override keeps the live pin across updates until that index is
-deployed. Once both render the same subnet, the temporary `docker-compose.override.yml` containing
-only that pin can be removed without recreating the network.
+window), so check the modem route when adding another bridge.
