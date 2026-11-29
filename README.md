@@ -319,11 +319,12 @@ the boot ID was unchanged and the kernel's completed suspend count advanced.
 On senders still running 0.1.4, use
 `wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60`.
 Tailscale itself does not forward the magic packet. **The network wake also
-turned on the TV through the unchanged CEC settings.** This was verified from
-short sleeps, not shutdown or overnight standby. A 2-hour sleep failed to wake
-before the router fix; a long sleep has not been retested since. If it does
-not wake, use the front button, controller or TV's CEC wake before
-connecting.
+turned on the TV through the unchanged CEC settings during short tests.**
+After the router fix, Jiji stayed in `s2idle` for 1h 12m 31s (14:03:19–15:15:50
+CST on 2026-11-29), past the former hourly rekey interval. No-Face sent one
+magic packet; SSH answered in 1.0s over Wi-Fi with Ethernet disconnected.
+Overnight standby and waking from shutdown are still untested. If Jiji does
+not wake, use the front button, controller or TV's CEC wake before connecting.
 
 ## Wake machines on the LAN
 

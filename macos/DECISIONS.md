@@ -349,9 +349,10 @@ wakes Jiji in the room when a tweak is needed.
   sleeping Jiji (`Group key update timeout`). Rotation on the 6 GHz radios
   was set to 0 (no periodic rotation) on 2026-11-29; a post-restart readback
   confirmed 0 for the main SSID on both radios in the running hostapd
-  processes' configuration files. Long sleeps haven't been retested since;
-  shutdown wake has not been verified. Setup,
-  rollback and the remote invocation are in the
+  processes' configuration files. After the change, No-Face (`wake` 0.1.6)
+  woke Jiji over Wi-Fi after 1h 12m 31s of uninterrupted `s2idle`; SSH
+  answered in 1.0s. Overnight standby and shutdown wake remain untested.
+  Setup, rollback and the remote invocation are in the
   [Jiji sleep/wake runbook](../README.md#sleep-and-wake).
 
 ## Offload speech-to-text (Whisper)
