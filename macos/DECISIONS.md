@@ -266,6 +266,13 @@ No-Face recovery routes.
 **Intent** (*Dante*, 2026-11-28): use `jiji.home.arpa` both at home and over
 Tailscale, like the other computers.
 
+**Intent** (*Dante*, 2026-11-29): keep Jiji on SteamOS's stock sleep, wake and
+HDMI-CEC behavior (CEC is a big feature) and do not script around its
+design, for example no scheduled jobs to dim the light bar. No cable can be
+run to Jiji, which is not negotiable. Remote reach while it sleeps is wanted
+only if Wi-Fi wake works without bending that design; if the test fails, Dante
+wakes Jiji in the room when a tweak is needed.
+
 **Current**
 
 - Open-source `tailscaled` from Homebrew, installed as the boot-time
@@ -295,7 +302,10 @@ Tailscale, like the other computers.
   This name service depends on No-Face, not calcifer; keep the numeric
   recovery addresses in the README for when DNS is unavailable.
   Jiji runs its own native Tailscale client, not another subnet route
-  through the Studio.
+  through the Studio. While Jiji sleeps, that client is offline and the
+  record points at an address that does not answer; this is expected (seen
+  2026-11-29: no ping, SSH unreachable, Tailscale offline), not a failed
+  service.
 - No NAT, IP forwarding or pf rules are needed: on macOS `tailscaled` serves
   subnet routes through its userspace network stack, so the targets see
   ordinary connections from `192.168.50.80`. Verified from DANTE-PC: its route

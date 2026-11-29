@@ -181,7 +181,7 @@ convention for new reservations: a wireless NIC takes `**9`, a wired NIC `**8`.
 
 | Device | Reservation | Name | Notes |
 |---|---|---|---|
-| **jiji** (Steam Machine) | `192.168.50.9` | `jiji.home.arpa` | Wi-Fi NIC `5C:BA:75:EA:85:9B`. Key-only SSH as `deck`; custom fastfetch logo ([below](#jiji-steamos-by-hand)) |
+| **jiji** (Steam Machine) | `192.168.50.9` | `jiji.home.arpa` | Wi-Fi NIC `5C:BA:75:EA:85:9B`. Key-only SSH as `deck`; custom fastfetch logo ([below](#jiji-steamos-by-hand)); off the network while asleep ([below](#sleep-and-wake)) |
 
 The Studio's reservation and names are in [`macos/DECISIONS.md`](macos/DECISIONS.md).
 A new reservation applies when the device next renews its lease or reconnects.
@@ -231,6 +231,20 @@ after SteamOS upgrades; a working service now is not a future-update test.
 Re-enrolling Jiji with a different Tailscale IP also requires updating the
 No-Face DNS record. Disable node key expiry in the Tailscale admin console
 if unattended access must not require periodic re-authentication.
+
+#### Sleep and wake
+
+Jiji keeps SteamOS's stock sleep, wake and HDMI-CEC behavior. Nothing here
+changes its power settings or adds scheduled jobs; the front light bar has its
+own brightness and colour setting (Settings → Customization, per Valve's
+[Steam Machine LED page](https://help.steampowered.com/en/faqs/view/6945-03B8-1EC9-0237)).
+
+While asleep Jiji is off the network: no ping, SSH cannot connect, and
+Tailscale lists it offline (seen 2026-11-29), even though `sshd` and
+`tailscaled` are enabled. A timeout from `ssh jiji` overnight is expected, not
+a broken service. Jiji is Wi-Fi only and no cable can be run to it, so there
+is no Wake-on-LAN path and `wake` has no `jiji` preset; wake it in the room
+(front button, or the TV if its CEC wake setting is on) before connecting.
 
 ## Wake machines on the LAN
 
