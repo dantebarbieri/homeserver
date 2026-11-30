@@ -22,13 +22,14 @@ function announce(message, retry = false) {
     b.textContent = "Reload"; b.onclick = () => location.reload(); $("notice").append(" ", b);
   }
 }
-const statusNames = { pending:"Unsaved", saving:"Saving…", saved:"Saved", error:"Retrying save", conflict:"Plan reloaded", ready:"Up to date" };
+const statusNames = { pending:"Unsaved", saving:"Saving…", saved:"Saved", error:"Retrying save", "too-large":"Plan too large to save", conflict:"Plan reloaded", ready:"Up to date" };
 function status(value, detail) {
   for (const id of ["save","edit-save"]) {
     const el = $(id);
     el.textContent = statusNames[value] ?? value;
     el.dataset.status = value;
-    el.title = detail ? `${detail} Your changes are still here. Retrying automatically.` : "";
+    el.title = value === "too-large" ? "Remove unused entries or shorten notes. Your edits are still here."
+      : detail ? `${detail} Your changes are still here. Retrying automatically.` : "";
   }
 }
 function decode(data) {

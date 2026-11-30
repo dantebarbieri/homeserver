@@ -83,10 +83,13 @@ export function renderChart(svg, out, result, reserve, months) {
     <path class="cap" d="${stepPath(data, "cap", s)}"/>${reserve ? line(left, y(reserve), right, y(reserve), "reserve") : ""}
     <path class="balance-line" d="${path}"/>${marks}<g class="cursor" visibility="hidden">${line(0, top, 0, bottom, "guide")}<circle r="4"/></g>`;
   const cursor = svg.querySelector(".cursor");
-  let active = Math.max(0, Math.min(n - 1, ti));
+  // Keep the inspected day when the SVG is redrawn on resize or rotation.
+  const selected = svg.dataset.date;
+  let active = selected && selected >= first && selected <= last ? index(selected) : Math.max(0, Math.min(n - 1, ti));
   function show(i) {
     active = Math.max(0, Math.min(n - 1, i));
     const d = data[active];
+    svg.dataset.date = d.date;
     cursor.setAttribute("visibility", "visible");
     cursor.setAttribute("transform", `translate(${x(active)} 0)`);
     cursor.lastElementChild.setAttribute("cy", y(d.balance));
