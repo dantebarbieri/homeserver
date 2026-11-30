@@ -2,6 +2,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import unittest
@@ -247,6 +248,26 @@ class HTTPTests(unittest.TestCase):
 
         handler.handle_errors(abort)
         self.assertEqual((sent, handler.close_connection), ([], True))
+
+    def test_ipv6_host_also_accepts_ipv4(self):
+        try:
+            with socket.socket(socket.AF_INET6) as probe:
+                probe.bind(("::1", 0))
+        except OSError as error:
+            self.skipTest(f"No IPv6 loopback: {error}")
+        httpd = server.PlannerServer(("::", 0), self.store, self.web)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            for host in ("127.0.0.1", "::1"):
+                connection = http.client.HTTPConnection(host, httpd.server_address[1], timeout=5)
+                try:
+                    connection.request("GET", "/healthz")
+                    self.assertEqual(connection.getresponse().status, 200, host)
+                finally:
+                    connection.close()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
 
 if __name__ == "__main__":

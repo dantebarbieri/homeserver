@@ -41,13 +41,19 @@ the planner is unofficial and is not endorsed by PwC.
 
 ## Install on your phone
 
-On iPhone, open the site in Safari and choose **Share > Add to Home Screen**.
-On Android or desktop, use the browser's **Install app** or **Add to Home
-Screen** option. The installed planner opens in its own window with the
+On iPhone, open the site in Safari or Chrome and choose **Share > Add to Home
+Screen**. On Android or desktop, use the browser's **Install app** or **Add to
+Home Screen** option. The installed planner opens in its own window with the
 calendar icon; you may need to sign in again on first launch.
 
-The app remains online-only. Authelia still protects the plan, and the PWA
-does not cache PTO data, authenticated pages or login responses for offline use.
+iOS fetches the home-screen icon without the browser's sign-in cookie, so the
+four icon files (`/apple-touch-icon.png`, `/icon.svg`, `/icon-192.png`,
+`/icon-512.png`) are the only paths served without sign-in. A shortcut added
+while they were behind Authelia keeps its blank icon; remove it and add it again.
+
+The app remains online-only. Authelia still protects the plan, the page and the
+manifest, and the PWA does not cache PTO data, authenticated pages or login
+responses for offline use.
 
 ## State and backups
 
@@ -107,7 +113,10 @@ backups and is never committed.
    - `vacation` is denied on every other Authelia-protected host.
 
    It then creates `vacation.danteb.com` → `vacation-planner:8080` with the
-   Authelia snippets and tests the nginx config.
+   Authelia snippets, leaving only the icon files public, and tests the nginx
+   config. Rerunning it upgrades a host that still has the original
+   sign-in-only route. If NPM rejects the update, the script restores that route.
+   It refuses to change any other existing host.
 
 Sign in only once with a password. The site has no 2FA, by design.
 
