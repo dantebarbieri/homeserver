@@ -16,12 +16,13 @@ config_dir="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/config"
 users="$config_dir/users_database.yml"
 [[ -n "$config_dir" && -f "$users" && ! -L "$users" ]] || { echo "Cannot find Authelia's users_database.yml" >&2; exit 1; }
 grep -qx 'users:' "$users" || { echo "$users has no top-level 'users:' key" >&2; exit 1; }
-grep -Eq '^  [A-Za-z0-9._@-]+:$' "$users" ||
-  { echo "Expected existing users indented by two spaces; edit $users by hand." >&2; exit 1; }
+indent="$(awk '/^users:$/ { users = 1; next }
+  users && /^ +[A-Za-z0-9._@-]+:$/ { match($0, /[^ ]/); print substr($0, 1, RSTART - 1); exit }' "$users")"
+[[ -n "$indent" ]] || { echo "Cannot determine user indentation in $users." >&2; exit 1; }
 
 read -r -p "Username (login name): " username
 [[ "$username" =~ ^[a-z0-9][a-z0-9._-]{0,31}$ ]] || { echo "Use 1-32 lowercase letters, digits, '.', '_' or '-'." >&2; exit 1; }
-grep -qx "  $username:" "$users" && { echo "User '$username' already exists; not changing it." >&2; exit 1; }
+grep -Fqx "$indent$username:" "$users" && { echo "User '$username' already exists; not changing it." >&2; exit 1; }
 read -r -p "Display name: " displayname
 [[ -n "$displayname" && ${#displayname} -le 64 && "$displayname" != *[\"\\]* && ! "$displayname" =~ [[:cntrl:]] ]] ||
   { echo "Display name must be 1-64 characters without quotes or backslashes." >&2; exit 1; }
@@ -45,15 +46,21 @@ backup="$users.bak-$(date -u +%Y%m%dT%H%M%SZ)"
 cp -p -- "$users" "$backup"
 tmp="$(mktemp "$users.new-XXXXXX")"
 trap 'rm -f -- "$tmp"' EXIT
-awk -v u="$username" -v n="$displayname" -v e="$email" -v d="$digest" -v g="$group" '
+awk -v i="$indent" -v u="$username" -v n="$displayname" -v e="$email" -v d="$digest" -v g="$group" '
   { print }
   $0 == "users:" && !done {
-    printf "  %s:\n    disabled: false\n    displayname: \"%s\"\n    password: \"%s\"\n    email: \"%s\"\n    groups:\n      - %s\n", u, n, d, e, g
+    print i u ":"
+    print i i "disabled: false"
+    print i i "displayname: \"" n "\""
+    print i i "password: \"" d "\""
+    print i i "email: \"" e "\""
+    print i i "groups:"
+    print i i i "- " g
     done = 1
   }' "$users" > "$tmp"
 chown --reference="$users" -- "$tmp"
 chmod --reference="$users" -- "$tmp"
-[[ "$(grep -cx "  $username:" "$tmp")" == 1 ]] || { echo "Generated file failed verification; nothing changed." >&2; exit 1; }
+[[ "$(grep -Fcx "$indent$username:" "$tmp")" == 1 ]] || { echo "Generated file failed verification; nothing changed." >&2; exit 1; }
 sync -- "$tmp"
 mv -f -- "$tmp" "$users"
 trap - EXIT
@@ -66,12 +73,12 @@ healthy() {
   return 1
 }
 echo "Restarting Authelia to load the new user..."
-docker restart authelia >/dev/null
-if ! healthy; then
+if ! docker restart authelia >/dev/null || ! healthy; then
   echo "Authelia is unhealthy with the new file; restoring $backup." >&2
   cp -p -- "$backup" "$users"
-  docker restart authelia >/dev/null
-  healthy || echo "Authelia is still unhealthy; check: docker logs authelia" >&2
+  if ! docker restart authelia >/dev/null || ! healthy; then
+    echo "Authelia is still unhealthy; check: docker logs authelia" >&2
+  fi
   exit 1
 fi
 echo "Added '$username' to group '$group'. Backup: $backup"

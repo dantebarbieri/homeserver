@@ -85,7 +85,7 @@ backups and is never committed.
    - It hashes the password with Authelia's argon2id tooling inside the
      container.
    - It backs up `users_database.yml`, refuses an existing username, and
-     adds the user to `vacation`.
+     adds the user to `vacation`, preserving the existing YAML indentation.
    - It then restarts Authelia, and restores the backup if Authelia doesn't
      come back healthy.
 5. Start the app: `z /srv/homeserver/docker && docker compose up -d vacation-planner`.
@@ -104,6 +104,11 @@ Sign in only once with a password. The site has no 2FA, by design.
 ## Tests
 
 ```sh
-node --test vacation-planner/web/
-cd vacation-planner/server && uv run --no-project python -m unittest
+node --test vacation-planner/web/*.test.mjs vacation-planner/web/engine/*.test.mjs
+uv run --no-project python -B -m unittest discover -s vacation-planner/server
+bash docker/tests/test-vacation-deploy.sh
 ```
+
+The deployment regression checks use synthetic accounts and a mock Docker
+command; they require Linux, `script` (util-linux), and `jq`. GitHub Actions
+runs these checks and builds the image for planner changes.

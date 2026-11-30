@@ -129,10 +129,6 @@ function defaultThrough(state, today) {
 
 const vacationName = (vacation) => vacation.label?.trim() || `Vacation ${vacation.start}`;
 
-/**
- * forecast(state, { today, through?, includeTentative? }) -> see CONTRACT.md.
- * `today` is the caller's local date; the engine never reads the clock.
- */
 // Holiday blocks (holidays joined across non-workdays) whose first holiday on/after today
 // is within through, with the surrounding run of days off. See CONTRACT.md "Holiday key dates".
 function holidayKeyDates(settings, holidays, today, through) {
@@ -180,6 +176,10 @@ function holidayList(settings, from, through) {
   return years.flatMap((year) => holidaysFor(settings, year));
 }
 
+/**
+ * forecast(state, { today, through?, includeTentative? }) -> see CONTRACT.md.
+ * `today` is the caller's local date; the engine never reads the clock.
+ */
 export function forecast(state, options = {}) {
   const { today } = options;
   if (!isDate(today)) throw new RangeError("forecast needs options.today as YYYY-MM-DD");
@@ -200,10 +200,8 @@ export function forecast(state, options = {}) {
   let through = options.through ?? defaultThrough(state, today);
   if (!isDate(through)) throw new RangeError("options.through must be YYYY-MM-DD");
   if (through < today) through = today;
-  if (through < anchor.date) through = anchor.date;
-  // Clamp the horizon from whichever is later, today or the anchor, so today is always simulated.
-  const start = anchor.date > today ? anchor.date : today;
-  if (toDays(through) - toDays(start) > MAX_DAYS) through = clampDate(addDays(start, MAX_DAYS));
+  // The anchor is never after today; clamping from today keeps today simulated for old checkpoints.
+  if (toDays(through) - toDays(today) > MAX_DAYS) through = clampDate(addDays(today, MAX_DAYS));
 
   // Per-date inputs after the anchor (the checkpoint already reflects its own day).
   const usage = new Map();
@@ -283,7 +281,7 @@ export function forecast(state, options = {}) {
       id: vacation.id, label: vacation.label, status: vacation.status, kind: vacation.kind,
       start: vacation.start, end: vacation.end, hours: r2(detail.hours), countedHours: r2(countedHours),
       workdays: detail.workdays,
-      balanceBefore: before >= anchor.date ? balanceAt(before) : null,
+      balanceBefore: before >= anchor.date && before <= through ? balanceAt(before) : null,
       balanceAfter: vacation.end >= anchor.date && vacation.end <= through ? balanceAt(vacation.end) : null,
       minBalance: minimum?.balance ?? null,
       days: detail.days.map((day) => ({ ...day, hours: r2(day.hours) })),
@@ -354,7 +352,7 @@ export function forecast(state, options = {}) {
 
   // Negative balance not caused by a vacation (e.g. a negative adjustment).
   if (!warnings.some((w) => w.kind === "negative-balance")) {
-    const negative = series.find((day) => day.balance < 0 && day.date > anchor.date);
+    const negative = series.reduce((low, day) => (day.date > anchor.date && day.balance < 0 && (!low || day.balance < low.balance) ? day : low), null);
     if (negative) {
       warn({ id: `negative-balance:${negative.date}`, kind: "negative-balance", severity: settings.allowNegative ? "warning" : "critical",
         date: negative.date, hours: negative.balance, message: `Balance goes negative (${fmt(negative.balance)}) on ${negative.date}.` });
@@ -446,7 +444,7 @@ export function forecast(state, options = {}) {
   // Summary.
   const todayDay = byDate.get(today);
   const sinceAnchor = series.filter((day) => day.date > anchor.date && day.date <= today);
-  const nextAccrual = accrualSchedule(settings, today, addDays(today, 40))[0] ?? null;
+  const nextAccrual = accrualSchedule(settings, today, clampDate(addDays(today, 40)))[0] ?? null;
   const yearEnds = [];
   for (let year = parts(today).year; makeDate(year, 12, 31) <= through; year += 1) yearEnds.push(makeDate(year, 12, 31));
   const keyDates = [
@@ -461,7 +459,7 @@ export function forecast(state, options = {}) {
     { date: through, kind: "through", label: "End of forecast", vacationId: null },
     ...holidayKeyDates(settings, holidays, today, through),
   ]
-    .filter((item) => item.date >= today && item.date >= anchor.date && item.date <= through)
+    .filter((item) => item.date >= today && item.date <= through)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     .map((item) => ({ ...item, balance: balanceAt(item.date) }));
   const extreme = (pick) => future.reduce((best, day) => (!best || pick(day.balance, best.balance) ? day : best), null);
@@ -479,13 +477,13 @@ export function forecast(state, options = {}) {
     series,
     events,
     vacations: vacationResults,
-    holidays: holidayList(settings, anchor.date < today ? anchor.date : today, through),
+    holidays: holidayList(settings, anchor.date, through),
     warnings,
     summary: {
-      balanceToday: anchor.date > today ? r2(anchor.hours) : todayDay.balance,
+      balanceToday: todayDay.balance,
       capToday: rate.capHours,
       hoursPerYear: rate.hoursPerYear,
-      roomUnderCap: rate.capHours === null ? null : r2(rate.capHours - (anchor.date > today ? anchor.hours : todayDay.balance)),
+      roomUnderCap: rate.capHours === null ? null : r2(rate.capHours - todayDay.balance),
       accruedSinceAnchor: r2(sinceAnchor.reduce((sum, day) => sum + day.accrued, 0)),
       usedSinceAnchor: r2(sinceAnchor.reduce((sum, day) => sum + day.used, 0)),
       forfeitedSinceAnchor: r2(sinceAnchor.reduce((sum, day) => sum + day.forfeited, 0)),

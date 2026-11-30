@@ -151,6 +151,13 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(body["revision"], 1)
         self.assertEqual(body["state"]["schemaVersion"], 1)
 
+    def test_deeply_nested_state_is_rejected_with_a_response(self):
+        depth = 5000
+        body = b'{"baseRevision":0,"state":{"schemaVersion":1,"x":' + b'{"a":' * depth + b"0" + b"}" * depth + b"}}"
+        response, data = self.request("PUT", "/api/state", body)
+        self.assertEqual(response.status, 400, data)
+        self.assertEqual(self.request("GET", "/api/state")[0].status, 200)
+
     def test_security_headers(self):
         response, _ = self.request("GET", "/api/state")
         self.assertIn("default-src 'self'", response.getheader("Content-Security-Policy"))
@@ -207,6 +214,17 @@ class HTTPTests(unittest.TestCase):
         self.store.loaded = False
         response, _ = self.request("GET", "/healthz")
         self.assertEqual(response.status, 503)
+
+    def test_client_disconnect_is_not_a_storage_error(self):
+        handler = server.Handler.__new__(server.Handler)
+        handler.path, handler.close_connection, sent = "/api/state", False, []
+        handler.respond = lambda *args, **kwargs: sent.append(args)
+
+        def abort():
+            raise ConnectionAbortedError(10053, "aborted")
+
+        handler.handle_errors(abort)
+        self.assertEqual((sent, handler.close_connection), ([], True))
 
 
 if __name__ == "__main__":

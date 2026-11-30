@@ -1,5 +1,7 @@
 // State schema: defaults, migration and validation. See CONTRACT.md.
-import { addDays, isDate, makeDate, parts, toDays, weekday, daysInMonth } from "./dates.mjs";
+import { MAX_DATE, addDays, isDate, makeDate, parts, toDays, weekday, daysInMonth } from "./dates.mjs";
+
+const MAX_YEAR = Number(MAX_DATE.slice(0, 4));
 
 export const SCHEMA_VERSION = 1;
 export const FREQUENCIES = Object.freeze(["semimonthly", "monthly", "first-friday", "biweekly"]);
@@ -22,7 +24,7 @@ export function defaultSettings(today) {
     rateChanges: [],
     hoursPerDay: 8,
     workdays: [1, 2, 3, 4, 5],
-    holidays: [year, year + 1, year + 2].flatMap(holidayTemplate),
+    holidays: [year, year + 1, year + 2].filter((y) => y <= MAX_YEAR).flatMap(holidayTemplate),
     estimateHolidays: true,
     noHolidayYears: [],
     reserveHours: 16,
@@ -62,12 +64,7 @@ export function holidaysFor(settings, year) {
   const stored = settings.holidays.filter((holiday) => holiday.date.startsWith(`${year}-`));
   const latest = settings.holidays.reduce((max, holiday) => Math.max(max, Number(holiday.date.slice(0, 4))), -Infinity);
   if (!settings.holidays.length || year <= latest || !settings.estimateHolidays || settings.noHolidayYears.includes(year)) return stored;
-  const prefix = `${year}-`;
-  const byDate = new Map();
-  for (const holiday of [...holidayTemplate(year), ...holidayTemplate(year + 1)]) {
-    if (holiday.date.startsWith(prefix) && !byDate.has(holiday.date)) byDate.set(holiday.date, { ...holiday, source: "estimate" });
-  }
-  return [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  return holidayTemplate(year).map((holiday) => ({ ...holiday, source: "estimate" }));
 }
 
 // Unverified template: common US firm holidays plus PwC's two week-long
@@ -124,14 +121,14 @@ export function migrate(raw, today) {
     schemaVersion: SCHEMA_VERSION,
     settings: {
       ...settings,
-      rateChanges: list(settings.rateChanges).map((item) => ({ id: item?.id ?? newId("rate"), ...item })),
+      rateChanges: list(settings.rateChanges).map((item) => ({ ...item, id: item?.id ?? newId("rate") })),
       holidays: list(settings.holidays).map((item) => ({ source: "user", ...item })),
     },
-    checkpoints: list(state.checkpoints).map((item) => ({ id: item?.id ?? newId("checkpoint"), note: "", ...item })),
-    adjustments: list(state.adjustments).map((item) => ({ id: item?.id ?? newId("adjustment"), label: "", ...item })),
+    checkpoints: list(state.checkpoints).map((item) => ({ note: "", ...item, id: item?.id ?? newId("checkpoint") })),
+    adjustments: list(state.adjustments).map((item) => ({ label: "", ...item, id: item?.id ?? newId("adjustment") })),
     vacations: list(state.vacations).map((item) => ({
-      id: item?.id ?? newId("vacation"), label: "", status: "booked", kind: "vacation",
-      hoursPerDay: null, totalHours: null, dayHours: {}, note: "", ...item,
+      label: "", status: "booked", kind: "vacation",
+      hoursPerDay: null, totalHours: null, dayHours: {}, note: "", ...item, id: item?.id ?? newId("vacation"),
     })),
   };
 }

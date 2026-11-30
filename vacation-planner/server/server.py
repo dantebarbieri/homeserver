@@ -180,10 +180,8 @@ class Store:
 
     def get(self):
         with self.lock:
-            doc = self._load()
-        if doc is None:
-            return {"revision": 0, "savedAt": None, "savedBy": None, "state": None}
-        return doc
+            self._load()
+            return self.get_unlocked()
 
     def put(self, base_revision, state, user=None):
         version = check_state(state)
@@ -273,9 +271,9 @@ class Handler(BaseHTTPRequestHandler):
             action()
         except APIError as error:
             self.respond(error.status, {"error": error.message, **error.extra})
-        except (ValueError, UnicodeError):
+        except (ValueError, UnicodeError, RecursionError):  # RecursionError: nesting json.dumps cannot encode.
             self.respond(400, {"error": "Invalid request"})
-        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+        except (ConnectionError, TimeoutError):  # Client went away (reset, aborted, broken pipe).
             self.close_connection = True
         except OSError as error:
             self.server.store.log(f"I/O error: {type(error).__name__}")
@@ -290,7 +288,10 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_errors(self._put)
 
     def do_POST(self):
-        self.handle_errors(lambda: (_ for _ in ()).throw(APIError(405, "Method not allowed")))
+        self.handle_errors(self._not_allowed)
+
+    def _not_allowed(self):
+        raise APIError(405, "Method not allowed")
 
     do_PATCH = do_DELETE = do_OPTIONS = do_TRACE = do_CONNECT = do_POST
 
