@@ -153,7 +153,7 @@ connected, verify:
    the recovery path.
 4. Open the router and modem bookmarks above through No-Face's other two
    routes.
-5. SSH to no-face and use `wake pc --wait` when the PC is intentionally
+5. SSH to no-face and use `wake pc` when the PC is intentionally
    asleep. This sends the magic packet locally on the LAN.
 
 The modem presents its own ARRIS device certificate, which never matches
@@ -301,11 +301,14 @@ service was needed. To undo, run the same modify command with `default`
 instead of `magic`, then reapply. This is per connection: configure a new
 Wi-Fi profile separately and recheck after SteamOS upgrades.
 
-With `wake` 0.1.7 or later:
+Run `wake jiji` directly on Okkoto, Totoro, calcifer or No-Face when on the
+home LAN. From away, SSH into an awake LAN machine to send the broadcast;
+Tailscale itself doesn't forward it. The wake check only needs Jiji's SSH
+port to answer; it does not log in.
 
 ```bash
-wake jiji                  # on the LAN: wake over Wi-Fi and wait for SSH
-ssh no-face 'wake jiji'    # away from home: send the wake packet from the LAN
+wake jiji                  # wake over Wi-Fi and wait for SSH
+ssh calcifer 'wake jiji'   # away from home: calcifer is one possible LAN sender
 wake jiji --sleep          # ask Steam to sleep over SSH as deck@jiji.home.arpa
 ```
 
@@ -318,37 +321,52 @@ to `systemctl suspend`. Success means the launcher exited successfully, not
 that Jiji is asleep: Steam can defer sleep, for example to finish downloads.
 If SSH disconnects before returning a status, the result is unconfirmed.
 
-**Immediate-wake investigation.** Direct `systemctl` sleeps woke again after
-2-3 seconds on 2026-11-29. Steam's one-hour idle timer later suspended Jiji
-at 16:15:54 CST; it stayed asleep until the deliberate Wi-Fi wake at 17:31:22.
-A separate Steam short-power-press trial with the TV confirmed on logged
-`Issuing Suspend Command` at 17:37:57, then SSH remained unreachable throughout
-the two-minute observation. One successful trial does not rule out a CEC wake
-race. Sleep/CEC settings and idle timers remain unchanged. Versions 0.1.5-0.1.6
-use the older sudo/systemctl sleep path; update the sender to use Steam-managed
-sleep.
+**If Jiji wakes without a packet:** Check the kernel's record on Jiji:
+`journalctl -b -k -g 'PM: suspend (entry|exit)' -o short-iso`. No new entry
+after a sleep request is different from entering sleep and waking immediately.
+On November 29, Steam's idle timer suspended Jiji at 16:15:54 CST; it stayed
+asleep until 17:31:22. A Steam short-power-press trial also stayed asleep
+with the TV initially on, but another entered `s2idle` at 18:22:31 and exited
+at 18:22:33 before a test packet was sent. IRQ 1 (`i8042`) and a CEC timeout after resume are
+consistent with an embedded controller wake, but do not identify which device
+initiated it. A later trial resumed after 20m 33s without a test packet; the
+cause is unknown. Sleep timers and HDMI-CEC settings are unchanged. Network
+wakes also turned on the TV during short tests.
 
-On senders still running 0.1.4, use
+**Verified direct Wi-Fi wakes** (Jiji's Ethernet disconnected):
+
+| LAN sender | Time Jiji stayed asleep | Time until SSH answered, as reported by `wake` |
+|---|---:|---:|
+| No-Face | 1h 12m 31s, past the former hourly rekey interval | 1.0s |
+| Totoro | 2m 4s | 1.0s |
+| Okkoto | 11h 28m 35s overnight | 1.1s |
+
+For the overnight trial, Jiji's kernel logged a single `s2idle` entry at
+20:33:31 CST on November 29, 2026 and exit at 08:02:06 on November 30 in
+the same boot. SSH timed out before Okkoto ran `wake jiji`.
+
+Calcifer booted with `wake` 0.1.8 and the correct LAN broadcast route, but
+its direct wake remains unverified. In both attempts on November 30, the
+Steam sleep launcher returned success, SSH stayed up and the kernel logged
+no new suspend entry. Calcifer therefore sent no wake packet. Waking Jiji
+from shutdown also remains untested. If Jiji does not wake, use the front
+button, controller or TV's CEC wake before connecting.
+
+On senders without the `jiji` preset (before 0.1.5), use
 `wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60`.
-Tailscale itself does not forward the magic packet. **The network wake also
-turned on the TV through the unchanged CEC settings during short tests.**
-After the router fix, Jiji stayed in `s2idle` for 1h 12m 31s (14:03:19–15:15:50
-CST on 2026-11-29), past the former hourly rekey interval. No-Face sent one
-magic packet; SSH answered in 1.0s over Wi-Fi with Ethernet disconnected.
-Overnight standby and waking from shutdown are still untested. If Jiji does
-not wake, use the front button, controller or TV's CEC wake before connecting.
+Versions 0.1.5–0.1.6 use the older sudo/systemctl sleep path.
 
 ## Wake machines on the LAN
 
 [`wake`](https://github.com/dantebarbieri/wake) sends Wake-on-LAN magic
 packets to the machines in the house. It is installed on calcifer (from the
-flake input in `nixos/flake.nix`, via `nixos/modules/users.nix`), No-Face and
-the Windows PC, and skips the machine it runs on when waking. Over Tailscale, SSH
-to No-Face to wake the PC even while calcifer is down.
+flake input in `nixos/flake.nix`, via `nixos/modules/users.nix`), No-Face,
+Okkoto and the Windows PC, and skips the machine it runs on when waking.
+Over Tailscale, SSH to No-Face to wake the PC even while calcifer is down.
 
 ```bash
-wake pc            # send the packet
-wake pc --wait     # ...and wait (up to 120 s) until RDP answers
+wake pc            # send and wait for RDP (default: up to 240 s)
+wake pc -W         # send one burst without waiting
 wake all -w 60     # every other machine
 wake status        # which machines are up
 wake list          # presets in 0.1.5+: totoro (pc), no-face, calcifer, jiji
@@ -367,11 +385,14 @@ wake list          # presets in 0.1.5+: totoro (pc), no-face, calcifer, jiji
   calcifer` also asks the BMC for `chassis power on`.
 
 `wake` checks the machine's port first and skips one that already answers
-(`--force` sends anyway). No router or firewall changes are needed: packets go
-to the LAN broadcast `192.168.50.255:9`. Presets, installers and the release
-process are in the [wake README](https://github.com/dantebarbieri/wake#readme);
-the macOS and Windows copies update themselves daily, calcifer's with the
-flake lock.
+(`--force` sends anyway). The target MAC is repeated in the UDP payload sent
+to the LAN broadcast `192.168.50.255:9`; no port forwarding is needed. From
+0.1.8, while waiting for a port to answer, `wake` repeats its three-packet
+burst about every two seconds until the target answers or the wait expires.
+`-W` sends only the initial burst. See the
+[wake README](https://github.com/dantebarbieri/wake#readme) for presets and
+installers. macOS and Windows copies update themselves daily; calcifer gets
+the pinned version when its new NixOS generation is activated.
 
 ## Starr installer hosting
 

@@ -273,6 +273,10 @@ run to Jiji, which is not negotiable. Remote reach while it sleeps is wanted
 only if Wi-Fi wake works without bending that design; if the test fails, Dante
 wakes Jiji in the room when a tweak is needed.
 
+**Intent** (*Dante*, 2026-11-29): Okkoto, Totoro and calcifer must each be
+able to wake Jiji directly with the latest `wake`. No-Face is one sender, not
+the only path.
+
 **Current**
 
 - Open-source `tailscaled` from Homebrew, installed as the boot-time
@@ -335,11 +339,9 @@ wakes Jiji in the room when a tweak is needed.
   disconnected and the PC was on Wi-Fi (`.190`), so a magic packet could not
   wake it. No-Face itself can only be woken from sleep (never from shutdown),
   and `pmset` has `sleep 0`, so its preset mostly reports status.
-- Jiji can be woken over Wi-Fi from No-Face with `wake jiji` starting in
-  0.1.5, which also includes Jiji in `wake all`. Until the Studio's installed
-  copy updates, 0.1.4 supports the same wake via
-  `wake 5C:BA:75:EA:85:9B --check 192.168.50.9:22 --wait 60`. Jiji's saved NetworkManager
-  profile has `802-11-wireless.wake-on-wlan=magic`. On 2026-11-29 this
+- No-Face runs `wake` 0.1.8 as of 2026-11-29. Use `wake jiji` on the Studio
+  or another LAN sender; no relay through the Studio is required. Jiji's saved
+  NetworkManager profile has `802-11-wireless.wake-on-wlan=magic`. On 2026-11-29 this
   survived a reboot, then resumed the same boot from `s2idle` with SSH
   answering about one second after the packet; No-Face could reach its
   Tailscale SSH port afterward too. No additional Studio daemon, scheduled
@@ -351,7 +353,8 @@ wakes Jiji in the room when a tweak is needed.
   confirmed 0 for the main SSID on both radios in the running hostapd
   processes' configuration files. After the change, No-Face (`wake` 0.1.6)
   woke Jiji over Wi-Fi after 1h 12m 31s of uninterrupted `s2idle`; SSH
-  answered in 1.0s. Overnight standby and shutdown wake remain untested.
+  answered in 1.0s. Okkoto later woke Jiji directly after 11h 28m 35s of
+  uninterrupted overnight sleep. Waking from shutdown remains untested.
   Setup, rollback and the remote invocation are in the
   [Jiji sleep/wake runbook](../README.md#sleep-and-wake).
 - **Dante's choice:** `wake jiji --sleep` should go through Steam's own sleep
