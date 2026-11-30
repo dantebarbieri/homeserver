@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  addDays, addMonths, diffDays, fromDays, isDate, toDays, weekday,
+  addDays, addMonths, diffDays, fromDays, isDate, toDays, weekday, MAX_DATE,
   defaultState, holidayTemplate, migrate, validate, SCHEMA_VERSION,
   accrualSchedule, forecast, vacationDays,
 } from "./index.mjs";
@@ -87,8 +87,11 @@ test("balance stops at the cap and the excess is reported as forfeited", () => {
   const warning = result.warnings.find((w) => w.kind === "cap-forfeit");
   assert.equal(warning.date, "2027-01-15");
   assert.equal(warning.useBy, "2027-01-14");
-  assert.equal(warning.suggestedHours, 18);
   assert.equal(warning.firstLossHours, 18);
+  assert.equal(warning.nextLossHours, 3);
+  assert.equal(warning.roomNeededHours, 3);
+  assert.equal(warning.suggestedHours, 3);
+  assert.equal(warning.aboveCapHours, 0);
   assert.ok(result.events.some((e) => e.type === "forfeit" && e.date === "2027-01-15" && e.hours === 3));
 });
 
@@ -111,14 +114,13 @@ test("cap-forfeit separates total loss from the first avoidable run", () => {
   assert.equal(warning.hours, 20);
   assert.equal(warning.firstLossHours, 8);
   assert.equal(warning.firstLossEnd, "2027-01-31");
-  assert.equal(warning.suggestedHours, 8);
-  assert.match(warning.message, /12 h more/);
-  // Taking the suggestion by useBy saves exactly that much.
+  assert.equal(warning.suggestedHours, 3); // advice covers the next credit only
+  // Taking the suggestion by useBy keeps that credit whole.
   const fixed = forecast(plan({
     checkpoints: [{ id: "c", date: "2027-01-01", hours: 98, note: "" }],
-    vacations: [vacation("v", "2027-02-01", "2027-02-01"), vacation("w", warning.useBy, warning.useBy, { totalHours: 8 })],
+    vacations: [vacation("v", "2027-02-01", "2027-02-01"), vacation("w", warning.useBy, warning.useBy, { totalHours: 3 })],
   }), { today: "2027-01-01", through: "2027-03-31" });
-  assert.equal(fixed.summary.forfeitedHours, 12);
+  assert.equal(fixed.series.find((d) => d.date === "2027-01-15").forfeited, 0);
 });
 
 test("suggested hours never exceed the balance available by the use-by date", () => {
@@ -127,7 +129,39 @@ test("suggested hours never exceed the balance available by the use-by date", ()
   const warning = result.warnings.find((w) => w.kind === "cap-forfeit");
   assert.equal(warning.hours, 360);
   assert.equal(warning.firstLossHours, 360);
-  assert.equal(warning.suggestedHours, 100);
+  assert.equal(warning.nextLossHours, 5);
+  assert.equal(warning.suggestedHours, 5); // one credit, not the whole streak
+});
+
+test("a balance above the cap needs room for the excess before the next credit", () => {
+  const state = plan({
+    checkpoints: [{ id: "c", date: "2027-01-01", hours: 100, note: "" }],
+    adjustments: [{ id: "a", date: "2027-01-05", hours: 40, label: "correction" }],
+  });
+  const warning = forecast(state, { today: "2027-01-01", through: "2027-03-31" }).warnings.find((w) => w.kind === "cap-forfeit");
+  assert.equal(warning.date, "2027-01-15");
+  assert.equal(warning.nextLossHours, 5);
+  assert.equal(warning.aboveCapHours, 40);
+  assert.equal(warning.roomNeededHours, 45);
+  assert.equal(warning.suggestedHours, 45);
+  assert.match(warning.message, /40 h over the cap/);
+  const take = (hours) => forecast({ ...state, vacations: [vacation("w", warning.useBy, warning.useBy, { totalHours: hours })] },
+    { today: "2027-01-01", through: "2027-03-31" }).series.find((d) => d.date === "2027-01-15").forfeited;
+  assert.equal(take(5), 5); // taking only the credit amount saves nothing
+  assert.equal(take(45), 0);
+});
+
+test("today's balance ignores checkpoints dated after today", () => {
+  const later = { id: "f", date: "2027-02-01", hours: 90, note: "" };
+  const mixed = forecast(plan({ checkpoints: [{ id: "c", date: "2027-01-01", hours: 40, note: "" }, later] }),
+    { today: "2027-01-10", through: "2027-01-31" });
+  assert.equal(mixed.anchor.id, "c");
+  assert.equal(mixed.summary.balanceToday, 40);
+  assert.equal(mixed.warnings.find((w) => w.kind === "checkpoint-in-future").checkpointId, "f");
+  const only = forecast(plan({ checkpoints: [later] }), { today: "2027-01-10", through: "2027-01-31" });
+  assert.ok(only.anchor.implicit);
+  assert.equal(only.summary.balanceToday, 0);
+  assert.ok(kinds(only).includes("no-checkpoint") && kinds(only).includes("checkpoint-in-future"));
 });
 
 test("a checkpoint far older than the horizon limit still forecasts today", () => {
@@ -138,6 +172,28 @@ test("a checkpoint far older than the horizon limit still forecasts today", () =
   assert.ok(result.through >= "2027-01-04");
   assert.equal(result.series.at(-1).date, result.through);
   assert.ok(result.warnings.some((w) => w.kind === "stale-checkpoint"));
+});
+
+test("calculated endpoints stay inside the supported date range", () => {
+  const late = forecast(plan({
+    checkpoints: [{ id: "c", date: "2200-11-30", hours: 40, note: "" }],
+    vacations: [vacation("last", "2200-12-31", "2200-12-31")],
+  }), { today: "2200-12-01" });
+  assert.equal(late.ok, true);
+  assert.equal(late.through, MAX_DATE);
+  assert.ok(late.warnings.every((w) => w.date === null || isDate(w.date)));
+  assert.ok(late.summary.keyDates.every((k) => isDate(k.date)));
+
+  const capped = forecast(plan({ checkpoints: [{ id: "c", date: "2195-01-01", hours: 40, note: "" }] }),
+    { today: "2195-01-01", through: "2200-12-31" });
+  assert.equal(capped.through, MAX_DATE);
+
+  const early = forecast(plan({
+    checkpoints: [{ id: "c", date: "1900-01-01", hours: 40, note: "" }],
+    vacations: [vacation("first", "1900-01-01", "1900-01-02")],
+  }), { today: "1900-01-01" });
+  assert.equal(early.ok, true);
+  assert.equal(early.vacations[0].balanceBefore, null);
 });
 
 test("usage on a pay date is applied before that day's accrual", () => {
