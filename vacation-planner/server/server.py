@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlsplit
 
 MAX_BODY = 1024 * 1024
 MAX_FILE = 8 * 1024 * 1024
+MAX_DEPTH = 64  # State nests ~5 deep; deep input can overflow small (musl) thread stacks in json.
 SCHEMA_VERSION = 1  # Newest state schema this build's engine understands.
 KEEP_REVISIONS = 200
 KEEP_DAILY = 120
@@ -34,6 +35,8 @@ SEGMENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}\Z")
 USER = re.compile(r"[A-Za-z0-9._@+-]{1,100}\Z")
 BACKUP = re.compile(r"rev-(\d{8,})\.json\Z")
 DAILY = re.compile(r"\d{4}-\d{2}-\d{2}\.json\Z")
+JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+BRACKET = re.compile(r"[\[\]{}]")
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
@@ -51,6 +54,14 @@ def utc(timestamp):
 def strict_json(raw):
     def reject(value):
         raise ValueError("Non-finite JSON number")
+    # Checked without recursion before json parses (and later encodes) anything.
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8")
+    depth = 0
+    for match in BRACKET.finditer(JSON_STRING.sub("", raw)):
+        depth += 1 if match.group() in "[{" else -1
+        if depth > MAX_DEPTH:
+            raise ValueError("JSON nested too deeply")
     return json.loads(raw, parse_constant=reject)
 
 
@@ -271,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
             action()
         except APIError as error:
             self.respond(error.status, {"error": error.message, **error.extra})
-        except (ValueError, UnicodeError, RecursionError):  # RecursionError: nesting json.dumps cannot encode.
+        except (ValueError, UnicodeError, RecursionError):
             self.respond(400, {"error": "Invalid request"})
         except (ConnectionError, TimeoutError):  # Client went away (reset, aborted, broken pipe).
             self.close_connection = True

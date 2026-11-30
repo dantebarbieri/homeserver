@@ -158,6 +158,12 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(response.status, 400, data)
         self.assertEqual(self.request("GET", "/api/state")[0].status, 200)
 
+    def test_json_depth_limit_ignores_brackets_in_strings(self):
+        ok = '{"a":' * server.MAX_DEPTH + '"[[{{\\"[" ' + "}" * server.MAX_DEPTH
+        self.assertEqual(len(json.dumps(server.strict_json(ok))) > 0, True)
+        with self.assertRaises(ValueError):
+            server.strict_json("[" * (server.MAX_DEPTH + 1) + "]" * (server.MAX_DEPTH + 1))
+
     def test_security_headers(self):
         response, _ = self.request("GET", "/api/state")
         self.assertIn("default-src 'self'", response.getheader("Content-Security-Policy"))
