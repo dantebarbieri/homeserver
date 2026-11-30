@@ -33,7 +33,7 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, h
 | `holidaysFor(settings, year)` | The holidays the engine applies in that calendar year: stored ones, or estimates (see Holidays) |
 | `newId(prefix)` | A random id for new list items |
 
-`through` defaults to Dec 31 of the year after next (2026-11-30 gives 2028-12-31: always at least two years ahead), extended to 31 days after the last vacation's end. It is clamped to at least `today` and the anchor date, to at most 2200-12-31, and to 4000 days after the later of `today` and the anchor (so an old checkpoint still forecasts today; the series then starts at that checkpoint). `includeTentative` defaults to `true`.
+`through` defaults to Dec 31 of the year after next (2026-11-30 gives 2028-12-31: always at least two years ahead), extended to 31 days after the last vacation's end. It is clamped to at least `today` and the anchor date, to at most 2200-12-31, and to 4000 days after `today` (the anchor is never after today, so an old checkpoint still forecasts today; the series then starts at that checkpoint). `includeTentative` defaults to `true`.
 
 **Holidays.** Stored `settings.holidays` are authoritative for every year up to the latest year that has any stored holiday: removed or edited dates stay that way. Each later year gets `holidayTemplate` dates with `source: "estimate"` (including an observed New Year's that falls on Dec 31), so plans keep working past the stored years without a reset. Estimates are never written to state; to keep or edit one, store it (`source: "user"` or `"template"`), which also makes that year authoritative. To mean "no holidays": in a stored year, delete its dates; in a later year, add it to `settings.noHolidayYears`; everywhere, set `settings.estimateHolidays: false` or store an empty list. Vacation previews (`vacationDays`) use the same rule.
 
@@ -117,7 +117,7 @@ starts at 0 h today and warns `no-checkpoint`.
     hours,          // total PTO the vacation draws
     countedHours,   // part after the anchor and within `through`
     workdays,
-    balanceBefore,  // end of the day before start (null if before the anchor)
+    balanceBefore,  // end of the day before start (null if outside anchor..through)
     balanceAfter,   // end of `end` (null if outside anchor..through)
     minBalance,     // lowest end-of-day balance during it (null if not counted)
     days: [{ date, workday, holiday /* name|null */, holidayEstimated /* true if from an estimate */, override, hours }],

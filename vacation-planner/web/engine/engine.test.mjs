@@ -503,3 +503,9 @@ test("zero-reached today is At 0 or Below 0, and is skipped without a real balan
   assert.equal(implicit.summary.zeroReachedDate, null);
   assert.equal(implicit.summary.keyDates.some((k) => k.kind === "zero-reached"), false);
 });
+
+test("balanceBefore is null for a vacation after an explicit through", () => {
+  const result = forecast(plan({ vacations: [vacation("late", "2027-06-07", "2027-06-08")] }), { today: "2027-01-01", through: "2027-03-01" });
+  assert.equal(result.vacations[0].balanceBefore, null);
+  assert.equal(result.vacations[0].balanceAfter, null);
+});
