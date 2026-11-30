@@ -12,6 +12,11 @@ const round = (value, digits = 4) => {
 };
 const r2 = (value) => (value === null || value === undefined ? value : round(value, 2));
 const fmt = (hours) => `${r2(hours)} h`;
+// Simulation keeps 9 digits; cap comparisons tolerate float drift (e.g. 24 x 176/24 = 175.999999992).
+const fine = (value) => round(value, 9);
+const EPS = 1e-6;
+const ceil2 = (value) => (value <= 0 ? 0 : Math.ceil(round(value * 100, 6)) / 100);
+const floor2 = (value) => (value <= 0 ? 0 : Math.floor(round(value * 100, 6)) / 100);
 
 function sortedRates(settings) {
   return [...settings.rateChanges].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -28,7 +33,7 @@ export function rateOn(settings, date, rates = sortedRates(settings)) {
 }
 
 function periodsPerYear(frequency) {
-  return { semimonthly: 24, monthly: 12, biweekly: 26 }[frequency];
+  return { semimonthly: 24, monthly: 12, "first-friday": 12, biweekly: 26 }[frequency];
 }
 
 function isAccrualDay(settings, date) {
@@ -36,6 +41,7 @@ function isAccrualDay(settings, date) {
   const last = daysInMonth(year, month);
   if (settings.accrualFrequency === "semimonthly") return day === 15 || day === last;
   if (settings.accrualFrequency === "monthly") return day === Math.min(settings.accrualDay, last);
+  if (settings.accrualFrequency === "first-friday") return day <= 7 && weekday(date) === 5;
   const offset = toDays(date) - toDays(settings.accrualAnchor);
   return ((offset % 14) + 14) % 14 === 0;
 }
@@ -48,7 +54,7 @@ export function accrualSchedule(settings, after, through) {
   for (let n = toDays(after) + 1, date = addDays(after, 1); n <= end; n += 1, date = addDays(date, 1)) {
     if (!isAccrualDay(settings, date)) continue;
     const { hoursPerYear, capHours } = rateOn(settings, date, rates);
-    result.push({ date, hours: round(hoursPerYear / periodsPerYear(settings.accrualFrequency)), capHours });
+    result.push({ date, hours: fine(hoursPerYear / periodsPerYear(settings.accrualFrequency)), capHours });
   }
   return result;
 }
@@ -165,30 +171,34 @@ export function forecast(state, options = {}) {
     cap: rateOn(settings, anchor.date).capHours }];
   const events = [];
   const byDate = new Map([[anchor.date, series[0]]]);
+  const raw = new Map([[anchor.date, { balance: anchor.hours, before: anchor.hours, accrual: 0, forfeited: 0 }]]);
   let balance = anchor.hours;
   for (let date = addDays(anchor.date, 1); date <= through; date = addDays(date, 1)) {
     const day = { date, balance: 0, accrued: 0, used: 0, adjusted: 0, forfeited: 0, cap: rateOn(settings, date).capHours };
     for (const adjustment of adjustments.get(date) ?? []) {
-      balance = round(balance + adjustment.hours);
-      day.adjusted = round(day.adjusted + adjustment.hours);
+      balance = fine(balance + adjustment.hours);
+      day.adjusted = fine(day.adjusted + adjustment.hours);
       events.push({ type: "adjustment", date, hours: r2(adjustment.hours), adjustmentId: adjustment.id, label: adjustment.label });
     }
     for (const use of usage.get(date) ?? []) {
-      balance = round(balance - use.hours);
-      day.used = round(day.used + use.hours);
+      balance = fine(balance - use.hours);
+      day.used = fine(day.used + use.hours);
     }
+    const before = balance;
     const accrual = accruals.get(date);
     if (accrual) {
       const room = accrual.capHours === null ? Infinity : Math.max(0, accrual.capHours - balance);
-      const credited = round(Math.min(accrual.hours, room));
-      const forfeited = round(accrual.hours - credited);
-      balance = round(balance + credited);
+      const credited = accrual.hours <= room + EPS ? accrual.hours : room < EPS ? 0 : fine(room);
+      const forfeited = fine(accrual.hours - credited);
+      balance = fine(balance + credited);
+      if (accrual.capHours !== null && Math.abs(balance - accrual.capHours) < EPS) balance = accrual.capHours;
       day.accrued = credited;
       day.forfeited = forfeited;
       events.push({ type: "accrual", date, hours: r2(accrual.hours), credited: r2(credited), forfeited: r2(forfeited) });
-      if (forfeited > 0) events.push({ type: "forfeit", date, hours: r2(forfeited) });
+      if (forfeited > EPS) events.push({ type: "forfeit", date, hours: r2(forfeited) });
     }
     day.balance = balance;
+    raw.set(date, { balance, before, accrual: accrual?.hours ?? 0, forfeited: day.forfeited });
     series.push(day);
     byDate.set(date, day);
   }
@@ -248,6 +258,37 @@ export function forecast(state, options = {}) {
     }
   }
 
+  // Long absences: back-to-back vacations separated only by weekends or holidays count as one.
+  // The threshold is the household's experience of needing partner approval, not published policy.
+  if (settings.approvalReminderWeekdays > 0) {
+    const isWorkday = (date) => settings.workdays.includes(weekday(date));
+    const offOnly = (from, to) => {
+      for (let date = from; date <= to; date = addDays(date, 1)) if (isWorkday(date) && !holidays.has(date)) return false;
+      return true;
+    };
+    const blocks = [];
+    for (const { vacation } of sorted) {
+      const last = blocks.at(-1);
+      if (last && (vacation.start <= addDays(last.end, 1) || offOnly(addDays(last.end, 1), addDays(vacation.start, -1)))) {
+        last.items.push(vacation);
+        if (vacation.end > last.end) last.end = vacation.end;
+      } else {
+        blocks.push({ start: vacation.start, end: vacation.end, items: [vacation] });
+      }
+    }
+    for (const block of blocks) {
+      if (block.end < today) continue;
+      let weekdays = 0;
+      for (let date = block.start; date <= block.end; date = addDays(date, 1)) if (isWorkday(date)) weekdays += 1;
+      if (weekdays < settings.approvalReminderWeekdays) continue;
+      const first = block.items[0];
+      warn({ id: `long-absence:${first.id}`, kind: "long-absence", severity: "info", date: block.start, vacationId: first.id,
+        vacationIds: block.items.map((v) => v.id), start: block.start, end: block.end, weekdays,
+        message: `${block.items.map(vacationName).join(" + ")} is ${weekdays} weekdays away (${block.start} to ${block.end}). ` +
+          `Absences this long have needed partner approval before; check with your team.` });
+    }
+  }
+
   // Negative balance not caused by a vacation (e.g. a negative adjustment).
   if (!warnings.some((w) => w.kind === "negative-balance")) {
     const negative = series.find((day) => day.balance < 0 && day.date > anchor.date);
@@ -259,11 +300,12 @@ export function forecast(state, options = {}) {
 
   // Cap: forfeiture from today on, and approach.
   const future = series.filter((day) => day.date >= today);
-  const forfeitDays = future.filter((day) => day.forfeited > 0);
-  const forfeitedHours = r2(forfeitDays.reduce((sum, day) => sum + day.forfeited, 0));
+  const forfeitDays = future.filter((day) => raw.get(day.date).forfeited > EPS);
+  const forfeitedHours = r2(forfeitDays.reduce((sum, day) => sum + raw.get(day.date).forfeited, 0));
   const firstForfeitDate = forfeitDays[0]?.date ?? null;
-  const capReached = future.find((day) => day.cap !== null && day.balance >= day.cap);
-  const nearCap = future.find((day) => day.cap !== null && day.balance >= day.cap - settings.nearCapHours);
+  // Unrounded balances: 175.996 is not at a 176 cap even though it displays as 176.
+  const capReached = future.find((day) => day.cap !== null && raw.get(day.date).balance >= day.cap - EPS);
+  const nearCap = future.find((day) => day.cap !== null && raw.get(day.date).balance >= day.cap - settings.nearCapHours - EPS);
   if (forfeitedHours > 0) {
     const useBy = addDays(firstForfeitDate, -1) >= today ? addDays(firstForfeitDate, -1) : today;
     // The first run of consecutive capped accruals. Taking its loss before it starts saves
@@ -279,14 +321,14 @@ export function forecast(state, options = {}) {
     firstLossHours = r2(firstLossHours);
     // Advice targets the next capped credit only. Saving it needs enough room under the cap
     // before it posts, which includes any balance already above the cap (e.g. an adjustment).
+    // Computed unrounded, then rounded up so taking the figure really keeps the whole credit.
     const lossDay = byDate.get(firstForfeitDate);
-    const lossAccrual = events.find((event) => event.type === "accrual" && event.date === firstForfeitDate);
-    const beforeCredit = round(lossDay.balance - lossDay.accrued);
-    const nextLossHours = r2(lossDay.forfeited);
-    const aboveCapHours = r2(Math.max(0, beforeCredit - lossDay.cap));
-    const roomNeededHours = r2(beforeCredit + lossAccrual.hours - lossDay.cap);
-    const available = Math.max(0, balanceAt(useBy) ?? 0);
-    const suggestedHours = r2(Math.min(roomNeededHours, available));
+    const loss = raw.get(firstForfeitDate);
+    const nextLossHours = r2(loss.forfeited);
+    const aboveCapHours = ceil2(loss.before - lossDay.cap);
+    const roomNeededHours = ceil2(loss.before + loss.accrual - lossDay.cap);
+    const available = floor2((raw.get(useBy) ?? raw.get(series.at(-1).date)).balance);
+    const suggestedHours = Math.min(roomNeededHours, available);
     warn({ id: "cap-forfeit", kind: "cap-forfeit", severity: "warning", date: firstForfeitDate, hours: forfeitedHours,
       firstLossHours, firstLossEnd, useBy, suggestedHours, nextLossHours, roomNeededHours, aboveCapHours,
       message: `${fmt(forfeitedHours)} lost at the cap through ${through}. ` +
@@ -349,6 +391,7 @@ export function forecast(state, options = {}) {
       { date: v.end, kind: "vacation-end", label: `After ${vacationName(v)}`, vacationId: v.id },
     ]),
     ...yearEnds.map((date) => ({ date, kind: "year-end", label: `End of ${date.slice(0, 4)}`, vacationId: null })),
+    ...(capReached ? [{ date: capReached.date, kind: "cap-reached", label: capReached.date === today ? "At the cap" : "Reaches the cap", vacationId: null }] : []),
     { date: through, kind: "through", label: "End of forecast", vacationId: null },
   ]
     .filter((item) => item.date >= today && item.date >= anchor.date && item.date <= through)
