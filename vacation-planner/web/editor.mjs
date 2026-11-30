@@ -1,0 +1,139 @@
+import { FREQUENCIES, VACATION_KINDS, VACATION_STATUSES, newId, vacationDays, validate } from "./engine/index.mjs";
+import { escape as e, help, hours, rangeError, title } from "./ui.mjs";
+
+const names = { checkpoints: "balance", adjustments: "adjustment", vacations: "vacation", settings: "policy settings", holidays: "holiday", rateChanges: "rate change" };
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const collection = (state, type) => ["holidays", "rateChanges"].includes(type) ? state.settings[type] : state[type];
+const $ = id => document.getElementById(id);
+
+function initial(type, today) {
+  if (type === "holidays") return { date: "", name: "", source: "user" };
+  const id = newId(type);
+  if (type === "vacations") return { id, label: "", start: "", end: "", note: "", status: "tentative", kind: "vacation", dayHours: {}, hoursPerDay: null, totalHours: null };
+  if (type === "rateChanges") return { id, date: "", hoursPerYear: null, capHours: null };
+  return type === "adjustments" ? { id, date: today, hours: null, label: "" } : { id, date: today, hours: null, note: "" };
+}
+
+function fields(type, value) {
+  const field = (key, label, input, hint = "") => `<div class="field"><label for="f-${key}">${label}</label>${hint ? help(label, hint) : ""}
+    ${input.replace("NAME", `id="f-${key}" name="${key}"`)}</div>`;
+  const num = (key, label, attrs = 'min="0" max="10000" required', hint = "") =>
+    field(key, label, `<input NAME type="number" step="any" ${attrs} value="${e(value[key])}">`, hint);
+  const text = (key, label) => field(key, label, `<input NAME maxlength="200" value="${e(value[key])}">`);
+  const date = (key, label, hint) => field(key, label, `<input NAME type="date" min="1900-01-01" max="2200-12-31" required value="${e(value[key])}">`, hint);
+  const pick = (key, label, values, labels = {}, hint = "") => field(key, label, `<select NAME>${values.map(v =>
+    `<option value="${v}" ${value[key] === v ? "selected" : ""}>${labels[v] ?? title(v)}</option>`).join("")}</select>`, hint);
+  const cap = () => num("capHours", "Accrual cap (h)", 'min="0" max="10000" placeholder="No cap"', "176 h is reported, not confirmed. Leave blank for no cap.");
+  if (type === "vacations") return text("label", "Vacation name") + pick("status", "Status", VACATION_STATUSES)
+    + date("start", "Start date") + date("end", "End date") + pick("kind", "Kind", VACATION_KINDS, {}, "All kinds use vacation hours.")
+    + num("totalHours", "Total override (h)", 'min="0" max="10000" placeholder="Automatic"', "Optional. Replaces the calculated hours for this entire vacation.")
+    + num("hoursPerDay", "Hours per workday", 'min="0" max="24" placeholder="Policy default"', "Use fewer hours for partial days. A total override takes precedence.")
+    + text("note", "Note");
+  if (type === "holidays") return date("date", "Date") + text("name", "Holiday name");
+  if (type === "rateChanges") return date("date", "Effective date") + num("hoursPerYear", "Annual accrual (h)") + cap();
+  if (type !== "settings") return date("date", type === "checkpoints" ? "As of date" : "Credit date", type === "checkpoints" ? "End-of-day balance. The latest dated entry anchors the forecast." : "Only adjustments after the latest balance entry are counted.")
+    + num("hours", type === "checkpoints" ? "Balance (h)" : "Change (± h)", 'required min="-10000" max="10000"') + (type === "checkpoints" ? text("note", "Note") : text("label", "Description"));
+  return num("hoursPerYear", "Annual accrual (h)", undefined, "PwC publishes 15–22 workdays per year. Use the rate on your statement.") + cap()
+    + pick("accrualFrequency", "Accrual schedule", FREQUENCIES, { semimonthly:"Twice monthly", biweekly:"Every two weeks" }, "Pay dates are not publicly confirmed. Twice monthly uses the 15th and month end.")
+    + num("accrualDay", "Day of month", 'min="1" max="31" required', "31 uses the last day of shorter months.")
+    + date("accrualAnchor", "Known pay date") + num("hoursPerDay", "Hours per workday", 'min="0" max="24" required')
+    + `<fieldset><legend>Workdays</legend><div class="checks">${weekdays.map((name, i) => `<label><input type="checkbox" name="workdays" value="${i + 1}" ${value.workdays.includes(i+1) ? "checked" : ""}>${name}</label>`).join("")}</div></fieldset>`
+    + num("reserveHours", "Reserve (h)", undefined, "Warn when a vacation leaves less than this. Zero turns it off.")
+    + num("nearCapHours", "Near-cap margin (h)")
+    + num("utilizationHorizonDays", "Utilization window (days)", 'min="30" max="1100" required')
+    + num("staleCheckpointDays", "Balance reminder (days)", 'min="1" max="1100" required')
+    + `<div class="field wide"><label><input name="allowNegative" type="checkbox" ${value.allowNegative ? "checked" : ""}> Allow negative balances</label>${help("negative balances", "Borrowing policy is unverified. When enabled, a negative balance still shows a warning.")}</div>`;
+}
+
+export function editor({ getState, today, change }) {
+  const dialog = $("editor"), form = $("form");
+  let type, index, original, incomplete = false;
+  const close = () => { incomplete = false; dialog.close(); };
+  function conditional() {
+    if (type !== "settings") return;
+    for (const [k, f] of [["accrualDay","monthly"],["accrualAnchor","biweekly"]]) {
+      const el = form.elements[k];
+      el.disabled = form.elements.accrualFrequency.value !== f;
+      el.closest(".field").hidden = el.disabled;
+    }
+  }
+  function open(t, i = -1) {
+    type = t; index = i; incomplete = false;
+    original = type === "settings" ? getState().settings : i < 0 ? initial(t, today()) : collection(getState(), t)[i];
+    $("edit-title").textContent = `${i >= 0 || type === "settings" ? "Edit" : type === "checkpoints" ? "Record" : "Add"} ${names[t]}`;
+    $("fields").innerHTML = fields(t, original);
+    $("form-error").textContent = ""; $("preview").textContent = "";
+    $("discard").hidden = true; $("remove").hidden = index < 0 || type === "settings";
+    conditional();
+    if (type === "vacations" && i >= 0) preview(original);
+    dialog.showModal();
+  }
+  function preview(v) {
+    const p = vacationDays(v, getState().settings);
+    $("preview").textContent = `${hours(p.hours)} PTO · ${p.workdays} workday${p.workdays === 1 ? "" : "s"}`;
+  }
+  function invalid(message) {
+    incomplete = true;
+    $("discard").hidden = false;
+    $("form-error").textContent = `${message} Incomplete changes aren’t saved.`;
+    $("preview").textContent = "";
+    return false;
+  }
+  function apply(next) {
+    try { change(next); return true; }
+    catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return invalid(`Cannot forecast this plan: ${error.message}.`);
+    }
+  }
+  function update() {
+    conditional();
+    const v = { ...original };
+    for (const el of form.elements) {
+      if (!el.name || el.disabled || el.name === "workdays") continue;
+      if (!el.validity.valid) return invalid(`${el.labels[0]?.textContent ?? el.name}: ${el.validationMessage}`);
+      v[el.name] = el.type === "number" ? el.value === "" ? null : el.valueAsNumber : el.type === "checkbox" ? el.checked : el.value;
+    }
+    if (type === "settings") v.workdays = [...form.querySelectorAll('[name="workdays"]:checked')].map(el => +el.value);
+    if (type === "vacations") {
+      const err = rangeError(v.start, v.end);
+      if (err) return invalid(err);
+    }
+    if (type === "holidays" && (v.date !== original.date || v.name !== original.name)) v.source = "user";
+    const next = structuredClone(getState());
+    if (type === "settings") next.settings = v;
+    else {
+      const list = collection(next, type);
+      list[index < 0 ? list.length : index] = v;
+    }
+    const check = validate(next);
+    if (!check.ok) return invalid(`${check.errors[0].path.split(".").at(-1)}: ${check.errors[0].message}.`);
+    if (type === "vacations") preview(v);
+    if ((type !== "settings" && index < 0) || JSON.stringify(v) !== JSON.stringify(original)) {
+      if (!apply(next)) return false;
+      if (type !== "settings" && index < 0) index = collection(next, type).length - 1;
+      original = v;
+    }
+    $("remove").hidden = type === "settings"; $("discard").hidden = true;
+    $("form-error").textContent = ""; incomplete = false;
+    return true;
+  }
+  form.addEventListener("input", update);
+  $("dismiss-editor").onclick = () => {
+    if (!incomplete || window.confirm("Discard the incomplete edit? Previously autosaved changes will remain.")) close();
+  };
+  form.addEventListener("submit", ev => {
+    ev.preventDefault();
+    if (update()) close();
+    else form.querySelector(":invalid")?.focus();
+  });
+  dialog.addEventListener("cancel", ev => { if (incomplete) ev.preventDefault(); });
+  $("discard").onclick = close;
+  $("remove").onclick = () => {
+    if (index < 0 || !window.confirm(`Delete this ${names[type]}?`)) return;
+    const next = structuredClone(getState());
+    collection(next, type).splice(index, 1);
+    if (apply(next)) close();
+  };
+  return { open, close, get incomplete() { return incomplete; } };
+}

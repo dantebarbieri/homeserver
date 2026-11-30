@@ -1,0 +1,171 @@
+import { forecast, migrate, validate } from "./engine/index.mjs";
+import { renderChart } from "./chart.mjs";
+import { collection, editor } from "./editor.mjs";
+import { saveQueue } from "./save.mjs";
+import { dateLabel, escape as e, hours, localDate, title, help } from "./ui.mjs";
+
+const $ = id => document.getElementById(id);
+let state, result, queue, day = localDate();
+let holidayYear = day.slice(0, 4);
+const modal = editor({ getState: () => state, today: localDate, change(next) {
+  const asOf = localDate();
+  const candidate = forecast(next, { today:asOf });
+  if (!candidate.ok) throw new RangeError(candidate.errors[0].message);
+  state = next; day = asOf; result = candidate; queue.edit(next); route();
+} });
+function announce(message, retry = false) {
+  $("notice").hidden = false;
+  $("notice").textContent = message;
+  if (retry) {
+    const b = document.createElement("button");
+    b.textContent = "Reload"; b.onclick = () => location.reload(); $("notice").append(" ", b);
+  }
+}
+const statusNames = { pending:"Unsaved", saving:"Saving…", saved:"Saved", error:"Retrying save", conflict:"Plan reloaded", ready:"Up to date" };
+function status(value, detail) {
+  for (const id of ["save","edit-save"]) {
+    const el = $(id);
+    el.textContent = statusNames[value] ?? value;
+    el.dataset.status = value;
+    el.title = detail ? `${detail} Your changes are still here. Retrying automatically.` : "";
+  }
+}
+function decode(data) {
+  if (!data || !Number.isSafeInteger(data.revision) || data.revision < 0 || !Object.hasOwn(data, "state")) throw new Error("Unrecognized server response.");
+  const next = migrate(data.state, localDate());
+  const check = validate(next);
+  if (!check.ok) throw new Error(`Invalid stored plan: ${check.errors[0].path} — ${check.errors[0].message}`);
+  return next;
+}
+async function load() {
+  try {
+    const response = await fetch("/api/state", { cache:"no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    state = decode(data);
+    queue = saveQueue({ revision:data.revision, status, conflict(remote) {
+      state = decode(remote); modal.close(); refresh();
+      announce("Someone else saved first. Their plan has been loaded; your conflicting edits were not saved. Re-enter any changes you still want.");
+    }, async put(baseRevision, snapshot, keepalive) {
+      const body = JSON.stringify({ baseRevision, state:snapshot });
+      const r = await fetch("/api/state", { method:"PUT", headers:{"Content-Type":"application/json"}, body,
+        keepalive:keepalive && new Blob([body]).size < 64000 });
+      return { code:r.status, data:[200,409].includes(r.status) ? await r.json() : null };
+    } });
+    status(data.revision ? "saved" : "ready"); refresh();
+  } catch (error) {
+    status("Load failed");
+    announce(`Could not open your plan. ${error.message} Reload the page to try again.`, true);
+  }
+}
+
+const editButton = (type, i, name) => `<button data-edit="${type}" data-index="${i}" aria-label="Edit ${e(name)}">Edit</button>`;
+const empty = text => `<p class="empty">${text}</p>`;
+const warning = w => {
+  const message = w.kind === "cap-forfeit" && w.suggestedHours > 0
+    ? `Use ${hours(w.suggestedHours)} by ${dateLabel(w.useBy)} to keep those hours. Total at risk through ${dateLabel(result.through)}: ${hours(w.hours)}.`
+    : w.message;
+  return `<div class="notice ${e(w.severity)}">${e(message)}</div>`;
+};
+const isAnchor = w => w.kind.includes("checkpoint");
+const row = (a,b,btn = "") => `<div class="row"><div>${a}</div><div class="push">${b}</div>${btn}</div>`;
+function chart() {
+  if (!result || $("plan").hidden) return;
+  renderChart($("chart"), $("readout"), result, state.settings.reserveHours, +$("range").value);
+}
+function overview() {
+  const { summary:s, warnings, anchor, through } = result;
+  $("today").textContent = dateLabel(day);
+  const metric = (label, value, sub) => `<div class="metric"><div class="label">${label}</div><strong>${e(value)}</strong><small>${e(sub)}</small></div>`;
+  const next = s.nextAccrual;
+  $("metrics").innerHTML = metric("Available today", anchor.implicit ? "—" : hours(s.balanceToday), anchor.implicit ? "No balance recorded" : `As of ${dateLabel(day, "short")}`)
+    + metric("Planned PTO", hours(s.plannedHours), `Through ${dateLabel(through)}`)
+    + metric("Next accrual" + help("next accrual", "Scheduled credit before any loss at the cap."), next ? hours(next.hours) : "—", next ? dateLabel(next.date) : "None scheduled");
+  $("anchor-warning").innerHTML = warnings.filter(isAnchor).map(warning).join("");
+  $("forecast-warnings").innerHTML = warnings.filter(w => !isAnchor(w) && !w.vacationId).map(warning).join("");
+  const byId = new Map(state.vacations.map((v, i) => [v.id, i]));
+  $("vacations").innerHTML = [...result.vacations].sort((a,b) => a.start.localeCompare(b.start)).map(v => {
+    const label = v.label || title(v.kind);
+    return row(`<strong>${e(label)}</strong><span class="secondary">${dateLabel(v.start)}${v.end === v.start ? "" : ` – ${dateLabel(v.end)}`}</span><span class="tag">${title(v.status)}</span>`,
+      `<strong>${hours(v.hours)}</strong><span class="secondary">${v.balanceAfter == null ? "Outside forecast" : `${hours(v.balanceAfter)} after`}</span>`, editButton("vacations",byId.get(v.id),label))
+      + warnings.filter(w => w.vacationId === v.id || w.otherVacationId === v.id).map(warning).join("");
+  }).join("") || empty("No vacations planned.");
+  const dates = s.keyDates.filter((d,i,all) => d.kind !== "through" || !all.some(a => a.kind === "year-end" && a.date === d.date));
+  $("dates").innerHTML = dates.map(d => row(`<strong>${e(d.label)}</strong><span class="secondary">${dateLabel(d.date)}</span>`, hours(d.balance))).join("");
+  const ledger = ["checkpoints","adjustments"].flatMap(type => state[type].map((item,i) => ({item,i,type}))).sort((a,b) => b.item.date.localeCompare(a.item.date));
+  $("ledger").innerHTML = ledger.map(({item,i,type}) => {
+    const name = type === "checkpoints" ? "Balance entry" : item.label || "Adjustment";
+    return row(`<strong>${e(name)}</strong><span class="secondary">${dateLabel(item.date)}${item.id === anchor.id ? " · Forecast anchor" : ""}</span>`, hours(item.hours), editButton(type,i,name));
+  }).join("") || empty("No balance entries or adjustments.");
+  chart();
+}
+function policy() {
+  const s = state.settings;
+  const entries = [
+    ["Annual accrual",hours(s.hoursPerYear)], ["Accrual cap",s.capHours == null ? "No cap" : hours(s.capHours)],
+    ["Schedule",{semimonthly:"15th and month end",monthly:`Monthly · day ${s.accrualDay}`,biweekly:`Every two weeks · from ${dateLabel(s.accrualAnchor)}`}[s.accrualFrequency]],
+    ["Workweek",`${s.workdays.map(n => ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][n-1]).join(", ")} · ${hours(s.hoursPerDay)} / day`],
+    ["Reserve",hours(s.reserveHours)],["Near-cap margin",hours(s.nearCapHours)],["Negative balance",s.allowNegative ? "Allowed with warning" : "Critical warning"],
+    ["Utilization window",`${s.utilizationHorizonDays} days`],["Balance reminder",`${s.staleCheckpointDays} days`],
+  ];
+  $("rules").innerHTML = `<dl class="rule-grid">${entries.map(([key,v]) => `<div><dt>${key}</dt><dd>${e(v)}</dd></div>`).join("")}</dl>`;
+  const sorted = type => collection(state,type).map((v,i) => ({v,i})).sort((a,b) => a.v.date.localeCompare(b.v.date));
+  $("rates").innerHTML = sorted("rateChanges").map(({v,i}) => row(dateLabel(v.date), `${hours(v.hoursPerYear)} / year · ${v.capHours == null ? "No cap" : `${hours(v.capHours)} cap`}`, editButton("rateChanges",i,"rate change"))).join("") || empty("No scheduled rate changes.");
+  const years = [...new Set([holidayYear,day.slice(0,4),...s.holidays.map(h => h.date.slice(0,4))])].sort();
+  $("year").innerHTML = years.map(y => `<option ${y === holidayYear ? "selected" : ""}>${e(y)}</option>`).join("");
+  $("holidays").innerHTML = sorted("holidays").filter(({v}) => v.date.startsWith(holidayYear)).map(({v,i}) => row(
+    `<strong>${e(v.name || "Holiday")}</strong><span class="secondary">${dateLabel(v.date)}</span>`, v.source === "template" ? `Template${help("template date","Estimated date, not PwC’s official calendar. Edit to match your firm holidays.")}` : "", editButton("holidays",i,v.name || "holiday"))).join("") || empty("No holidays in this year.");
+}
+function route() {
+  if (!state) return;
+  const isPolicy = location.hash === "#policy";
+  $("plan").hidden = isPolicy; $("policy").hidden = !isPolicy;
+  for (const k of ["plan","policy"]) {
+    const current = k === (isPolicy ? "policy" : "plan");
+    if (current) $(`${k}-link`).setAttribute("aria-current","page");
+    else $(`${k}-link`).removeAttribute("aria-current");
+  }
+  if (isPolicy) policy(); else overview();
+}
+function refresh() {
+  day = localDate();
+  result = forecast(state, { today:day });
+  route();
+}
+document.addEventListener("click", event => {
+  const b = event.target.closest("button");
+  for (const h of document.querySelectorAll(".helper.show")) if (!h.contains(b)) {
+    h.classList.remove("show"); h.querySelector("button").setAttribute("aria-expanded","false");
+  }
+  if (!b) return;
+  if (b.matches(".help-toggle")) {
+    const h = b.parentElement, show = h.classList.toggle("show");
+    h.classList.toggle("dismissed", !show); b.setAttribute("aria-expanded",show); return;
+  }
+  if (b.dataset.add) modal.open(b.dataset.add);
+  if (b.dataset.edit) modal.open(b.dataset.edit, b.hasAttribute("data-index") ? +b.dataset.index : -1);
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  const h = document.activeElement?.closest(".helper");
+  if (h && !h.classList.contains("dismissed")) {
+    h.classList.remove("show"); h.classList.add("dismissed");
+    h.querySelector("button").setAttribute("aria-expanded","false"); event.preventDefault();
+  }
+});
+document.addEventListener("focusout", event => event.target.closest(".helper")?.classList.remove("dismissed"));
+$("year").onchange = e => { holidayYear = e.target.value; policy(); };
+$("range").onchange = chart;
+window.addEventListener("hashchange", route);
+let chartWidth = 0;
+new ResizeObserver(([entry]) => {
+  if (entry.contentRect.width && chartWidth !== entry.contentRect.width) { chartWidth = entry.contentRect.width; chart(); }
+}).observe($("chart"));
+window.addEventListener("beforeunload", ev => { if (queue?.dirty || modal.incomplete) { ev.preventDefault(); ev.returnValue = ""; } });
+window.addEventListener("pagehide", () => queue?.flush(true));
+window.addEventListener("online", () => queue?.flush());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) queue?.flush(true); else if (state && day !== localDate()) refresh();
+});
+setInterval(() => { if (state && day !== localDate()) refresh(); }, 60000);
+load();
