@@ -199,8 +199,10 @@ class HTTPTests(unittest.TestCase):
     def test_static_files_and_traversal(self):
         response, data = self.request("GET", "/")
         self.assertEqual((response.status, response.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
+        self.assertEqual(response.getheader("Cache-Control"), "no-store")
         response, _ = self.request("GET", "/engine/index.mjs")
         self.assertEqual(response.getheader("Content-Type"), "text/javascript; charset=utf-8")
+        self.assertEqual(response.getheader("Cache-Control"), "no-cache")
         for path in ("/../secret.html", "/%2e%2e/secret.html", "/engine/..%2f..%2fsecret.html", "/.hidden.html",
                      "/engine/engine.test.mjs", "/engine/CONTRACT.md", "/engine%5c..%5c..%5csecret.html",
                      "/missing.html", "/api/other"):
