@@ -1,4 +1,5 @@
 import { FREQUENCIES, VACATION_STATUSES, newId, vacationDays, validate } from "./engine/index.mjs";
+import { writeHoliday } from "./calendar.mjs";
 import { escape as e, help, hours, rangeError, title, tripWarnings } from "./ui.mjs";
 
 const names = { checkpoints: "balance", vacations: "vacation", settings: "policy settings", holidays: "holiday", rateChanges: "rate change" };
@@ -58,13 +59,13 @@ export function editor({ getState, getForecast, today, change }) {
       el.closest(".field").hidden = el.disabled;
     }
   }
-  function open(t, i = -1) {
+  function open(t, i = -1, holiday = null) {
     type = t; index = i; incomplete = false;
-    original = type === "settings" ? getState().settings : i < 0 ? initial(t, today()) : collection(getState(), t)[i];
-    $("edit-title").textContent = `${i >= 0 || type === "settings" ? "Edit" : type === "checkpoints" ? "Record" : "Add"} ${names[t]}`;
+    original = holiday ?? (type === "settings" ? getState().settings : i < 0 ? initial(t, today()) : collection(getState(), t)[i]);
+    $("edit-title").textContent = `${holiday || i >= 0 || type === "settings" ? "Edit" : type === "checkpoints" ? "Record" : "Add"} ${names[t]}`;
     $("fields").innerHTML = fields(t, original);
     $("form-error").textContent = ""; $("preview").textContent = "";
-    $("discard").hidden = true; $("remove").hidden = index < 0 || type === "settings";
+    $("discard").hidden = true; $("remove").hidden = !holiday && (index < 0 || type === "settings");
     conditional();
     if (type === "vacations" && i >= 0) preview(original);
     dialog.showModal();
@@ -73,6 +74,8 @@ export function editor({ getState, getForecast, today, change }) {
     const p = vacationDays(v, getState().settings);
     const box = $("preview");
     box.textContent = `${hours(p.hours)} PTO · ${p.workdays} workday${p.workdays === 1 ? "" : "s"}`;
+    const estimates = p.days.filter(d => d.holidayEstimated);
+    if (estimates.length) box.append(` · ${estimates.length} estimated holiday${estimates.length === 1 ? "" : "s"}`);
     for (const w of tripWarnings(getForecast().warnings, v.id)) {
       const notice = document.createElement("div");
       notice.className = `notice ${w.severity}`;
@@ -107,10 +110,18 @@ export function editor({ getState, getForecast, today, change }) {
       const err = rangeError(v.start, v.end);
       if (err) return invalid(err);
     }
-    if (type === "holidays" && (v.date !== original.date || v.name !== original.name)) v.source = "user";
+    if (type === "holidays") {
+      if (original.date === v.date && original.name === v.name) {
+        $("form-error").textContent = ""; $("discard").hidden = true; incomplete = false; return true;
+      }
+      v.source = "user";
+    }
     const next = structuredClone(getState());
     if (type === "settings") next.settings = v;
-    else {
+    else if (type === "holidays") {
+      try { writeHoliday(next.settings,original.date,v); }
+      catch (err) { if (err instanceof RangeError) return invalid(err.message); throw err; }
+    } else {
       const list = collection(next, type);
       list[index < 0 ? list.length : index] = v;
     }
@@ -138,9 +149,10 @@ export function editor({ getState, getForecast, today, change }) {
   dialog.addEventListener("cancel", ev => { if (incomplete) ev.preventDefault(); });
   $("discard").onclick = close;
   $("remove").onclick = () => {
-    if (index < 0 || !window.confirm(`Delete this ${names[type]}?`)) return;
+    if ((index < 0 && !(type === "holidays" && original.date)) || !window.confirm(`Delete this ${names[type]}?`)) return;
     const next = structuredClone(getState());
-    collection(next, type).splice(index, 1);
+    if (type === "holidays") writeHoliday(next.settings,original.date,null);
+    else collection(next, type).splice(index, 1);
     if (apply(next)) close();
   };
   return { open, close, get incomplete() { return incomplete; } };
