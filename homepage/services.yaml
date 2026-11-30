@@ -687,6 +687,16 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/travel-planner
+    - Vacation Planner:
+        icon: mdi-beach
+        href: https://vacation.danteb.com
+        description: PTO Forecast & Vacation Plans
+        siteMonitor: https://vacation.danteb.com
+        server: my-docker
+        container: vacation-planner
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/vacation-planner
     - Recipe:
         icon: mdi-silverware-fork-knife
         href: https://recipe.danteb.com
