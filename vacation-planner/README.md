@@ -39,6 +39,16 @@ the planner is unofficial and is not endorsed by PwC.
 - `server/server.py`: Python stdlib. It serves `web/` and stores the plan.
   It has no forecast logic.
 
+## Install on your phone
+
+On iPhone, open the site in Safari and choose **Share > Add to Home Screen**.
+On Android or desktop, use the browser's **Install app** or **Add to Home
+Screen** option. The installed planner opens in its own window with the
+calendar icon; you may need to sign in again on first launch.
+
+The app remains online-only. Authelia still protects the plan, and the PWA
+does not cache PTO data, authenticated pages or login responses for offline use.
+
 ## State and backups
 
 One JSON document is shared by everyone who signs in. It is stored in
