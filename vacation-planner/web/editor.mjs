@@ -1,7 +1,7 @@
 import { FREQUENCIES, VACATION_KINDS, VACATION_STATUSES, newId, vacationDays, validate } from "./engine/index.mjs";
 import { escape as e, help, hours, rangeError, title } from "./ui.mjs";
 
-const names = { checkpoints: "balance", adjustments: "adjustment", vacations: "vacation", settings: "policy settings", holidays: "holiday", rateChanges: "rate change" };
+const names = { checkpoints: "balance", vacations: "vacation", settings: "policy settings", holidays: "holiday", rateChanges: "rate change" };
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const collection = (state, type) => ["holidays", "rateChanges"].includes(type) ? state.settings[type] : state[type];
 const $ = id => document.getElementById(id);
@@ -11,7 +11,7 @@ function initial(type, today) {
   const id = newId(type);
   if (type === "vacations") return { id, label: "", start: "", end: "", note: "", status: "tentative", kind: "vacation", dayHours: {}, hoursPerDay: null, totalHours: null };
   if (type === "rateChanges") return { id, date: "", hoursPerYear: null, capHours: null };
-  return type === "adjustments" ? { id, date: today, hours: null, label: "" } : { id, date: today, hours: null, note: "" };
+  return { id, date: today, hours: null, note: "" };
 }
 
 function fields(type, value) {
@@ -31,8 +31,8 @@ function fields(type, value) {
     + text("note", "Note");
   if (type === "holidays") return date("date", "Date") + text("name", "Holiday name");
   if (type === "rateChanges") return date("date", "Effective date") + num("hoursPerYear", "Annual accrual (h)") + cap();
-  if (type !== "settings") return date("date", type === "checkpoints" ? "As of date" : "Credit date", type === "checkpoints" ? "End-of-day balance. The latest dated entry anchors the forecast." : "Only adjustments after the latest balance entry are counted.")
-    + num("hours", type === "checkpoints" ? "Balance (h)" : "Change (± h)", 'required min="-10000" max="10000"') + (type === "checkpoints" ? text("note", "Note") : text("label", "Description"));
+  if (type === "checkpoints") return date("date", "As of date", "Use the statement’s end date. The latest dated entry anchors the forecast.")
+    + num("hours", "Balance (h)", 'required min="-10000" max="10000"', "Enter the total on your statement. Don’t add hours that are already included.") + text("note", "Note");
   return num("hoursPerYear", "Annual accrual (h)", undefined, "PwC publishes 15–22 workdays per year. Use the rate on your statement.") + cap()
     + pick("accrualFrequency", "Accrual schedule", FREQUENCIES, { semimonthly:"Twice monthly", biweekly:"Every two weeks" }, "Pay dates are not publicly confirmed. Twice monthly uses the 15th and month end.")
     + num("accrualDay", "Day of month", 'min="1" max="31" required', "31 uses the last day of shorter months.")
