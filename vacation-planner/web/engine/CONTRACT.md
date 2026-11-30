@@ -46,7 +46,7 @@ still forecasts today; the series then starts at that checkpoint).
   settings: {
     hoursPerYear: 176,          // annual accrual
     capHours: 176,              // null = no cap. Accrual stops at the cap; the excess is forfeited
-    accrualFrequency: "semimonthly", // "semimonthly" (15th + last day) | "monthly" | "biweekly"
+    accrualFrequency: "semimonthly", // "semimonthly" (15th + last day) | "monthly" (last day) | "first-friday" (first Friday of each month; unverified planning scenario) | "biweekly"
     accrualDay: 31,             // monthly only: day of month, clamped to month end (31 = last day)
     accrualAnchor: null,        // biweekly only (required then): any pay date
     rateChanges: [{ id, date, hoursPerYear, capHours }], // from `date` on, replaces hoursPerYear and capHours
@@ -55,6 +55,7 @@ still forecasts today; the series then starts at that checkpoint).
     holidays: [{ date, name, source: "template" | "user" }], // unique dates; cost no PTO
     reserveHours: 16,           // warn when a vacation leaves less than this (0 = off)
     nearCapHours: 16,           // warn when within this of the cap
+    approvalReminderWeekdays: 15, // integer 0..260; long-absence reminder at this many weekdays away (0 = off)
     allowNegative: false,       // false: negative balance is critical; true: warning
     utilizationHorizonDays: 365, // 30-1100
     staleCheckpointDays: 45,    // 1-1100
@@ -65,7 +66,7 @@ still forecasts today; the series then starts at that checkpoint).
     id, label, note,
     start, end,                 // inclusive; end >= start; at most 367 days
     status: "booked" | "tentative",
-    kind: "vacation" | "wedding" | "honeymoon" | "travel" | "family" | "other", // label only, all draw PTO
+    kind: "vacation" | "wedding" | "honeymoon" | "travel" | "family" | "other", // label only: no rule depends on it, all kinds draw PTO
     hoursPerDay: null,          // null = settings.hoursPerDay; applies to workdays only
     totalHours: null,           // non-null: overrides everything, spread evenly over workdays
     dayHours: { "YYYY-MM-DD": 4 }, // per-day overrides inside start..end (any day, incl. weekends; 0 skips)
@@ -118,7 +119,7 @@ starts at 0 h today and warns `no-checkpoint`.
     minBalance: { date, hours }, maxBalance: { date, hours }, // today..through
     utilization: { from, through, plannedHours, accruedHours }, // today + horizon
     keyDates: [{ date, kind, label, vacationId, balance }],
-      // kind: "today" | "vacation-start" (day before) | "vacation-end" | "year-end" | "through"
+      // kind: "today" | "vacation-start" (day before) | "vacation-end" | "year-end" | "through" | "cap-reached" (first day on/after today with balance at the cap; label "At the cap" when that is today, else "Reaches the cap")
   },
 }
 ```
@@ -155,9 +156,10 @@ fields listed below.
 |---|---|---|---|---|
 | `negative-balance` | critical (warning if `allowNegative`) | `negative-balance:<vacationId>` or `:<date>` | Balance < 0. `date` = lowest point | `hours` (lowest balance) |
 | `below-reserve` | warning | `below-reserve:<vacationId>` | A vacation's lowest balance is ≥ 0 but below `reserveHours` | `hours` |
-| `cap-forfeit` | warning | `cap-forfeit` | Accrual lost at the cap from today through `through`. `date` = first losing credit | `hours` (total lost through `through`), `firstLossHours`/`firstLossEnd` (loss and last credit of the first run of consecutive capped credits; context only), `nextLossHours` (lost on the `date` credit), `aboveCapHours` (balance over the cap just before that credit, e.g. from an adjustment), `roomNeededHours` (= `aboveCapHours` + full credit − anything that still fits: hours to take so that credit is kept in full), `useBy` (day before `date`, or today), `suggestedHours` (= min(`roomNeededHours`, balance on `useBy`); advice for the next credit only, later credits need their own time off) |
+| `cap-forfeit` | warning | `cap-forfeit` | Accrual lost at the cap from today through `through`. `date` = first losing credit | `hours` (total lost through `through`), `firstLossHours`/`firstLossEnd` (loss and last credit of the first run of consecutive capped credits; context only), `nextLossHours` (lost on the `date` credit), `aboveCapHours` (balance over the cap just before that credit, e.g. from an adjustment), `roomNeededHours` (= `aboveCapHours` + full credit − anything that still fits: hours to take so that credit is kept in full; computed from unrounded balances and rounded *up* to the hundredth, so taking exactly this many hours keeps the whole credit), `useBy` (day before `date`, or today), `suggestedHours` (= min(`roomNeededHours`, balance on `useBy` rounded down); advice for the next credit only, later credits need their own time off) |
 | `near-cap` | info | `near-cap` | No loss, but balance gets within `nearCapHours` of the cap | `hours` |
 | `under-utilization` | info (warning if hours are also forfeited) | `under-utilization` | Planned use over the next `utilizationHorizonDays` is at least one day short of accrual. `date` = horizon end | `hours` (shortfall), `plannedHours`, `accruedHours` |
+| `long-absence` | info | `long-absence:<first vacationId>` | Vacations joined across weekends/holidays span at least `approvalReminderWeekdays` weekdays (holidays on weekdays count). Same for every `kind`. Reminder from the household's experience that ~3-week absences needed partner approval, not published policy. `date` = block start, `vacationId` = first vacation | `start`, `end`, `weekdays`, `vacationIds` |
 | `vacation-overlap` | warning | `vacation-overlap:<idA>+<idB>` (ids sorted) | Two vacations share dates (counted twice) | `otherVacationId` |
 | `vacation-no-hours` | info | `vacation-no-hours:<vacationId>` | Only weekends/holidays | |
 | `vacation-partly-counted` | info | `vacation-partly-counted:<vacationId>` | Starts on/before the anchor, ends after it | |

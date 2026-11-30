@@ -2,7 +2,7 @@
 import { addDays, isDate, makeDate, parts, toDays, weekday, daysInMonth } from "./dates.mjs";
 
 export const SCHEMA_VERSION = 1;
-export const FREQUENCIES = Object.freeze(["semimonthly", "monthly", "biweekly"]);
+export const FREQUENCIES = Object.freeze(["semimonthly", "monthly", "first-friday", "biweekly"]);
 export const VACATION_STATUSES = Object.freeze(["booked", "tentative"]);
 export const VACATION_KINDS = Object.freeze(["vacation", "wedding", "honeymoon", "travel", "family", "other"]);
 export const HOLIDAY_SOURCES = Object.freeze(["template", "user"]);
@@ -28,6 +28,7 @@ export function defaultSettings(today) {
     allowNegative: false,
     utilizationHorizonDays: 365,
     staleCheckpointDays: 45,
+    approvalReminderWeekdays: 15,
   };
 }
 
@@ -184,6 +185,8 @@ export function validate(state) {
       fail("settings.utilizationHorizonDays", "Whole days 30-1100");
     if (!Number.isInteger(s.staleCheckpointDays) || s.staleCheckpointDays < 1 || s.staleCheckpointDays > 1100)
       fail("settings.staleCheckpointDays", "Whole days 1-1100");
+    if (!Number.isInteger(s.approvalReminderWeekdays) || s.approvalReminderWeekdays < 0 || s.approvalReminderWeekdays > 260)
+      fail("settings.approvalReminderWeekdays", "Whole weekdays 0-260 (0 = off)");
   }
 
   const checkpoints = array(state.checkpoints, "checkpoints");

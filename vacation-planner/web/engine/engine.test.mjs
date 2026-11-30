@@ -335,3 +335,53 @@ test("migrate fills defaults, keeps data and rejects newer schemas", () => {
   assert.throws(() => migrate({ schemaVersion: SCHEMA_VERSION + 1 }, "2027-01-01"), RangeError);
   assert.equal(validate(defaultState("2027-01-01")).ok, true);
 });
+
+test("first-friday schedule credits once a month on the first Friday", () => {
+  const settings = plan({ settings: { accrualFrequency: "first-friday" } }).settings;
+  const credits = accrualSchedule(settings, "2026-12-31", "2027-03-31");
+  assert.deepEqual(credits.map((a) => a.date), ["2027-01-01", "2027-02-05", "2027-03-05"]);
+  assert.ok(credits.every((a) => a.hours === 10));
+  assert.equal(validate(plan({ settings: { accrualFrequency: "first-friday" } })).ok, true);
+  assert.equal(validate(plan({ settings: { approvalReminderWeekdays: -1 } })).ok, false);
+});
+
+test("cap advice on the default schedule uses unrounded balances so the suggestion saves the credit", () => {
+  const state = defaultState("2026-11-30");
+  state.settings.holidays = [];
+  state.checkpoints = [{ id: "c", date: "2026-11-30", hours: 100, note: "" }];
+  const options = { today: "2026-11-30", through: "2027-05-15" };
+  const cap = forecast(state, options).warnings.find((w) => w.kind === "cap-forfeit");
+  assert.ok(cap.suggestedHours >= cap.nextLossHours && cap.suggestedHours > 4.66);
+  const fixed = forecast({ ...state, vacations: [vacation("v", cap.useBy, cap.useBy, { totalHours: cap.suggestedHours })] }, options);
+  assert.equal(fixed.series.find((d) => d.date === cap.date).forfeited, 0);
+  assert.equal(kinds(fixed).includes("cap-forfeit"), false);
+  const reached = forecast(state, options).summary.capReachedDate;
+  assert.equal(forecast(state, options).series.find((d) => d.date === reached).balance, 176);
+});
+
+test("cap-reached key date marks the first day at the cap, including today", () => {
+  const upcoming = forecast(plan({ checkpoints: [{ id: "c", date: "2027-01-01", hours: 92, note: "" }] }), { today: "2027-01-01", through: "2027-03-01" });
+  assert.equal(upcoming.summary.capReachedDate, "2027-01-31");
+  assert.deepEqual(upcoming.summary.keyDates.find((k) => k.kind === "cap-reached"), { date: "2027-01-31", kind: "cap-reached", label: "Reaches the cap", vacationId: null, balance: 100 });
+  const capped = forecast(plan({ checkpoints: [{ id: "c", date: "2027-01-01", hours: 100, note: "" }] }), { today: "2027-01-01", through: "2027-03-01" });
+  assert.equal(capped.summary.keyDates.find((k) => k.kind === "cap-reached").label, "At the cap");
+  assert.equal(forecast(plan(), { today: "2027-01-01", through: "2027-03-01" }).summary.keyDates.some((k) => k.kind === "cap-reached"), false);
+});
+
+test("long-absence reminder joins trips across weekends and holidays and can be turned off", () => {
+  const options = { today: "2027-01-01", through: "2027-06-30" };
+  const settings = { hoursPerYear: 1000, capHours: 1000 };
+  const one = forecast(plan({ settings, vacations: [vacation("a", "2027-03-01", "2027-03-19")] }), options);
+  const warning = one.warnings.find((w) => w.kind === "long-absence");
+  assert.equal(warning.id, "long-absence:a");
+  assert.equal(warning.weekdays, 15);
+  assert.equal(warning.severity, "info");
+  const split = forecast(plan({ settings, vacations: [vacation("a", "2027-03-01", "2027-03-05"), vacation("b", "2027-03-08", "2027-03-19")] }), options);
+  assert.deepEqual(split.warnings.find((w) => w.kind === "long-absence").vacationIds, ["a", "b"]);
+  const holiday = { ...settings, holidays: [{ date: "2027-03-08", name: "Closure", source: "user" }] };
+  const bridged = forecast(plan({ settings: holiday, vacations: [vacation("a", "2027-03-01", "2027-03-05"), vacation("b", "2027-03-09", "2027-03-19")] }), options);
+  assert.equal(bridged.warnings.find((w) => w.kind === "long-absence").weekdays, 15);
+  assert.equal(kinds(forecast(plan({ settings, vacations: [vacation("a", "2027-03-01", "2027-03-18")] }), options)).includes("long-absence"), false);
+  const off = { ...settings, approvalReminderWeekdays: 0 };
+  assert.equal(kinds(forecast(plan({ settings: off, vacations: [vacation("a", "2027-03-01", "2027-03-19")] }), options)).includes("long-absence"), false);
+});
