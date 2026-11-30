@@ -76,18 +76,20 @@ still forecasts today; the series then starts at that checkpoint).
 Limits: text fields ≤ 200 chars, lists ≤ 2000 items, hours magnitude ≤ 10000.
 Checkpoint and adjustment hours may be negative; others are ≥ 0.
 
-**Anchoring.** The checkpoint with the latest `date` (last in the list on a
-tie) anchors the forecast. Everything on or before its date is assumed to be
-in that balance already: earlier checkpoints, adjustments and vacation days
-are ignored. Entering a new checkpoint re-anchors. With no checkpoint the
-forecast starts at 0 h today and warns `no-checkpoint`.
+**Anchoring.** The checkpoint with the latest `date` on or before `today`
+(last in the list on a tie) anchors the forecast. Everything on or before its
+date is assumed to be in that balance already: earlier checkpoints,
+adjustments and vacation days are ignored. Entering a new checkpoint
+re-anchors. Checkpoints dated after `today` are ignored (warning
+`checkpoint-in-future`). With no checkpoint on or before `today` the forecast
+starts at 0 h today and warns `no-checkpoint`.
 
 ## forecast output
 
 ```js
 {
   ok: true, today, through,
-  anchor: { id, date, hours, implicit },  // implicit: no checkpoint exists
+  anchor: { id, date, hours, implicit },  // implicit: no checkpoint on or before today; date <= today always
   series: [{ date, balance, accrued, used, adjusted, forfeited, cap }], // one per day, anchor.date..through
   events: [
     { type: "accrual", date, hours, credited, forfeited },
@@ -153,15 +155,15 @@ fields listed below.
 |---|---|---|---|---|
 | `negative-balance` | critical (warning if `allowNegative`) | `negative-balance:<vacationId>` or `:<date>` | Balance < 0. `date` = lowest point | `hours` (lowest balance) |
 | `below-reserve` | warning | `below-reserve:<vacationId>` | A vacation's lowest balance is ≥ 0 but below `reserveHours` | `hours` |
-| `cap-forfeit` | warning | `cap-forfeit` | Accrual lost at the cap from today through `through`. `date` = first loss | `hours` (total lost through `through`), `firstLossHours` (lost in the first run of consecutive capped accruals), `firstLossEnd` (last accrual in that run), `useBy` (day before `date`, or today), `suggestedHours` (= min(`firstLossHours`, balance on `useBy`): taking this by `useBy` saves exactly this much; later runs need separate time off) |
+| `cap-forfeit` | warning | `cap-forfeit` | Accrual lost at the cap from today through `through`. `date` = first losing credit | `hours` (total lost through `through`), `firstLossHours`/`firstLossEnd` (loss and last credit of the first run of consecutive capped credits; context only), `nextLossHours` (lost on the `date` credit), `aboveCapHours` (balance over the cap just before that credit, e.g. from an adjustment), `roomNeededHours` (= `aboveCapHours` + full credit − anything that still fits: hours to take so that credit is kept in full), `useBy` (day before `date`, or today), `suggestedHours` (= min(`roomNeededHours`, balance on `useBy`); advice for the next credit only, later credits need their own time off) |
 | `near-cap` | info | `near-cap` | No loss, but balance gets within `nearCapHours` of the cap | `hours` |
 | `under-utilization` | info (warning if hours are also forfeited) | `under-utilization` | Planned use over the next `utilizationHorizonDays` is at least one day short of accrual. `date` = horizon end | `hours` (shortfall), `plannedHours`, `accruedHours` |
 | `vacation-overlap` | warning | `vacation-overlap:<idA>+<idB>` (ids sorted) | Two vacations share dates (counted twice) | `otherVacationId` |
 | `vacation-no-hours` | info | `vacation-no-hours:<vacationId>` | Only weekends/holidays | |
 | `vacation-partly-counted` | info | `vacation-partly-counted:<vacationId>` | Starts on/before the anchor, ends after it | |
-| `no-checkpoint` | warning | `no-checkpoint` | No balance entered | |
+| `no-checkpoint` | warning | `no-checkpoint` | No balance dated on or before today | |
 | `stale-checkpoint` | info | `stale-checkpoint` | Latest checkpoint older than `staleCheckpointDays` | |
-| `checkpoint-in-future` | info | `checkpoint-in-future` | Latest checkpoint is after today | |
+| `checkpoint-in-future` | info | `checkpoint-in-future` | A checkpoint is dated after today; it is ignored. `date` = earliest such date | `checkpointId` (earliest), `count` |
 
 ## HTTP API
 
