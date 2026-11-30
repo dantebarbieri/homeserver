@@ -61,12 +61,7 @@ async function load() {
 
 const editButton = (type, i, name) => `<button data-edit="${type}" data-index="${i}" aria-label="Edit ${e(name)}">Edit</button>`;
 const empty = text => `<p class="empty">${text}</p>`;
-const warning = w => {
-  const message = w.kind === "cap-forfeit" && w.suggestedHours > 0
-    ? `Use ${hours(w.suggestedHours)} by ${dateLabel(w.useBy)} to keep those hours. Total at risk through ${dateLabel(result.through)}: ${hours(w.hours)}.`
-    : w.message;
-  return `<div class="notice ${e(w.severity)}">${e(message)}</div>`;
-};
+const warning = w => `<div class="notice ${e(w.severity)}">${e(w.message)}</div>`;
 const isAnchor = w => w.kind.includes("checkpoint");
 const row = (a,b,btn = "") => `<div class="row"><div>${a}</div><div class="push">${b}</div>${btn}</div>`;
 function chart() {
