@@ -1,5 +1,5 @@
 // PTO forecast: pure functions, no I/O. See CONTRACT.md for the output shape.
-import { addDays, addYears, daysInMonth, endOfYear, isDate, makeDate, parts, toDays, weekday } from "./dates.mjs";
+import { addDays, addYears, clampDate, daysInMonth, endOfYear, isDate, makeDate, parts, toDays, weekday } from "./dates.mjs";
 import { validate } from "./state.mjs";
 
 const MAX_DAYS = 4000;
@@ -87,9 +87,12 @@ export function vacationDays(vacation, settings, holidays = holidayMap(settings)
   };
 }
 
-function latestCheckpoint(checkpoints) {
+// Latest checkpoint on or before `today`; later-dated ones only count once their date arrives.
+function latestCheckpoint(checkpoints, today) {
   let best = null;
-  for (const checkpoint of checkpoints) if (!best || checkpoint.date >= best.date) best = checkpoint;
+  for (const checkpoint of checkpoints) {
+    if (checkpoint.date <= today && (!best || checkpoint.date >= best.date)) best = checkpoint;
+  }
   return best;
 }
 
@@ -99,7 +102,7 @@ function defaultThrough(state, today) {
     const after = addDays(vacation.end, 31);
     if (after > through) through = after;
   }
-  return through;
+  return clampDate(through);
 }
 
 const vacationName = (vacation) => vacation.label?.trim() || `Vacation ${vacation.start}`;
@@ -119,7 +122,9 @@ export function forecast(state, options = {}) {
   const warnings = [];
   const warn = (warning) => warnings.push({ date: null, vacationId: null, ...warning });
 
-  const latest = latestCheckpoint(state.checkpoints);
+  const latest = latestCheckpoint(state.checkpoints, today);
+  const futureCheckpoints = state.checkpoints.filter((checkpoint) => checkpoint.date > today)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const anchor = latest
     ? { id: latest.id, date: latest.date, hours: latest.hours, implicit: false }
     : { id: null, date: today, hours: 0, implicit: true };
@@ -129,7 +134,7 @@ export function forecast(state, options = {}) {
   if (through < anchor.date) through = anchor.date;
   // Clamp the horizon from whichever is later, today or the anchor, so today is always simulated.
   const start = anchor.date > today ? anchor.date : today;
-  if (toDays(through) - toDays(start) > MAX_DAYS) through = addDays(start, MAX_DAYS);
+  if (toDays(through) - toDays(start) > MAX_DAYS) through = clampDate(addDays(start, MAX_DAYS));
 
   // Per-date inputs after the anchor (the checkpoint already reflects its own day).
   const usage = new Map();
@@ -272,14 +277,24 @@ export function forecast(state, options = {}) {
       firstLossEnd = event.date;
     }
     firstLossHours = r2(firstLossHours);
+    // Advice targets the next capped credit only. Saving it needs enough room under the cap
+    // before it posts, which includes any balance already above the cap (e.g. an adjustment).
+    const lossDay = byDate.get(firstForfeitDate);
+    const lossAccrual = events.find((event) => event.type === "accrual" && event.date === firstForfeitDate);
+    const beforeCredit = round(lossDay.balance - lossDay.accrued);
+    const nextLossHours = r2(lossDay.forfeited);
+    const aboveCapHours = r2(Math.max(0, beforeCredit - lossDay.cap));
+    const roomNeededHours = r2(beforeCredit + lossAccrual.hours - lossDay.cap);
     const available = Math.max(0, balanceAt(useBy) ?? 0);
-    const suggestedHours = r2(Math.min(firstLossHours, available));
-    const later = r2(forfeitedHours - firstLossHours);
+    const suggestedHours = r2(Math.min(roomNeededHours, available));
     warn({ id: "cap-forfeit", kind: "cap-forfeit", severity: "warning", date: firstForfeitDate, hours: forfeitedHours,
-      firstLossHours, firstLossEnd, useBy, suggestedHours,
-      message: `${fmt(forfeitedHours)} lost at the cap by ${through}, from ${firstForfeitDate}. ` +
-        `Taking ${fmt(suggestedHours)} by ${useBy} saves ${fmt(suggestedHours)}` +
-        (later > 0 ? `; ${fmt(later)} more is lost later.` : ".") });
+      firstLossHours, firstLossEnd, useBy, suggestedHours, nextLossHours, roomNeededHours, aboveCapHours,
+      message: `${fmt(forfeitedHours)} lost at the cap through ${through}. ` +
+        `The ${firstForfeitDate} credit loses ${fmt(nextLossHours)}; ` +
+        (suggestedHours < roomNeededHours
+          ? `keeping it needs ${fmt(roomNeededHours)} off by ${useBy}, more than the ${fmt(suggestedHours)} available.`
+          : `taking ${fmt(roomNeededHours)} off by ${useBy} keeps it` +
+            (aboveCapHours > 0 ? ` (the balance is ${fmt(aboveCapHours)} over the cap).` : ".")) });
   } else if (nearCap) {
     warn({ id: "near-cap", kind: "near-cap", severity: "info", date: nearCap.date, hours: nearCap.balance,
       message: `Balance reaches ${fmt(nearCap.balance)} on ${nearCap.date}, within ${fmt(settings.nearCapHours)} of the ${fmt(nearCap.cap)} cap.` });
@@ -287,7 +302,8 @@ export function forecast(state, options = {}) {
 
   // Under-utilization: planned use vs. accrual over the next N days, measured
   // from today regardless of the forecast window.
-  const horizonEnd = addDays(today, settings.utilizationHorizonDays - 1);
+  const horizonEnd = clampDate(addDays(today, settings.utilizationHorizonDays - 1));
+  const horizonDays = toDays(horizonEnd) - toDays(today) + 1;
   const horizonAccrual = round(accrualSchedule(settings, addDays(today, -1), horizonEnd).reduce((sum, item) => sum + item.hours, 0));
   let horizonPlanned = 0;
   for (const { detail } of vacations) {
@@ -298,19 +314,24 @@ export function forecast(state, options = {}) {
   if (shortfall >= settings.hoursPerDay) {
     warn({ id: "under-utilization", kind: "under-utilization", severity: forfeitedHours > 0 ? "warning" : "info", date: horizonEnd,
       hours: r2(shortfall), plannedHours: r2(horizonPlanned), accruedHours: r2(horizonAccrual),
-      message: `Next ${settings.utilizationHorizonDays} days: ${fmt(horizonPlanned)} planned vs ${fmt(horizonAccrual)} earned. ${fmt(shortfall)} unplanned.` });
+      message: `Next ${horizonDays} days: ${fmt(horizonPlanned)} planned vs ${fmt(horizonAccrual)} earned. ${fmt(shortfall)} unplanned.` });
   }
 
   // Checkpoint freshness.
   if (anchor.implicit) {
     warn({ id: "no-checkpoint", kind: "no-checkpoint", severity: "warning", date: today,
-      message: "Enter your current balance to start the forecast (it assumes 0 h today)." });
-  } else if (anchor.date > today) {
-    warn({ id: "checkpoint-in-future", kind: "checkpoint-in-future", severity: "info", date: anchor.date,
-      message: `Latest balance is dated ${anchor.date}, after today; today's balance shows that figure.` });
+      message: futureCheckpoints.length
+        ? `No balance entered on or before today (it assumes 0 h today). Enter today's balance.`
+        : "Enter your current balance to start the forecast (it assumes 0 h today)." });
   } else if (toDays(today) - toDays(anchor.date) > settings.staleCheckpointDays) {
     warn({ id: "stale-checkpoint", kind: "stale-checkpoint", severity: "info", date: anchor.date,
       message: `Balance last entered ${anchor.date}. Update it from your latest statement.` });
+  }
+  if (futureCheckpoints.length) {
+    const next = futureCheckpoints[0];
+    warn({ id: "checkpoint-in-future", kind: "checkpoint-in-future", severity: "info", date: next.date,
+      checkpointId: next.id, count: futureCheckpoints.length,
+      message: `Balance dated ${next.date} is after today and is ignored until then.` });
   }
 
   warnings.sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || String(a.date ?? "").localeCompare(String(b.date ?? "")) || a.id.localeCompare(b.id));
