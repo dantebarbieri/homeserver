@@ -1,4 +1,4 @@
-import { FREQUENCIES, VACATION_KINDS, VACATION_STATUSES, newId, vacationDays, validate } from "./engine/index.mjs";
+import { FREQUENCIES, VACATION_STATUSES, newId, vacationDays, validate } from "./engine/index.mjs";
 import { escape as e, help, hours, rangeError, title } from "./ui.mjs";
 
 const names = { checkpoints: "balance", vacations: "vacation", settings: "policy settings", holidays: "holiday", rateChanges: "rate change" };
@@ -25,7 +25,7 @@ function fields(type, value) {
     `<option value="${v}" ${value[key] === v ? "selected" : ""}>${labels[v] ?? title(v)}</option>`).join("")}</select>`, hint);
   const cap = () => num("capHours", "Accrual cap (h)", 'min="0" max="10000" placeholder="No cap"', "176 h is reported, not confirmed. Leave blank for no cap.");
   if (type === "vacations") return text("label", "Vacation name") + pick("status", "Status", VACATION_STATUSES)
-    + date("start", "Start date") + date("end", "End date") + pick("kind", "Kind", VACATION_KINDS, {}, "All kinds use vacation hours.")
+    + date("start", "Start date") + date("end", "End date")
     + num("totalHours", "Total override (h)", 'min="0" max="10000" placeholder="Automatic"', "Optional. Replaces the calculated hours for this entire vacation.")
     + num("hoursPerDay", "Hours per workday", 'min="0" max="24" placeholder="Policy default"', "Use fewer hours for partial days. A total override takes precedence.")
     + text("note", "Note");

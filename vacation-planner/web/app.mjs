@@ -80,13 +80,13 @@ function overview() {
   $("forecast-warnings").innerHTML = warnings.filter(w => !isAnchor(w) && !w.vacationId).map(warning).join("");
   const byId = new Map(state.vacations.map((v, i) => [v.id, i]));
   $("vacations").innerHTML = [...result.vacations].sort((a,b) => a.start.localeCompare(b.start)).map(v => {
-    const label = v.label || title(v.kind);
+    const label = v.label || "Vacation";
     return row(`<strong>${e(label)}</strong><span class="secondary">${dateLabel(v.start)}${v.end === v.start ? "" : ` – ${dateLabel(v.end)}`}</span><span class="tag">${title(v.status)}</span>`,
       `<strong>${hours(v.hours)}</strong><span class="secondary">${v.balanceAfter == null ? "Outside forecast" : `${hours(v.balanceAfter)} after`}</span>`, editButton("vacations",byId.get(v.id),label))
       + warnings.filter(w => w.vacationId === v.id || w.otherVacationId === v.id).map(warning).join("");
   }).join("") || empty("No vacations planned.");
   const dates = s.keyDates.filter((d,i,all) => d.kind !== "through" || !all.some(a => a.kind === "year-end" && a.date === d.date));
-  $("dates").innerHTML = dates.map(d => row(`<strong>${e(d.label)}</strong><span class="secondary">${dateLabel(d.date)}</span>`, hours(d.balance))).join("");
+  $("dates").innerHTML = dates.map(d => `<div class="date-row"><time datetime="${e(d.date)}">${dateLabel(d.date)}</time><strong>${e(d.label)}</strong><span>${hours(d.balance)}</span></div>`).join("");
   const ledger = state.checkpoints.map((item,i) => ({item,i})).sort((a,b) => b.item.date.localeCompare(a.item.date));
   $("ledger").innerHTML = ledger.map(({item,i}) => row(`<strong>${dateLabel(item.date)}</strong><span class="secondary">${[item.id === anchor.id ? "Forecast anchor" : "", e(item.note)].filter(Boolean).join(" · ")}</span>`,
     hours(item.hours), editButton("checkpoints",i,`balance for ${dateLabel(item.date)}`))).join("") || empty("No balance entries.");
