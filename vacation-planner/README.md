@@ -5,6 +5,21 @@ vacations, and it forecasts the balance day by day with PwC's rules. It warns
 when hours would be lost at the cap, when the balance would go negative or
 below a reserve, and when planned time off is less than what accrues.
 
+Full forecast runs through the end of the year after next, or 31 days after
+the last vacation if later. It moves forward automatically: in 2026 it reaches
+December 2028, and in 2027 it reaches December 2029.
+
+Years beyond the saved holiday calendar use clearly marked estimates, not
+confirmed PwC dates. Check them against the firm's calendar before relying on
+the PTO totals. Editing or deleting a future holiday preserves the other dates;
+saved calendar corrections are not replaced on reload.
+
+On phones, tap the question-mark helpers for explanations and use the chart's
+day buttons for precise balance inspection. Editors autosave without leaving
+the plan. The calendar icon embeds the
+[public-domain PwC text logo](https://commons.wikimedia.org/wiki/File:PwC_Company_Logo.svg);
+the planner is unofficial and is not endorsed by PwC.
+
 - `web/engine/`: the rules engine, as pure ES modules that run in the browser.
   [`CONTRACT.md`](web/engine/CONTRACT.md) describes the state, the forecast
   output, the warnings and the HTTP API.
@@ -79,6 +94,6 @@ Sign in only once with a password. The site has no 2FA, by design.
 ## Tests
 
 ```sh
-node --test vacation-planner/web/engine/
+node --test vacation-planner/web/
 cd vacation-planner/server && uv run --no-project python -m unittest
 ```
