@@ -23,6 +23,8 @@ export function defaultSettings(today) {
     hoursPerDay: 8,
     workdays: [1, 2, 3, 4, 5],
     holidays: [year, year + 1, year + 2].flatMap(holidayTemplate),
+    estimateHolidays: true,
+    noHolidayYears: [],
     reserveHours: 16,
     nearCapHours: 16,
     allowNegative: false,
@@ -50,6 +52,22 @@ function nthWeekday(year, month, isoWeekday, n) {
 function observed(date) {
   const day = weekday(date);
   return day === 6 ? addDays(date, -1) : day === 7 ? addDays(date, 1) : date;
+}
+
+// Holidays that apply to one calendar year. Stored holidays are authoritative up to the
+// latest year that has any; later years get the template, marked source "estimate",
+// unless estimateHolidays is false or the year is in noHolidayYears. An empty list
+// means no holidays at all.
+export function holidaysFor(settings, year) {
+  const stored = settings.holidays.filter((holiday) => holiday.date.startsWith(`${year}-`));
+  const latest = settings.holidays.reduce((max, holiday) => Math.max(max, Number(holiday.date.slice(0, 4))), -Infinity);
+  if (!settings.holidays.length || year <= latest || !settings.estimateHolidays || settings.noHolidayYears.includes(year)) return stored;
+  const prefix = `${year}-`;
+  const byDate = new Map();
+  for (const holiday of [...holidayTemplate(year), ...holidayTemplate(year + 1)]) {
+    if (holiday.date.startsWith(prefix) && !byDate.has(holiday.date)) byDate.set(holiday.date, { ...holiday, source: "estimate" });
+  }
+  return [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
 // Unverified template: common US firm holidays plus PwC's two week-long
@@ -178,6 +196,9 @@ export function validate(state) {
       text(holiday?.name, `settings.holidays[${i}].name`);
       if (!HOLIDAY_SOURCES.includes(holiday?.source)) fail(`settings.holidays[${i}].source`, "template or user");
     });
+    if (typeof s.estimateHolidays !== "boolean") fail("settings.estimateHolidays", "true or false");
+    if (!Array.isArray(s.noHolidayYears) || s.noHolidayYears.some((y) => !Number.isInteger(y) || y < 1900 || y > 2200)
+        || new Set(s.noHolidayYears).size !== s.noHolidayYears.length) fail("settings.noHolidayYears", "Distinct years 1900-2200");
     hours(s.reserveHours, "settings.reserveHours");
     hours(s.nearCapHours, "settings.nearCapHours");
     if (typeof s.allowNegative !== "boolean") fail("settings.allowNegative", "true or false");
