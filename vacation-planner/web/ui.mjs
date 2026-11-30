@@ -26,5 +26,5 @@ export const tripWarnings = (warnings, id) => warnings.filter(w =>
 let tipId = 0;
 export function help(label, text) {
   const id = `tip-${++tipId}`;
-  return `<span class="helper"><button type="button" class="help-toggle" aria-label="About ${escape(label)}" aria-describedby="${id}" aria-expanded="false">?</button><span id="${id}" class="tip" role="tooltip">${escape(text)}</span></span>`;
+  return `<span class="helper"><button type="button" class="help-toggle" aria-label="About ${escape(label)}" aria-describedby="${id}" aria-expanded="false">?</button><span id="${id}" class="tip" role="tooltip" popover="manual">${escape(text)}</span></span>`;
 }

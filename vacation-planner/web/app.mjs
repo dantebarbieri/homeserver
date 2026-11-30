@@ -1,5 +1,6 @@
 import { forecast, migrate, validate } from "./engine/index.mjs";
 import { renderChart } from "./chart.mjs";
+import { installHelpers } from "./helpers.mjs";
 import { collection, editor } from "./editor.mjs";
 import { saveQueue } from "./save.mjs";
 import { dateLabel, escape as e, hours, localDate, title, help, tripWarnings } from "./ui.mjs";
@@ -126,28 +127,13 @@ function refresh() {
   result = forecast(state, { today:day });
   route();
 }
+installHelpers();
 document.addEventListener("click", event => {
   const b = event.target.closest("button");
-  for (const h of document.querySelectorAll(".helper.show")) if (!h.contains(b)) {
-    h.classList.remove("show"); h.querySelector("button").setAttribute("aria-expanded","false");
-  }
   if (!b) return;
-  if (b.matches(".help-toggle")) {
-    const h = b.parentElement, show = h.classList.toggle("show");
-    h.classList.toggle("dismissed", !show); b.setAttribute("aria-expanded",show); return;
-  }
   if (b.dataset.add) modal.open(b.dataset.add);
   if (b.dataset.edit) modal.open(b.dataset.edit, b.hasAttribute("data-index") ? +b.dataset.index : -1);
 });
-document.addEventListener("keydown", event => {
-  if (event.key !== "Escape") return;
-  const h = document.activeElement?.closest(".helper");
-  if (h && !h.classList.contains("dismissed")) {
-    h.classList.remove("show"); h.classList.add("dismissed");
-    h.querySelector("button").setAttribute("aria-expanded","false"); event.preventDefault();
-  }
-});
-document.addEventListener("focusout", event => event.target.closest(".helper")?.classList.remove("dismissed"));
 $("year").onchange = e => { holidayYear = e.target.value; policy(); };
 $("range").onchange = chart;
 window.addEventListener("hashchange", route);
