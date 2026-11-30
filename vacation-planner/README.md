@@ -54,7 +54,7 @@ backups and is never committed.
 
    Then run `docker compose restart authelia` from `/srv/homeserver/docker`. Authelia
    doesn't reload `configuration.yml` on its own.
-4. Create Anjali's account: `sudo /srv/homeserver/docker/scripts/authelia-add-user.sh vacation`.
+4. Create the planner account: `sudo /srv/homeserver/docker/scripts/authelia-add-user.sh vacation`.
    - The script prompts for the username, display name, email and password.
      The password is hidden and entered twice.
    - It hashes the password with Authelia's argon2id tooling inside the
