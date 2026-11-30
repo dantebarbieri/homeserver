@@ -85,9 +85,13 @@ export function renderChart(svg, out, result, reserve, months) {
     out.textContent = [dateLabel(d.date), hours(d.balance), ...notes].join(" · ");
     svg.setAttribute("aria-valuenow", active);
     svg.setAttribute("aria-valuetext", out.textContent);
+    document.getElementById("prev-day").disabled = active === 0;
+    document.getElementById("next-day").disabled = active === n-1;
   }
   svg.setAttribute("aria-valuemax", n - 1);
   show(active);
+  document.getElementById("prev-day").onclick = () => show(active-1);
+  document.getElementById("next-day").onclick = () => show(active+1);
   svg.onpointermove = svg.onpointerdown = e => show(Math.round((e.clientX - svg.getBoundingClientRect().left - left) / (right - left) * (n - 1)));
   svg.onkeydown = e => {
     const target = { ArrowRight: active + 1, ArrowUp: active + 1, ArrowLeft: active - 1, ArrowDown: active - 1,
