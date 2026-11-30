@@ -25,14 +25,14 @@
       <section class="panel forecast">
         <div class="section-head"><h2>Balance forecast</h2>
           <label class="period"><span class="sr">Chart range</span><select id="range"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="0">Full forecast</option></select></label></div>
-        <div class="legend"><span>Balance</span><span>Accrual cap</span><span>Reserve</span><span>Vacation</span></div>
+        <div class="legend"><span>Balance</span><span>Accrual cap</span><span>Reserve</span><span>Vacation</span><span class="holiday-key">Holiday</span><span class="estimate-key">Estimated holiday</span></div>
         <svg id="chart" role="slider" aria-label="Daily forecast balance, use arrow keys to explore" aria-valuemin="0" tabindex="0"></svg>
         <div class="inspect"><button type="button" class="chart-step" id="prev-day" aria-label="Inspect previous day">‹</button><div id="readout" class="readout"></div><button type="button" class="chart-step" id="next-day" aria-label="Inspect next day">›</button></div>
         <div id="forecast-warnings" class="warnings"></div>
       </section>
       <section class="panel"><div class="section-head"><h2>Vacations</h2><button data-add="vacations">+ Add vacation</button></div><div id="vacations"></div></section>
       <div class="columns">
-        <details class="panel" open><summary>Key dates</summary><div id="dates"></div></details>
+        <details class="panel" open><summary>Key dates</summary><label class="date-filter"><input type="checkbox" id="show-holidays" checked> Show holidays</label><div id="dates"></div></details>
         <details class="panel"><summary>Balance history</summary><div id="ledger"></div></details>
       </div>
     </div>

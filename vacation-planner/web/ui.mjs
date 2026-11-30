@@ -12,6 +12,14 @@ export function dateLabel(date, mode = "full") {
   }));
   return formats.get(mode).format(new Date(`${date}T12:00:00Z`));
 }
+const spanFormat = new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
+export function dateSpan(start, end) {
+  return spanFormat.formatRange(new Date(`${start}T12:00:00Z`),new Date(`${end}T12:00:00Z`));
+}
+export function holidayHint(d) {
+  const sourceNote = d.estimated || d.sources.includes("template") ? " Check estimated dates against the firm calendar." : "";
+  return `${d.names.join(", ")}. ${dateSpan(d.offStart,d.offEnd)}: ${d.daysOff} ${d.daysOff === 1 ? "day" : "days"} off without PTO.${sourceNote}`;
+}
 export function rangeError(start, end) {
   if (!isDate(start) || !isDate(end)) return "Choose a start and end date.";
   if (end < start) return "End date must be on or after the start.";
