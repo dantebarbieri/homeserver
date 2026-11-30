@@ -466,3 +466,40 @@ test("holiday key dates use estimated years and flag them", () => {
   assert.equal(july(2029).estimated, true);
   assert.deepEqual(july(2029).sources, ["estimate"]);
 });
+
+test("zero-reached key date marks the first day at or below 0", () => {
+  const options = { today: "2027-01-01", through: "2027-06-30" };
+  const zero = (result) => result.summary.keyDates.filter((k) => k.kind === "zero-reached");
+  const none = forecast(plan(), options);
+  assert.equal(none.summary.zeroReachedDate, null);
+  assert.deepEqual(zero(none), []);
+
+  const long = forecast(plan({ vacations: [vacation("long", "2027-03-01", "2027-03-26")] }), options);
+  const first = long.series.find((d) => d.date >= options.today && d.balance <= 0).date;
+  assert.ok(first > "2027-03-01" && first < "2027-03-26");
+  assert.equal(long.summary.zeroReachedDate, first);
+  assert.deepEqual(zero(long), [{ date: first, kind: "zero-reached", label: "Reaches 0", vacationId: null, balance: at(long, first) }]);
+
+  // Exactly 0 counts, and on a trip's last day it comes before "After <trip>".
+  const exact = forecast(plan({ vacations: [vacation("trip", "2027-01-05", "2027-01-05", { totalHours: 40 })] }), options);
+  assert.equal(exact.summary.zeroReachedDate, "2027-01-05");
+  const sameDay = exact.summary.keyDates.filter((k) => k.date === "2027-01-05").map((k) => k.kind);
+  assert.deepEqual(sameDay, ["zero-reached", "vacation-end"]);
+  assert.equal(zero(exact)[0].balance, 0);
+
+  // Tentative trips drop out with includeTentative: false.
+  const tentative = plan({ vacations: [vacation("t", "2027-01-05", "2027-01-05", { totalHours: 40, status: "tentative" })] });
+  assert.equal(forecast(tentative, options).summary.zeroReachedDate, "2027-01-05");
+  assert.equal(forecast(tentative, { ...options, includeTentative: false }).summary.zeroReachedDate, null);
+});
+
+test("zero-reached today is At 0 or Below 0, and is skipped without a real balance", () => {
+  const options = { today: "2027-01-04", through: "2027-03-01" };
+  const label = (state) => forecast(state, options).summary.keyDates.find((k) => k.kind === "zero-reached")?.label;
+  assert.equal(label(plan({ checkpoints: [{ id: "c", date: "2027-01-01", hours: 0, note: "" }] })), "At 0");
+  assert.equal(label(plan({ checkpoints: [{ id: "c", date: "2027-01-01", hours: 0, note: "" }], vacations: [vacation("v", "2027-01-04", "2027-01-04")] })), "Below 0");
+  const implicit = forecast(plan({ checkpoints: [], vacations: [vacation("v", "2027-01-05", "2027-01-05")] }), options);
+  assert.equal(implicit.anchor.implicit, true);
+  assert.equal(implicit.summary.zeroReachedDate, null);
+  assert.equal(implicit.summary.keyDates.some((k) => k.kind === "zero-reached"), false);
+});
