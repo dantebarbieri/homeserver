@@ -208,6 +208,17 @@ class HTTPTests(unittest.TestCase):
         response, _ = self.request("GET", "/healthz")
         self.assertEqual(response.status, 503)
 
+    def test_client_disconnect_is_not_a_storage_error(self):
+        handler = server.Handler.__new__(server.Handler)
+        handler.path, handler.close_connection, sent = "/api/state", False, []
+        handler.respond = lambda *args, **kwargs: sent.append(args)
+
+        def abort():
+            raise ConnectionAbortedError(10053, "aborted")
+
+        handler.handle_errors(abort)
+        self.assertEqual((sent, handler.close_connection), ([], True))
+
 
 if __name__ == "__main__":
     unittest.main()
