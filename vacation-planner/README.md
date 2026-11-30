@@ -104,7 +104,7 @@ Sign in only once with a password. The site has no 2FA, by design.
 ## Tests
 
 ```sh
-node --test vacation-planner/web/
+node --test vacation-planner/web/*.test.mjs vacation-planner/web/engine/*.test.mjs
 uv run --no-project python -B -m unittest discover -s vacation-planner/server
 bash docker/tests/test-vacation-deploy.sh
 ```

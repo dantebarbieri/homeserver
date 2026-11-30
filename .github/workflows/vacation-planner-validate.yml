@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - name: Test forecasting and frontend state
-        run: node --test vacation-planner/web/
+        run: node --test vacation-planner/web/*.test.mjs vacation-planner/web/engine/*.test.mjs
       - name: Test persistence and HTTP handling
         run: uv run --no-project --python 3.13 python -B -m unittest discover -s vacation-planner/server
       - name: Test account and proxy setup
