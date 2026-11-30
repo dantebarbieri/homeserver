@@ -9,6 +9,10 @@ Full forecast runs through the end of the year after next, or 31 days after
 the last vacation if later. It moves forward automatically: in 2026 it reaches
 December 2028, and in 2027 it reaches December 2029.
 
+Key dates shows when PTO first reaches the cap and when it first runs out.
+“Reaches 0” includes a day that ends below zero, even if the balance never
+lands on exactly zero. It appears only once you've entered a starting balance.
+
 Years beyond the saved holiday calendar use clearly marked estimates, not
 confirmed PwC dates. Check them against the firm's calendar before relying on
 the PTO totals. Editing or deleting a future holiday preserves the other dates;

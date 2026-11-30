@@ -103,7 +103,10 @@ function renderDates() {
       const source = d.estimated ? "Estimated" : d.sources.includes("template") ? "Template" : "";
       return `<div class="date-row holiday-date"><time datetime="${e(d.date)}">${dateSpan(d.date,d.end)}</time><strong>${e(d.label)} ${help(`${d.label} time off`,holidayHint(d))}</strong><span>${d.daysOff} ${d.daysOff === 1 ? "day" : "days"} off${source ? `<small>${source}</small>` : ""}</span></div>`;
     }
-    return `<div class="date-row${d.kind === "cap-reached" ? " cap-date" : ""}"><time datetime="${e(d.date)}">${dateLabel(d.date)}</time><strong>${e(d.label)}${d.kind === "cap-reached" ? help("reaching the cap","Reaching the cap does not itself lose hours. Make room before the next credit that would exceed it.") : ""}</strong><span>${hours(d.balance)}</span></div>`;
+    const cap = d.kind === "cap-reached", zero = d.kind === "zero-reached";
+    const helper = cap ? help("reaching the cap","Reaching the cap does not itself lose hours. Make room before the next credit that would exceed it.")
+      : zero ? help("reaching zero","The first day from today that ends with no PTO left or a negative balance.") : "";
+    return `<div class="date-row${cap ? " cap-date" : zero ? " zero-date" : ""}"><time datetime="${e(d.date)}">${dateLabel(d.date)}</time><strong>${e(d.label)}${helper}</strong><span>${hours(d.balance)}</span></div>`;
   }).join("");
 }
 function policy() {
