@@ -68,6 +68,7 @@ button.primary { background:var(--button); color:var(--button-ink); border-color
 .today,.guide { stroke:var(--muted); stroke-dasharray:3 4 }
 .cursor circle,.marker { stroke:var(--surface); stroke-width:1.6; fill:var(--accent) } .marker { fill:var(--warn) }
 .cap-point { fill:var(--surface); stroke:var(--cap); stroke-width:2 }
+.zero-point { fill:var(--surface); stroke:var(--critical); stroke-width:2 }
 .readout { font-variant-numeric:tabular-nums; min-height:1.5em; margin:2px 0 }
 .notice,#notice { padding:9px 12px; border-inline-start:3px solid currentColor; background:var(--warn-bg); color:var(--warn); font-size:.82rem; margin-top:9px; overflow-wrap:anywhere }
 .notice.info { background:var(--page); color:var(--muted) } .notice.critical { color:var(--critical); border:1px solid currentColor }
@@ -80,6 +81,8 @@ summary { cursor:pointer } details[open] > summary { margin-bottom:14px }
 .date-row time { color:var(--muted) } .date-row strong { overflow-wrap:anywhere; font-weight:550 }
 .date-row > span { white-space:nowrap }
 .date-row.cap-date { background:var(--soft); padding-inline:6px; border-inline-start:3px solid var(--signal) }
+.date-row.zero-date { background:color-mix(in srgb,var(--critical) 8%,var(--surface)); padding-inline:6px; border-inline-start:3px solid var(--critical) }
+.zero-date > span { color:var(--critical); font-weight:650 }
 .date-filter { display:inline-flex; align-items:center; gap:7px; color:var(--muted); margin-bottom:6px }
 .date-filter input { margin:0 }
 .holiday-date { padding-block:6px }
