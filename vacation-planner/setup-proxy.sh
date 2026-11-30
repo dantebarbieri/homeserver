@@ -76,7 +76,9 @@ existing=$(printf '%s' "$hosts" | jq -c --arg domain "$domain" '[.[]|select(.dom
 if [ "$(printf '%s' "$existing" | jq length)" != 0 ]; then
   if printf '%s' "$existing" | jq -e --arg config "$config" --arg domain "$domain" '
     length == 1 and (.[0] | .domain_names == [$domain] and .forward_host == "vacation-planner" and
-    .forward_port == 8080 and .advanced_config == $config and .enabled and .ssl_forced)' >/dev/null; then
+    .forward_scheme == "http" and .forward_port == 8080 and .advanced_config == $config and
+    (.enabled == true or .enabled == 1) and (.ssl_forced == true or .ssl_forced == 1) and
+    (.certificate_id > 0) and .meta.nginx_online != false and .meta.nginx_online != 0)' >/dev/null; then
     echo "Vacation proxy already configured."
     exit 0
   fi

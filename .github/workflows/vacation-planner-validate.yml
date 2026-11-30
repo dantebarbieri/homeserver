@@ -1,0 +1,37 @@
+name: Validate Vacation Planner
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/vacation-planner-validate.yml
+      - vacation-planner/**
+      - docker/scripts/authelia-add-user.sh
+      - docker/tests/test-vacation-deploy.sh
+      - docker/compose.websites.yml
+  pull_request:
+    paths:
+      - .github/workflows/vacation-planner-validate.yml
+      - vacation-planner/**
+      - docker/scripts/authelia-add-user.sh
+      - docker/tests/test-vacation-deploy.sh
+      - docker/compose.websites.yml
+
+permissions:
+  contents: read
+
+jobs:
+  planner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Test forecasting and frontend state
+        run: node --test vacation-planner/web/
+      - name: Test persistence and HTTP handling
+        run: uv run --no-project --python 3.13 python -B -m unittest discover -s vacation-planner/server
+      - name: Test account and proxy setup
+        run: bash docker/tests/test-vacation-deploy.sh
+      - name: Build the non-root runtime
+        run: docker build -q vacation-planner
