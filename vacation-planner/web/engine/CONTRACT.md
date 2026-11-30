@@ -37,6 +37,19 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, h
 
 **Holidays.** Stored `settings.holidays` are authoritative for every year up to the latest year that has any stored holiday: removed or edited dates stay that way. Each later year gets `holidayTemplate` dates with `source: "estimate"` (including an observed New Year's that falls on Dec 31), so plans keep working past the stored years without a reset. Estimates are never written to state; to keep or edit one, store it (`source: "user"` or `"template"`), which also makes that year authoritative. To mean "no holidays": in a stored year, delete its dates; in a later year, add it to `settings.noHolidayYears`; everywhere, set `settings.estimateHolidays: false` or store an empty list. Vacation previews (`vacationDays`) use the same rule.
 
+**Holiday key dates.** `summary.keyDates` has one `kind: "holiday"` entry per holiday block, from the same calendar the PTO math uses (`holidaysFor`, estimates included). A block is consecutive holidays joined across non-workdays (Thanksgiving + day after; the December shutdown + Christmas + an observed New Year's, across the year boundary). Blocks are listed if they have a holiday on or after `today`; a block in progress keeps its earlier holidays in `names`/`sources`/`offStart`. They sort with the other key dates by `date` (ties keep the existing order, holidays last). Extra fields:
+
+```js
+{ date,         // first holiday of the block on/after today (<= through)
+  kind: "holiday", vacationId: null, balance,
+  label,        // the name covering the most dates of the block, ties -> earliest
+  names,        // distinct holiday names in date order
+  end,          // last holiday date (may be after through)
+  estimated,    // true if any date is source "estimate" (not stored; never verified)
+  sources,      // distinct sources in date order: "user" | "template" | "estimate"; stored "template" dates are unverified too
+  offStart, offEnd, daysOff } // contiguous calendar run of non-workdays (weekends + holidays) containing the block
+```
+
 ## State (schemaVersion 1)
 
 ```js
@@ -121,7 +134,7 @@ starts at 0 h today and warns `no-checkpoint`.
     minBalance: { date, hours }, maxBalance: { date, hours }, // today..through
     utilization: { from, through, plannedHours, accruedHours }, // today + horizon
     keyDates: [{ date, kind, label, vacationId, balance }],
-      // kind: "today" | "vacation-start" (day before) | "vacation-end" | "year-end" | "through" | "cap-reached" (first day on/after today with balance at the cap; label "At the cap" when that is today, else "Reaches the cap")
+      // kind: "today" | "vacation-start" (day before) | "vacation-end" | "year-end" | "through" | "cap-reached" (first day on/after today with balance at the cap; label "At the cap" when that is today, else "Reaches the cap") | "holiday" (see Holiday key dates)
   },
 }
 ```
