@@ -129,12 +129,14 @@ starts at 0 h today and warns `no-checkpoint`.
     accruedSinceAnchor, usedSinceAnchor, forfeitedSinceAnchor, // anchor < date <= today
     nextAccrual: { date, hours } | null,   // first credit after today
     capReachedDate,          // first date >= today at or above the cap, or null
+    zeroReachedDate,         // first date >= today with balance <= 0 (unrounded; exactly 0 counts), or null; null when anchor.implicit (today's 0 h is only assumed)
     firstForfeitDate, forfeitedHours,      // today..through
     plannedHours, bookedHours, tentativeHours, // vacation hours today..through
     minBalance: { date, hours }, maxBalance: { date, hours }, // today..through
     utilization: { from, through, plannedHours, accruedHours }, // today + horizon
     keyDates: [{ date, kind, label, vacationId, balance }],
-      // kind: "today" | "vacation-start" (day before) | "vacation-end" | "year-end" | "through" | "cap-reached" (first day on/after today with balance at the cap; label "At the cap" when that is today, else "Reaches the cap") | "holiday" (see Holiday key dates)
+      // kind: "today" | "vacation-start" (day before) | "vacation-end" | "year-end" | "through" | "cap-reached" (first day on/after today with balance at the cap; label "At the cap" when that is today, else "Reaches the cap") | "zero-reached" (same date as zeroReachedDate; label "Reaches 0", or "At 0" / "Below 0" when that is today; on a shared date it sorts right after "today", before vacation rows; first occurrence only) | "holiday" (see Holiday key dates)
+      // e.g. { date: "2027-03-10", kind: "zero-reached", label: "Reaches 0", vacationId: null, balance: -4 }
   },
 }
 ```
