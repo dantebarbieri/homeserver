@@ -2,12 +2,12 @@ import { forecast, migrate, validate } from "./engine/index.mjs";
 import { renderChart } from "./chart.mjs";
 import { collection, editor } from "./editor.mjs";
 import { saveQueue } from "./save.mjs";
-import { dateLabel, escape as e, hours, localDate, title, help } from "./ui.mjs";
+import { dateLabel, escape as e, hours, localDate, title, help, tripWarnings } from "./ui.mjs";
 
 const $ = id => document.getElementById(id);
 let state, result, queue, day = localDate();
 let holidayYear = day.slice(0, 4);
-const modal = editor({ getState: () => state, today: localDate, change(next) {
+const modal = editor({ getState: () => state, getForecast: () => result, today: localDate, change(next) {
   const asOf = localDate();
   const candidate = forecast(next, { today:asOf });
   if (!candidate.ok) throw new RangeError(candidate.errors[0].message);
@@ -83,10 +83,10 @@ function overview() {
     const label = v.label || "Vacation";
     return row(`<strong>${e(label)}</strong><span class="secondary">${dateLabel(v.start)}${v.end === v.start ? "" : ` – ${dateLabel(v.end)}`}</span><span class="tag">${title(v.status)}</span>`,
       `<strong>${hours(v.hours)}</strong><span class="secondary">${v.balanceAfter == null ? "Outside forecast" : `${hours(v.balanceAfter)} after`}</span>`, editButton("vacations",byId.get(v.id),label))
-      + warnings.filter(w => w.vacationId === v.id || w.otherVacationId === v.id).map(warning).join("");
+      + tripWarnings(warnings,v.id).map(warning).join("");
   }).join("") || empty("No vacations planned.");
   const dates = s.keyDates.filter((d,i,all) => d.kind !== "through" || !all.some(a => a.kind === "year-end" && a.date === d.date));
-  $("dates").innerHTML = dates.map(d => `<div class="date-row"><time datetime="${e(d.date)}">${dateLabel(d.date)}</time><strong>${e(d.label)}</strong><span>${hours(d.balance)}</span></div>`).join("");
+  $("dates").innerHTML = dates.map(d => `<div class="date-row${d.kind === "cap-reached" ? " cap-date" : ""}"><time datetime="${e(d.date)}">${dateLabel(d.date)}</time><strong>${e(d.label)}${d.kind === "cap-reached" ? help("reaching the cap","Reaching the cap does not itself lose hours. Make room before the next credit that would exceed it.") : ""}</strong><span>${hours(d.balance)}</span></div>`).join("");
   const ledger = state.checkpoints.map((item,i) => ({item,i})).sort((a,b) => b.item.date.localeCompare(a.item.date));
   $("ledger").innerHTML = ledger.map(({item,i}) => row(`<strong>${dateLabel(item.date)}</strong><span class="secondary">${[item.id === anchor.id ? "Forecast anchor" : "", e(item.note)].filter(Boolean).join(" · ")}</span>`,
     hours(item.hours), editButton("checkpoints",i,`balance for ${dateLabel(item.date)}`))).join("") || empty("No balance entries.");
@@ -96,10 +96,11 @@ function policy() {
   const s = state.settings;
   const entries = [
     ["Annual accrual",hours(s.hoursPerYear)], ["Accrual cap",s.capHours == null ? "No cap" : hours(s.capHours)],
-    ["Schedule",{semimonthly:"15th and month end",monthly:`Monthly · day ${s.accrualDay}`,biweekly:`Every two weeks · from ${dateLabel(s.accrualAnchor)}`}[s.accrualFrequency]],
+    ["Schedule",{semimonthly:"15th and month end",monthly:`Monthly · day ${s.accrualDay}`,biweekly:`Every two weeks · from ${dateLabel(s.accrualAnchor)}`, "first-friday":"First Friday of each month (assumed)"}[s.accrualFrequency]],
     ["Workweek",`${s.workdays.map(n => ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][n-1]).join(", ")} · ${hours(s.hoursPerDay)} / day`],
     ["Reserve",hours(s.reserveHours)],["Near-cap margin",hours(s.nearCapHours)],["Negative balance",s.allowNegative ? "Allowed with warning" : "Critical warning"],
     ["Utilization window",`${s.utilizationHorizonDays} days`],["Balance reminder",`${s.staleCheckpointDays} days`],
+    ["Approval reminder",s.approvalReminderWeekdays ? `${s.approvalReminderWeekdays} weekdays away` : "Off"],
   ];
   $("rules").innerHTML = `<dl class="rule-grid">${entries.map(([key,v]) => `<div><dt>${key}</dt><dd>${e(v)}</dd></div>`).join("")}</dl>`;
   const sorted = type => collection(state,type).map((v,i) => ({v,i})).sort((a,b) => a.v.date.localeCompare(b.v.date));

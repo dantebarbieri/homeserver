@@ -1,8 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateLabel, escape, hours, localDate, rangeError } from "./ui.mjs";
+import { dateLabel, escape, hours, localDate, rangeError, tripWarnings } from "./ui.mjs";
 import { scale, stepPath } from "./chart.mjs";
 import { saveQueue } from "./save.mjs";
+
+test("each vacation in a joined absence shows its approval reminder", () => {
+  const grouped = {kind:"long-absence",vacationId:"a",vacationIds:["a","b"]};
+  const overlap = {kind:"vacation-overlap",vacationId:"b",otherVacationId:"a"};
+  const warnings = [grouped,overlap,{kind:"near-cap",vacationId:null}];
+  for (const id of ["a","b"]) assert.deepEqual(tripWarnings(warnings,id),[grouped,overlap]);
+  assert.deepEqual(tripWarnings(warnings,"c"),[]);
+});
 
 test("inclusive vacation range accepts a leap day and rejects impossible or reversed dates", () => {
   assert.equal(rangeError("2028-02-29","2028-02-29"), "");

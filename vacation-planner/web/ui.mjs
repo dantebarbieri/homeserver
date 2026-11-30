@@ -21,6 +21,8 @@ export const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[c]);
 export const title = s => s[0].toUpperCase() + s.slice(1);
+export const tripWarnings = (warnings, id) => warnings.filter(w =>
+  w.vacationId === id || w.otherVacationId === id || w.vacationIds?.includes(id));
 let tipId = 0;
 export function help(label, text) {
   const id = `tip-${++tipId}`;
