@@ -30,7 +30,7 @@ if [ -z "${VACATION_PROXY_INNER:-}" ]; then
   { policy "https://$domain" users deny && policy "https://$domain" "" deny; } ||
     { echo "Other users must be denied on $domain." >&2; exit 1; }
 
-  # Anjali's account must not reach any other SSO-protected service.
+  # Accounts in the vacation group must not reach any other SSO-protected service.
   others=$(docker exec -i -e VACATION_PROXY_INNER=list bmc-ip-monitor sh -s < "$0")
   leaks="" checked=0
   for other in $others; do
@@ -40,7 +40,8 @@ if [ -z "${VACATION_PROXY_INNER:-}" ]; then
   done
   [ -z "$leaks" ] || {
     echo "Group '$group' is not denied on:$leaks" >&2
-    echo "Add 'group:$group' only to the $domain rule, and keep it out of broader rules." >&2
+    echo "Keep 'group:$group' out of other rules. If a rule without a subject grants those hosts," >&2
+    echo "add a rule before it: domain: [those hosts], subject: 'group:$group', policy: deny." >&2
     exit 1
   }
   echo "Authelia policy OK ($checked other protected hosts checked)."
