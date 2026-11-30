@@ -92,11 +92,9 @@ function overview() {
   }).join("") || empty("No vacations planned.");
   const dates = s.keyDates.filter((d,i,all) => d.kind !== "through" || !all.some(a => a.kind === "year-end" && a.date === d.date));
   $("dates").innerHTML = dates.map(d => row(`<strong>${e(d.label)}</strong><span class="secondary">${dateLabel(d.date)}</span>`, hours(d.balance))).join("");
-  const ledger = ["checkpoints","adjustments"].flatMap(type => state[type].map((item,i) => ({item,i,type}))).sort((a,b) => b.item.date.localeCompare(a.item.date));
-  $("ledger").innerHTML = ledger.map(({item,i,type}) => {
-    const name = type === "checkpoints" ? "Balance entry" : item.label || "Adjustment";
-    return row(`<strong>${e(name)}</strong><span class="secondary">${dateLabel(item.date)}${item.id === anchor.id ? " · Forecast anchor" : ""}</span>`, hours(item.hours), editButton(type,i,name));
-  }).join("") || empty("No balance entries or adjustments.");
+  const ledger = state.checkpoints.map((item,i) => ({item,i})).sort((a,b) => b.item.date.localeCompare(a.item.date));
+  $("ledger").innerHTML = ledger.map(({item,i}) => row(`<strong>${dateLabel(item.date)}</strong><span class="secondary">${[item.id === anchor.id ? "Forecast anchor" : "", e(item.note)].filter(Boolean).join(" · ")}</span>`,
+    hours(item.hours), editButton("checkpoints",i,`balance for ${dateLabel(item.date)}`))).join("") || empty("No balance entries.");
   chart();
 }
 function policy() {
