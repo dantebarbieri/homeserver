@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import socketserver
 import sys
 import tempfile
@@ -392,7 +393,14 @@ class PlannerServer(socketserver.ThreadingMixIn, HTTPServer):
     def __init__(self, address, store, web_root):
         self.store, self.web_root = store, Path(web_root).resolve()
         self.workers = threading.BoundedSemaphore(16)
+        if ":" in address[0]:
+            self.address_family = socket.AF_INET6
         super().__init__(address, Handler)
+
+    def server_bind(self):
+        if self.address_family == socket.AF_INET6:  # "::" also accepts IPv4, as NPM may try either.
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
 
     def process_request(self, request, client_address):
         if not self.workers.acquire(blocking=False):
