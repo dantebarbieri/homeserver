@@ -1,6 +1,6 @@
 // PTO forecast: pure functions, no I/O. See CONTRACT.md for the output shape.
 import { addDays, addYears, clampDate, daysInMonth, endOfYear, isDate, makeDate, parts, toDays, weekday } from "./dates.mjs";
-import { validate } from "./state.mjs";
+import { holidaysFor, validate } from "./state.mjs";
 
 const MAX_DAYS = 4000;
 const SEVERITY = { critical: 0, warning: 1, info: 2 };
@@ -59,8 +59,21 @@ export function accrualSchedule(settings, after, through) {
   return result;
 }
 
+// Date -> name, filled one year at a time (stored, or estimated from the template).
 function holidayMap(settings) {
-  return new Map(settings.holidays.map((holiday) => [holiday.date, holiday.name]));
+  const names = new Map();
+  const loaded = new Set();
+  const load = (date) => {
+    const year = Number(date.slice(0, 4));
+    if (loaded.has(year)) return;
+    loaded.add(year);
+    for (const holiday of holidaysFor(settings, year)) names.set(holiday.date, holiday);
+  };
+  return {
+    get: (date) => { load(date); return names.get(date)?.name; },
+    has: (date) => { load(date); return names.has(date); },
+    estimated: (date) => { load(date); return names.get(date)?.source === "estimate"; },
+  };
 }
 
 // Hours a vacation draws from PTO, day by day. Weekends (non-workdays) and
@@ -73,7 +86,8 @@ export function vacationDays(vacation, settings, holidays = holidayMap(settings)
     const holiday = holidays.get(date) ?? null;
     const workday = settings.workdays.includes(weekday(date)) && holiday === null;
     const override = Object.hasOwn(vacation.dayHours ?? {}, date) ? vacation.dayHours[date] : null;
-    days.push({ date, workday, holiday, override: override !== null, hours: override ?? (workday ? perDay : 0) });
+    days.push({ date, workday, holiday, holidayEstimated: holiday !== null && holidays.estimated(date),
+      override: override !== null, hours: override ?? (workday ? perDay : 0) });
   }
   if (vacation.totalHours !== null && vacation.totalHours !== undefined) {
     const targets = days.filter((day) => day.workday);
@@ -103,7 +117,8 @@ function latestCheckpoint(checkpoints, today) {
 }
 
 function defaultThrough(state, today) {
-  let through = endOfYear(addYears(today, 1));
+  // End of the year after next: always at least two years ahead.
+  let through = endOfYear(addYears(today, 2));
   for (const vacation of state.vacations) {
     const after = addDays(vacation.end, 31);
     if (after > through) through = after;
@@ -117,6 +132,13 @@ const vacationName = (vacation) => vacation.label?.trim() || `Vacation ${vacatio
  * forecast(state, { today, through?, includeTentative? }) -> see CONTRACT.md.
  * `today` is the caller's local date; the engine never reads the clock.
  */
+// Every holiday (stored or estimated) in the calendar years from..through.
+function holidayList(settings, from, through) {
+  const years = [];
+  for (let year = Number(from.slice(0, 4)); year <= Number(through.slice(0, 4)); year += 1) years.push(year);
+  return years.flatMap((year) => holidaysFor(settings, year));
+}
+
 export function forecast(state, options = {}) {
   const { today } = options;
   if (!isDate(today)) throw new RangeError("forecast needs options.today as YYYY-MM-DD");
@@ -412,6 +434,7 @@ export function forecast(state, options = {}) {
     series,
     events,
     vacations: vacationResults,
+    holidays: holidayList(settings, anchor.date < today ? anchor.date : today, through),
     warnings,
     summary: {
       balanceToday: anchor.date > today ? r2(anchor.hours) : todayDay.balance,

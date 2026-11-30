@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   addDays, addMonths, diffDays, fromDays, isDate, toDays, weekday, MAX_DATE,
   defaultState, holidayTemplate, migrate, validate, SCHEMA_VERSION,
-  accrualSchedule, forecast, vacationDays,
+  accrualSchedule, forecast, holidaysFor, vacationDays,
 } from "./index.mjs";
 
 // Invented numbers throughout. 120 h/yr semimonthly = 5 h per credit.
@@ -384,4 +384,43 @@ test("long-absence reminder joins trips across weekends and holidays and can be 
   assert.equal(kinds(forecast(plan({ settings, vacations: [vacation("a", "2027-03-01", "2027-03-18")] }), options)).includes("long-absence"), false);
   const off = { ...settings, approvalReminderWeekdays: 0 };
   assert.equal(kinds(forecast(plan({ settings: off, vacations: [vacation("a", "2027-03-01", "2027-03-19")] }), options)).includes("long-absence"), false);
+});
+
+test("default forecast reaches the end of the year after next", () => {
+  const state = defaultState("2026-11-30");
+  state.checkpoints = [{ id: "c", date: "2026-11-30", hours: 50, note: "" }];
+  assert.equal(forecast(state, { today: "2026-11-30" }).through, "2028-12-31");
+  assert.equal(forecast(state, { today: "2027-01-01" }).through, "2029-12-31");
+});
+
+test("years after the stored calendar get estimated holidays; stored edits stay authoritative", () => {
+  const state = defaultState("2026-11-30"); // stores 2026-2028
+  state.checkpoints = [{ id: "c", date: "2026-11-30", hours: 50, note: "" }];
+  state.vacations = [vacation("july", "2029-07-02", "2029-07-06", { status: "tentative" })];
+  const options = { today: "2026-11-30", through: "2029-12-31" };
+  const result = forecast(state, options);
+  assert.equal(result.vacations[0].hours, 0); // July 2029 shutdown week
+  assert.ok(vacationDays(state.vacations[0], state.settings).days.every((d) => d.holidayEstimated));
+  assert.ok(result.holidays.filter((h) => h.date >= "2029-01-01").every((h) => h.source === "estimate"));
+  assert.ok(result.holidays.filter((h) => h.date < "2029-01-01").every((h) => h.source !== "estimate"));
+  // Observed New Year's 2033 (a Saturday) falls in 2032 and is still estimated.
+  assert.ok(holidaysFor(state.settings, 2032).some((h) => h.date === "2032-12-31"));
+  // A date removed from a stored year stays removed.
+  const removed = { ...state.settings, holidays: state.settings.holidays.filter((h) => h.date !== "2028-07-03") };
+  assert.equal(holidaysFor(removed, 2028).some((h) => h.date === "2028-07-03"), false);
+  // No holidays in an estimated year, no estimates at all, or an empty calendar.
+  assert.equal(holidaysFor({ ...state.settings, noHolidayYears: [2029] }, 2029).length, 0);
+  assert.equal(holidaysFor({ ...state.settings, noHolidayYears: [2029] }, 2030).length > 0, true);
+  assert.equal(forecast({ ...state, settings: { ...state.settings, estimateHolidays: false } }, options).vacations[0].hours, 40);
+  assert.equal(forecast({ ...state, settings: { ...state.settings, holidays: [] } }, options).vacations[0].hours, 40);
+  assert.equal(validate({ ...state, settings: { ...state.settings, noHolidayYears: [2029, 2029] } }).ok, false);
+});
+
+test("saved states without the new holiday settings migrate and estimate later years", () => {
+  const state = defaultState("2026-11-30");
+  delete state.settings.estimateHolidays; delete state.settings.noHolidayYears;
+  const migrated = migrate(state, "2026-11-30");
+  assert.equal(migrated.settings.estimateHolidays, true);
+  assert.deepEqual(migrated.settings.noHolidayYears, []);
+  assert.ok(holidaysFor(migrated.settings, 2031).length > 0);
 });
