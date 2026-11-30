@@ -3,7 +3,7 @@ import { renderChart } from "./chart.mjs";
 import { installHelpers } from "./helpers.mjs";
 import { collection, editor } from "./editor.mjs";
 import { saveQueue } from "./save.mjs";
-import { dateLabel, escape as e, hours, localDate, title, help, tripWarnings } from "./ui.mjs";
+import { dateLabel, dateSpan, escape as e, holidayHint, hours, localDate, title, help, tripWarnings } from "./ui.mjs";
 
 const $ = id => document.getElementById(id);
 let state, result, queue, day = localDate();
@@ -87,12 +87,24 @@ function overview() {
       `<strong>${hours(v.hours)}</strong><span class="secondary">${v.balanceAfter == null ? "Outside forecast" : `${hours(v.balanceAfter)} after`}</span>`, editButton("vacations",byId.get(v.id),label))
       + tripWarnings(warnings,v.id).map(warning).join("");
   }).join("") || empty("No vacations planned.");
-  const dates = s.keyDates.filter((d,i,all) => d.kind !== "through" || !all.some(a => a.kind === "year-end" && a.date === d.date));
-  $("dates").innerHTML = dates.map(d => `<div class="date-row${d.kind === "cap-reached" ? " cap-date" : ""}"><time datetime="${e(d.date)}">${dateLabel(d.date)}</time><strong>${e(d.label)}${d.kind === "cap-reached" ? help("reaching the cap","Reaching the cap does not itself lose hours. Make room before the next credit that would exceed it.") : ""}</strong><span>${hours(d.balance)}</span></div>`).join("");
+  renderDates();
   const ledger = state.checkpoints.map((item,i) => ({item,i})).sort((a,b) => b.item.date.localeCompare(a.item.date));
   $("ledger").innerHTML = ledger.map(({item,i}) => row(`<strong>${dateLabel(item.date)}</strong><span class="secondary">${[item.id === anchor.id ? "Forecast anchor" : "", e(item.note)].filter(Boolean).join(" · ")}</span>`,
     hours(item.hours), editButton("checkpoints",i,`balance for ${dateLabel(item.date)}`))).join("") || empty("No balance entries.");
   chart();
+}
+function renderDates() {
+  const keyDates = result.summary.keyDates;
+  const yearEnds = new Set(keyDates.filter(d => d.kind === "year-end").map(d => d.date));
+  $("dates").innerHTML = keyDates.map(d => {
+    if (d.kind === "through" && yearEnds.has(d.date)) return "";
+    if (d.kind === "holiday") {
+      if (!$("show-holidays").checked) return "";
+      const source = d.estimated ? "Estimated" : d.sources.includes("template") ? "Template" : "";
+      return `<div class="date-row holiday-date"><time datetime="${e(d.date)}">${dateSpan(d.date,d.end)}</time><strong>${e(d.label)} ${help(`${d.label} time off`,holidayHint(d))}</strong><span>${d.daysOff} ${d.daysOff === 1 ? "day" : "days"} off${source ? `<small>${source}</small>` : ""}</span></div>`;
+    }
+    return `<div class="date-row${d.kind === "cap-reached" ? " cap-date" : ""}"><time datetime="${e(d.date)}">${dateLabel(d.date)}</time><strong>${e(d.label)}${d.kind === "cap-reached" ? help("reaching the cap","Reaching the cap does not itself lose hours. Make room before the next credit that would exceed it.") : ""}</strong><span>${hours(d.balance)}</span></div>`;
+  }).join("");
 }
 function policy() {
   const s = state.settings;
@@ -140,6 +152,7 @@ document.addEventListener("click", event => {
 });
 $("year").onchange = e => { holidayYear = e.target.value; policy(); };
 $("range").onchange = chart;
+$("show-holidays").onchange = renderDates;
 window.addEventListener("hashchange", route);
 let chartWidth = 0;
 new ResizeObserver(([entry]) => {
