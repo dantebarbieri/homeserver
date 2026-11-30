@@ -40,6 +40,13 @@ export function renderChart(svg, out, result, reserve, months) {
   const line = (x1, y1, x2, y2, cls) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}"/>`;
   const text = (px, py, value, anchor = "middle") => `<text x="${px}" y="${py}" text-anchor="${anchor}">${escape(value)}</text>`;
   let grid = "", bands = "", marks = "";
+  const holidayByDate = new Map(result.holidays.filter(h => h.date >= first && h.date <= last).map(h => [h.date,h]));
+  for (const h of holidayByDate.values()) {
+    const estimated = h.source !== "user";
+    const px = x(index(h.date));
+    marks += estimated ? `<circle class="holiday-estimate" cx="${px}" cy="${bottom+5}" r="2"/>`
+      : `<rect class="holiday-tick" x="${px-1}" y="${bottom+2}" width="2" height="6"/>`;
+  }
   for (let t = s.min; t <= s.max; t += s.step) grid += line(left, y(t), right, y(t), "grid") + text(left - 8, y(t) + 4, t, "end");
   const ticks = Math.min(n, width < 500 ? 3 : 6);
   for (let j = 0; j < ticks; j++) {
@@ -76,7 +83,8 @@ export function renderChart(svg, out, result, reserve, months) {
     cursor.setAttribute("visibility", "visible");
     cursor.setAttribute("transform", `translate(${x(active)} 0)`);
     cursor.lastElementChild.setAttribute("cy", y(d.balance));
-    const notes = [d.date === capDate && "Accrual cap reached", d.accrued && `+${hours(d.accrued)} accrued`, d.used && `${hours(d.used)} used`,
+    const h = holidayByDate.get(d.date);
+    const notes = [h && `${h.name || "Holiday"}${h.source === "estimate" ? " (estimated)" : h.source === "template" ? " (template)" : ""}`, d.date === capDate && "Accrual cap reached", d.accrued && `+${hours(d.accrued)} accrued`, d.used && `${hours(d.used)} used`,
       d.adjusted && `${hours(d.adjusted)} adjustment`, d.forfeited && `${hours(d.forfeited)} lost`,
       ...vacations.filter(v => v.start <= d.date && v.end >= d.date).map(v => v.label || "Vacation"),
       ...datedWarnings.filter(w => w.date === d.date).map(w => ({

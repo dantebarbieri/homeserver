@@ -1,8 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateLabel, escape, hours, localDate, rangeError, tripWarnings } from "./ui.mjs";
+import { dateLabel, escape, holidayHint, hours, localDate, rangeError, tripWarnings } from "./ui.mjs";
 import { scale, stepPath } from "./chart.mjs";
 import { saveQueue } from "./save.mjs";
+
+test("holiday help describes the entire cross-year run and distinguishes estimated from user dates", () => {
+  const d = {names:["Winter break","New Year"],offStart:"2026-12-30",offEnd:"2027-01-03",daysOff:5,sources:["user"]};
+  assert.match(holidayHint(d),/Winter break, New Year.*2026.*2027.*5 days off without PTO/);
+  assert.doesNotMatch(holidayHint(d),/estimated/);
+  assert.match(holidayHint({...d,sources:["template","user"]}),/estimated/);
+});
 
 test("each vacation in a joined absence shows its approval reminder", () => {
   const grouped = {kind:"long-absence",vacationId:"a",vacationIds:["a","b"]};
