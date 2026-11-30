@@ -14,6 +14,12 @@ confirmed PwC dates. Check them against the firm's calendar before relying on
 the PTO totals. Editing or deleting a future holiday preserves the other dates;
 saved calendar corrections are not replaced on reload.
 
+Holidays and shutdowns in Key dates are grouped into breaks, including adjoining
+non-workdays, so you can see opportunities to travel without using PTO.
+Holidays also appear on the forecast chart and in its daily readout. Template
+and estimated dates are marked as unverified; both views use the same calendar
+as the vacation PTO calculation.
+
 On phones, tap the question-mark helpers for explanations and use the chart's
 day buttons for precise balance inspection. Editors autosave without leaving
 the plan. The calendar icon embeds the
