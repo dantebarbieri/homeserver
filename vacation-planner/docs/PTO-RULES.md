@@ -37,8 +37,7 @@ Anything below "confirmed" is an editable setting, not a fixed rule.
 | Shutdown weeks | Week-long shutdowns in December (since 2003) and July (since 2022); July 2024 was July 1-5 | JULY, MILE | confirmed (existence) | Template, see below |
 | Shutdowns don't use vacation | Listed under Holidays, separate from Vacation | BAG | likely (inference) | Shutdown days are holidays |
 | Exact 2026-2028 holiday dates | Not published | none | unverified | Template: New Year's, Memorial Day, Independence Day, Labor Day, Thanksgiving and the day after, Christmas (weekend dates observed Fri/Mon), the Mon-Fri week of observed July 4, and weekdays Dec 24-31. Marked `source: "template"`; replace with PwC's calendar. Floating holidays are not in the template |
-| Time-off rewards | My Milestone Rewards at 3, 6, 10, 15 years (then every 5): options include "time away" or cash; hours not published | MILE, BAG | confirmed (program); hours unverified | One-off `adjustments` (e.g. a reward of +40 h on its credit date) |
-| Do rewards count toward the cap? | Not found | none | unverified | Adjustments are added in full even above the cap; only accrual stops |
+| Time-off rewards | My Milestone Rewards options include "time away" or cash; hours and cap treatment not published | MILE, BAG | confirmed (program); terms unverified | No automatic credit. Record the statement balance, including any hours already posted. |
 | Wedding / honeymoon leave | None listed among leave types; nothing found elsewhere | BAG (absence) | unverified (no evidence found) | Wedding and honeymoon draw vacation; `kind` is a label only |
 | Sick time | "an unprescribed number of personal and family sick days" | BAG | confirmed | Not modeled (separate) |
 | Bereavement | Up to 10 paid days, immediate family | BAG | confirmed | Not modeled (separate) |
@@ -51,17 +50,15 @@ Anything below "confirmed" is an editable setting, not a fixed rule.
 
 - **176 h cap**: matches the reported cap (likely). The sheet never applies it, so it overstates balances above 176 h. The app applies it.
 - **14.7 h/month**: consistent with 176 h/year (14.67 h/month). The default semimonthly schedule gives 7.33 h twice a month, the same annual total.
-- **+40 h reward**: not confirmed. PwC's milestone "time away" amount isn't published. The 40 h volunteer allocation is a different benefit and does not add to vacation. Enter the reward as an adjustment only if it appears on Anjali's balance.
 - **8 h days, weekends**: the sheet counts days per month. The app counts actual workdays between dates and skips holidays and shutdowns.
 
-## Open questions for Dante and Anjali
+## What to verify on a time-off statement
 
-Check Anjali's time-off statement or PwC's internal HR portal for these:
+Check a current statement or PwC's internal HR portal for:
 
-1. Level and tenure: is she on 15 days (120 h) or 22 days (176 h) a year, and when does it change?
-2. The cap at her rate, and whether reaching it stops accrual (assumed) or forfeits hours some other way.
+1. The applicable annual accrual rate and the effective date of any tenure- or level-based change.
+2. The cap at that rate, and whether reaching it stops accrual (assumed) or forfeits hours some other way.
 3. When accrual is credited: each semimonthly pay date (assumed), monthly, or another schedule.
 4. The firm holiday and shutdown dates for 2026-2028, including floating holidays.
-5. The +40 h reward: what it is, when it was credited, whether it's already in her balance, whether it expires, and whether it counts toward the cap.
-6. Whether a negative balance (borrowing) is allowed.
-7. Whether any separate leave applies to the wedding (none found publicly).
+5. Whether a negative balance (borrowing) is allowed.
+6. Whether any separate leave applies to a particular trip (none found publicly for weddings or honeymoons).
