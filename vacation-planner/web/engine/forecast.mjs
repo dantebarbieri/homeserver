@@ -1,5 +1,5 @@
 // PTO forecast: pure functions, no I/O. See CONTRACT.md for the output shape.
-import { addDays, addYears, clampDate, daysInMonth, endOfYear, isDate, makeDate, parts, toDays, weekday } from "./dates.mjs";
+import { MAX_DATE, MIN_DATE, addDays, addYears, clampDate, diffDays, daysInMonth, endOfYear, isDate, makeDate, parts, toDays, weekday } from "./dates.mjs";
 import { holidaysFor, validate } from "./state.mjs";
 
 const MAX_DAYS = 4000;
@@ -73,6 +73,7 @@ function holidayMap(settings) {
     get: (date) => { load(date); return names.get(date)?.name; },
     has: (date) => { load(date); return names.has(date); },
     estimated: (date) => { load(date); return names.get(date)?.source === "estimate"; },
+    source: (date) => { load(date); return names.get(date)?.source ?? null; },
   };
 }
 
@@ -132,6 +133,46 @@ const vacationName = (vacation) => vacation.label?.trim() || `Vacation ${vacatio
  * forecast(state, { today, through?, includeTentative? }) -> see CONTRACT.md.
  * `today` is the caller's local date; the engine never reads the clock.
  */
+// Holiday blocks (holidays joined across non-workdays) whose first holiday on/after today
+// is within through, with the surrounding run of days off. See CONTRACT.md "Holiday key dates".
+function holidayKeyDates(settings, holidays, today, through) {
+  const workday = (date) => settings.workdays.includes(weekday(date)) && !holidays.has(date);
+  const off = (date) => !workday(date);
+  const inRange = (date) => date >= MIN_DATE && date <= MAX_DATE;
+  const offRun = (start, end) => {
+    while (inRange(addDays(start, -1)) && off(addDays(start, -1))) start = addDays(start, -1);
+    while (inRange(addDays(end, 1)) && off(addDays(end, 1))) end = addDays(end, 1);
+    return { start, end };
+  };
+  // Start the scan early enough to find a block already in progress.
+  let date = today;
+  while (inRange(addDays(date, -1)) && off(addDays(date, -1))) date = addDays(date, -1);
+  const result = [];
+  for (; date <= through; date = addDays(date, 1)) {
+    if (!holidays.has(date)) continue;
+    const dates = [date];
+    let end = date;
+    for (let next = addDays(end, 1); inRange(next) && off(next); next = addDays(next, 1)) {
+      if (holidays.has(next)) { dates.push(next); end = next; }
+    }
+    date = end;
+    const first = dates.find((d) => d >= today);
+    if (!first || first > through) continue;
+    const counts = new Map();
+    for (const d of dates) counts.set(holidays.get(d), (counts.get(holidays.get(d)) ?? 0) + 1);
+    const names = [...counts.keys()];
+    const label = names.reduce((best, name) => (counts.get(name) > counts.get(best) ? name : best), names[0]);
+    const run = offRun(dates[0], end);
+    result.push({
+      date: first, kind: "holiday", label, vacationId: null, names, end,
+      estimated: dates.some((d) => holidays.estimated(d)),
+      sources: [...new Set(dates.map((d) => holidays.source(d)))],
+      offStart: run.start, offEnd: run.end, daysOff: diffDays(run.start, run.end) + 1,
+    });
+  }
+  return result;
+}
+
 // Every holiday (stored or estimated) in the calendar years from..through.
 function holidayList(settings, from, through) {
   const years = [];
@@ -415,6 +456,7 @@ export function forecast(state, options = {}) {
     ...yearEnds.map((date) => ({ date, kind: "year-end", label: `End of ${date.slice(0, 4)}`, vacationId: null })),
     ...(capReached ? [{ date: capReached.date, kind: "cap-reached", label: capReached.date === today ? "At the cap" : "Reaches the cap", vacationId: null }] : []),
     { date: through, kind: "through", label: "End of forecast", vacationId: null },
+    ...holidayKeyDates(settings, holidays, today, through),
   ]
     .filter((item) => item.date >= today && item.date >= anchor.date && item.date <= through)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
