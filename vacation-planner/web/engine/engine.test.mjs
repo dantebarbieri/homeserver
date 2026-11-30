@@ -1,0 +1,241 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  addDays, addMonths, diffDays, fromDays, isDate, toDays, weekday,
+  defaultState, holidayTemplate, migrate, validate, SCHEMA_VERSION,
+  accrualSchedule, forecast, vacationDays,
+} from "./index.mjs";
+
+// Invented numbers throughout. 120 h/yr semimonthly = 5 h per credit.
+function plan({ settings = {}, checkpoints = [{ id: "c1", date: "2027-01-01", hours: 40, note: "" }], adjustments = [], vacations = [] } = {}) {
+  const state = defaultState("2027-01-01");
+  Object.assign(state.settings, {
+    hoursPerYear: 120, capHours: 100, holidays: [], reserveHours: 0, nearCapHours: 0, utilizationHorizonDays: 365,
+  }, settings);
+  return { ...state, checkpoints, adjustments, vacations };
+}
+const vacation = (id, start, end, extra = {}) => ({
+  id, label: id, start, end, status: "booked", kind: "vacation", hoursPerDay: null, totalHours: null, dayHours: {}, note: "", ...extra,
+});
+const at = (result, date) => result.series.find((day) => day.date === date).balance;
+const kinds = (result) => result.warnings.map((w) => w.kind);
+
+test("date arithmetic round-trips and knows weekdays, leap years and month ends", () => {
+  for (const date of ["1970-01-01", "2000-02-29", "2026-11-30", "2099-12-31"]) assert.equal(fromDays(toDays(date)), date);
+  assert.equal(weekday("2026-11-30"), 1);
+  assert.equal(weekday("2027-01-03"), 7);
+  assert.equal(isDate("2028-02-29"), true);
+  assert.equal(isDate("2027-02-29"), false);
+  assert.equal(isDate("2027-13-01"), false);
+  assert.equal(addDays("2027-12-31", 1), "2028-01-01");
+  assert.equal(diffDays("2027-01-01", "2028-01-01"), 365);
+  assert.equal(addMonths("2027-01-31", 1), "2027-02-28");
+});
+
+test("holiday template observes weekend holidays and covers both shutdown weeks", () => {
+  const dates = new Map(holidayTemplate(2026).map((h) => [h.date, h.name]));
+  assert.equal(dates.get("2026-07-03"), "Independence Day"); // July 4 2026 is a Saturday
+  assert.equal(dates.get("2026-06-29"), "July firmwide shutdown");
+  assert.equal(dates.get("2026-11-26"), "Thanksgiving");
+  assert.equal(dates.get("2026-11-27"), "Day after Thanksgiving");
+  assert.equal(dates.get("2026-12-25"), "Christmas Day");
+  assert.equal(dates.get("2026-12-31"), "December firmwide shutdown");
+  assert.equal(dates.has("2026-12-26"), false); // Saturday
+  assert.ok([...dates.keys()].every((d) => weekday(d) <= 5 && d.startsWith("2026-")));
+  assert.ok(holidayTemplate(2027).every((h) => h.source === "template"));
+});
+
+test("vacation hours skip weekends and holidays and honour per-day and total overrides", () => {
+  const settings = plan({ settings: { holidays: [{ date: "2027-03-10", name: "Closure", source: "user" }] } }).settings;
+  const week = vacation("v", "2027-03-08", "2027-03-14"); // Mon..Sun
+  assert.equal(vacationDays(week, settings).hours, 32);
+  assert.equal(vacationDays(week, settings).workdays, 4);
+  assert.equal(vacationDays({ ...week, dayHours: { "2027-03-12": 4 } }, settings).hours, 28);
+  assert.equal(vacationDays({ ...week, hoursPerDay: 6 }, settings).hours, 24);
+  const total = vacationDays({ ...week, totalHours: 10 }, settings);
+  assert.equal(total.hours, 10);
+  assert.equal(total.days.find((d) => d.date === "2027-03-10").hours, 0);
+  assert.equal(vacationDays(vacation("w", "2027-03-13", "2027-03-14"), settings).hours, 0);
+});
+
+test("semimonthly credits land on the 15th and the last day, including leap February", () => {
+  const settings = plan().settings;
+  assert.deepEqual(accrualSchedule(settings, "2027-01-31", "2027-02-28").map((a) => a.date), ["2027-02-15", "2027-02-28"]);
+  assert.deepEqual(accrualSchedule(settings, "2028-02-15", "2028-03-01").map((a) => a.date), ["2028-02-29"]);
+  assert.equal(accrualSchedule(settings, "2027-01-15", "2027-01-15").length, 0); // after is exclusive
+  assert.ok(accrualSchedule(settings, "2026-12-31", "2027-12-31").every((a) => a.hours === 5));
+  assert.equal(accrualSchedule(settings, "2026-12-31", "2027-12-31").length, 24);
+});
+
+test("monthly accrual on day 31 clamps to short months; biweekly follows its anchor", () => {
+  const monthly = plan({ settings: { accrualFrequency: "monthly", accrualDay: 31 } }).settings;
+  assert.deepEqual(accrualSchedule(monthly, "2027-01-01", "2027-04-30").map((a) => a.date),
+    ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]);
+  assert.equal(accrualSchedule(monthly, "2027-01-01", "2027-01-31")[0].hours, 10);
+  const biweekly = plan({ settings: { accrualFrequency: "biweekly", accrualAnchor: "2027-01-08" } }).settings;
+  assert.deepEqual(accrualSchedule(biweekly, "2027-01-01", "2027-02-05").map((a) => a.date), ["2027-01-08", "2027-01-22", "2027-02-05"]);
+});
+
+test("balance stops at the cap and the excess is reported as forfeited", () => {
+  const result = forecast(plan({ checkpoints: [{ id: "c", date: "2027-01-01", hours: 98, note: "" }] }),
+    { today: "2027-01-01", through: "2027-02-28" });
+  assert.equal(at(result, "2027-01-15"), 100); // 2 of 5 credited
+  assert.equal(result.series.find((d) => d.date === "2027-01-15").forfeited, 3);
+  assert.equal(at(result, "2027-02-28"), 100);
+  assert.equal(result.summary.forfeitedHours, 18);
+  assert.equal(result.summary.capReachedDate, "2027-01-15");
+  const warning = result.warnings.find((w) => w.kind === "cap-forfeit");
+  assert.equal(warning.date, "2027-01-15");
+  assert.equal(warning.useBy, "2027-01-14");
+  assert.equal(warning.suggestedHours, 18);
+  assert.ok(result.events.some((e) => e.type === "forfeit" && e.date === "2027-01-15" && e.hours === 3));
+});
+
+test("taking the suggested hours before the use-by date avoids forfeiture", () => {
+  const result = forecast(plan({
+    checkpoints: [{ id: "c", date: "2027-01-01", hours: 98, note: "" }],
+    vacations: [vacation("v", "2027-01-14", "2027-01-14", { totalHours: 18 })],
+  }), { today: "2027-01-01", through: "2027-02-28" });
+  assert.equal(result.summary.forfeitedHours, 0);
+  assert.ok(!kinds(result).includes("cap-forfeit"));
+});
+
+test("usage on a pay date is applied before that day's accrual", () => {
+  const result = forecast(plan({
+    checkpoints: [{ id: "c", date: "2027-01-01", hours: 100, note: "" }],
+    vacations: [vacation("v", "2027-01-15", "2027-01-15")], // Friday
+  }), { today: "2027-01-01", through: "2027-01-15" });
+  assert.equal(at(result, "2027-01-15"), 97);
+  assert.equal(result.summary.forfeitedHours, 0);
+});
+
+test("nearing the cap warns without forfeiture", () => {
+  const result = forecast(plan({ settings: { nearCapHours: 10 }, checkpoints: [{ id: "c", date: "2027-01-01", hours: 85, note: "" }] }),
+    { today: "2027-01-01", through: "2027-01-31" });
+  assert.equal(at(result, "2027-01-31"), 95);
+  const near = result.warnings.find((w) => w.kind === "near-cap");
+  assert.equal(near.date, "2027-01-15");
+});
+
+test("the latest checkpoint anchors the forecast and earlier activity is ignored", () => {
+  const state = plan({
+    checkpoints: [
+      { id: "old", date: "2027-01-01", hours: 10, note: "" },
+      { id: "new", date: "2027-02-01", hours: 50, note: "statement" },
+    ],
+    adjustments: [{ id: "a1", date: "2027-01-20", hours: 40, label: "before anchor" }, { id: "a2", date: "2027-02-10", hours: 8, label: "award" }],
+    vacations: [vacation("past", "2027-01-11", "2027-01-12"), vacation("split", "2027-02-01", "2027-02-02")],
+  });
+  const result = forecast(state, { today: "2027-02-20", through: "2027-02-28" });
+  assert.equal(result.anchor.id, "new");
+  assert.equal(result.series[0].date, "2027-02-01");
+  // 50 - 8 (Feb 2 only) + 8 award + 5 (Feb 15) = 55
+  assert.equal(result.summary.balanceToday, 55);
+  assert.equal(result.vacations.find((v) => v.id === "split").countedHours, 8);
+  assert.ok(kinds(result).includes("vacation-partly-counted"));
+  assert.equal(result.summary.accruedSinceAnchor, 5);
+  assert.equal(result.summary.usedSinceAnchor, 8);
+});
+
+test("a vacation that overdraws the balance is critical and names the vacation", () => {
+  const state = plan({
+    checkpoints: [{ id: "c", date: "2027-03-01", hours: 20, note: "" }],
+    vacations: [vacation("honeymoon", "2027-03-08", "2027-03-19", { kind: "honeymoon", label: "Honeymoon" })], // 10 workdays
+  });
+  const result = forecast(state, { today: "2027-03-01", through: "2027-03-31" });
+  const warning = result.warnings.find((w) => w.kind === "negative-balance");
+  assert.equal(warning.vacationId, "honeymoon");
+  assert.equal(warning.severity, "critical");
+  assert.equal(warning.hours, -55); // 20 + 5 (Mar 15) - 80
+  assert.match(warning.message, /Honeymoon/);
+  assert.equal(result.warnings[0].kind, "negative-balance"); // critical sorts first
+  state.settings.allowNegative = true;
+  assert.equal(forecast(state, { today: "2027-03-01", through: "2027-03-31" }).warnings.find((w) => w.kind === "negative-balance").severity, "warning");
+});
+
+test("dropping below the reserve warns with the resulting balance", () => {
+  const state = plan({
+    settings: { reserveHours: 16 },
+    checkpoints: [{ id: "c", date: "2027-03-01", hours: 40, note: "" }],
+    vacations: [vacation("wedding", "2027-03-02", "2027-03-05", { kind: "wedding", label: "Wedding", status: "tentative" })],
+  });
+  const result = forecast(state, { today: "2027-03-01", through: "2027-03-31" });
+  const warning = result.warnings.find((w) => w.kind === "below-reserve");
+  assert.equal(warning.vacationId, "wedding");
+  assert.equal(warning.hours, 8);
+  assert.match(warning.message, /Wedding \(tentative\) leaves 8 h/);
+  const vacationResult = result.vacations[0];
+  assert.equal(vacationResult.balanceBefore, 40);
+  assert.equal(vacationResult.balanceAfter, 8);
+  const booked = forecast(state, { today: "2027-03-01", through: "2027-03-31", includeTentative: false });
+  assert.ok(!kinds(booked).includes("below-reserve"));
+});
+
+test("rate changes step up accrual and cap on their effective date", () => {
+  const state = plan({ settings: { rateChanges: [{ id: "r", date: "2027-02-01", hoursPerYear: 240, capHours: 200 }] } });
+  const credits = accrualSchedule(state.settings, "2027-01-01", "2027-02-28").map((a) => a.hours);
+  assert.deepEqual(credits, [5, 5, 10, 10]);
+});
+
+test("year boundaries produce key dates and continuous series", () => {
+  const result = forecast(plan({ checkpoints: [{ id: "c", date: "2027-12-20", hours: 10, note: "" }] }),
+    { today: "2027-12-20", through: "2028-01-20" });
+  assert.equal(at(result, "2027-12-31"), 15);
+  assert.equal(at(result, "2028-01-15"), 20);
+  assert.equal(result.series.length, 32);
+  assert.ok(result.summary.keyDates.some((k) => k.kind === "year-end" && k.date === "2027-12-31" && k.balance === 15));
+  assert.equal(result.summary.nextAccrual.date, "2027-12-31");
+});
+
+test("under-utilization compares planned use with accrual over the horizon", () => {
+  const state = plan({ vacations: [vacation("v", "2027-03-01", "2027-03-05")] });
+  const result = forecast(state, { today: "2027-01-01" });
+  const warning = result.warnings.find((w) => w.kind === "under-utilization");
+  assert.equal(warning.accruedHours, 120);
+  assert.equal(warning.plannedHours, 40);
+  assert.equal(warning.hours, 80);
+  state.vacations.push(vacation("w", "2027-06-07", "2027-06-18"));
+  assert.ok(!kinds(forecast(state, { today: "2027-01-01" })).includes("under-utilization"));
+});
+
+test("overlaps, missing and stale checkpoints are flagged", () => {
+  const overlap = forecast(plan({ vacations: [vacation("a", "2027-05-03", "2027-05-07"), vacation("b", "2027-05-07", "2027-05-10")] }),
+    { today: "2027-01-01" });
+  assert.equal(overlap.warnings.find((w) => w.kind === "vacation-overlap").id, "vacation-overlap:a+b");
+  const none = forecast(plan({ checkpoints: [] }), { today: "2027-01-01", through: "2027-01-31" });
+  assert.ok(none.anchor.implicit);
+  assert.ok(kinds(none).includes("no-checkpoint"));
+  const stale = forecast(plan(), { today: "2027-04-01", through: "2027-04-30" });
+  assert.ok(kinds(stale).includes("stale-checkpoint"));
+});
+
+test("warnings have stable ids and the required fields", () => {
+  const state = plan({ checkpoints: [{ id: "c", date: "2027-01-01", hours: 98, note: "" }], vacations: [vacation("v", "2027-02-06", "2027-02-07")] });
+  const first = forecast(state, { today: "2027-01-01" });
+  const second = forecast(state, { today: "2027-01-01" });
+  assert.deepEqual(first.warnings.map((w) => w.id), second.warnings.map((w) => w.id));
+  for (const warning of first.warnings) {
+    for (const key of ["id", "kind", "severity", "date", "vacationId", "message"]) assert.ok(key in warning, key);
+  }
+});
+
+test("validate reports precise paths and forecast refuses invalid state", () => {
+  const state = plan({ vacations: [vacation("v", "2027-03-10", "2027-03-01")] });
+  state.settings.accrualFrequency = "weekly";
+  const { ok, errors } = validate(state);
+  assert.equal(ok, false);
+  assert.deepEqual(errors.map((e) => e.path).sort(), ["settings.accrualFrequency", "vacations[0].end"]);
+  assert.equal(forecast(state, { today: "2027-01-01" }).ok, false);
+  assert.equal(validate(plan()).ok, true);
+});
+
+test("migrate fills defaults, keeps data and rejects newer schemas", () => {
+  const migrated = migrate({ checkpoints: [{ date: "2027-01-01", hours: 12 }], vacations: [{ start: "2027-02-01", end: "2027-02-02" }] }, "2027-01-01");
+  assert.equal(migrated.schemaVersion, SCHEMA_VERSION);
+  assert.equal(validate(migrated).ok, true);
+  assert.equal(migrated.checkpoints[0].hours, 12);
+  assert.equal(migrated.vacations[0].status, "booked");
+  assert.deepEqual(migrate(null, "2027-01-01").vacations, []);
+  assert.throws(() => migrate({ schemaVersion: SCHEMA_VERSION + 1 }, "2027-01-01"), RangeError);
+  assert.equal(validate(defaultState("2027-01-01")).ok, true);
+});

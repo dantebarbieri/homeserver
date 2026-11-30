@@ -1,0 +1,355 @@
+// PTO forecast: pure functions, no I/O. See CONTRACT.md for the output shape.
+import { addDays, addYears, daysInMonth, endOfYear, isDate, makeDate, parts, toDays, weekday } from "./dates.mjs";
+import { validate } from "./state.mjs";
+
+const MAX_DAYS = 4000;
+const SEVERITY = { critical: 0, warning: 1, info: 2 };
+
+const round = (value, digits = 4) => {
+  const factor = 10 ** digits;
+  const result = Math.round((value + Number.EPSILON * Math.sign(value)) * factor) / factor;
+  return Object.is(result, -0) ? 0 : result;
+};
+const r2 = (value) => (value === null || value === undefined ? value : round(value, 2));
+const fmt = (hours) => `${r2(hours)} h`;
+
+function sortedRates(settings) {
+  return [...settings.rateChanges].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+// Effective { hoursPerYear, capHours } on a date, after any rate changes.
+export function rateOn(settings, date, rates = sortedRates(settings)) {
+  let current = { hoursPerYear: settings.hoursPerYear, capHours: settings.capHours };
+  for (const rate of rates) {
+    if (rate.date > date) break;
+    current = { hoursPerYear: rate.hoursPerYear, capHours: rate.capHours };
+  }
+  return current;
+}
+
+function periodsPerYear(frequency) {
+  return { semimonthly: 24, monthly: 12, biweekly: 26 }[frequency];
+}
+
+function isAccrualDay(settings, date) {
+  const { year, month, day } = parts(date);
+  const last = daysInMonth(year, month);
+  if (settings.accrualFrequency === "semimonthly") return day === 15 || day === last;
+  if (settings.accrualFrequency === "monthly") return day === Math.min(settings.accrualDay, last);
+  const offset = toDays(date) - toDays(settings.accrualAnchor);
+  return ((offset % 14) + 14) % 14 === 0;
+}
+
+// Accrual credits strictly after `after` and on or before `through`.
+export function accrualSchedule(settings, after, through) {
+  const rates = sortedRates(settings);
+  const result = [];
+  const end = toDays(through);
+  for (let n = toDays(after) + 1, date = addDays(after, 1); n <= end; n += 1, date = addDays(date, 1)) {
+    if (!isAccrualDay(settings, date)) continue;
+    const { hoursPerYear, capHours } = rateOn(settings, date, rates);
+    result.push({ date, hours: round(hoursPerYear / periodsPerYear(settings.accrualFrequency)), capHours });
+  }
+  return result;
+}
+
+function holidayMap(settings) {
+  return new Map(settings.holidays.map((holiday) => [holiday.date, holiday.name]));
+}
+
+// Hours a vacation draws from PTO, day by day. Weekends (non-workdays) and
+// holidays cost nothing unless a per-day override says otherwise; a manual
+// totalHours overrides everything and is spread evenly over the workdays.
+export function vacationDays(vacation, settings, holidays = holidayMap(settings)) {
+  const perDay = vacation.hoursPerDay ?? settings.hoursPerDay;
+  const days = [];
+  for (let date = vacation.start; date <= vacation.end; date = addDays(date, 1)) {
+    const holiday = holidays.get(date) ?? null;
+    const workday = settings.workdays.includes(weekday(date)) && holiday === null;
+    const override = Object.hasOwn(vacation.dayHours ?? {}, date) ? vacation.dayHours[date] : null;
+    days.push({ date, workday, holiday, override: override !== null, hours: override ?? (workday ? perDay : 0) });
+  }
+  if (vacation.totalHours !== null && vacation.totalHours !== undefined) {
+    const targets = days.filter((day) => day.workday);
+    const spread = targets.length ? targets : [days[0]];
+    days.forEach((day) => { day.hours = 0; day.override = false; });
+    let remaining = vacation.totalHours;
+    spread.forEach((day, index) => {
+      const share = index === spread.length - 1 ? remaining : round(vacation.totalHours / spread.length);
+      day.hours = round(share);
+      remaining = round(remaining - day.hours);
+    });
+  }
+  return {
+    hours: round(days.reduce((sum, day) => sum + day.hours, 0)),
+    workdays: days.filter((day) => day.workday).length,
+    days,
+  };
+}
+
+function latestCheckpoint(checkpoints) {
+  let best = null;
+  for (const checkpoint of checkpoints) if (!best || checkpoint.date >= best.date) best = checkpoint;
+  return best;
+}
+
+function defaultThrough(state, today) {
+  let through = endOfYear(addYears(today, 1));
+  for (const vacation of state.vacations) {
+    const after = addDays(vacation.end, 31);
+    if (after > through) through = after;
+  }
+  return through;
+}
+
+const vacationName = (vacation) => vacation.label?.trim() || `Vacation ${vacation.start}`;
+
+/**
+ * forecast(state, { today, through?, includeTentative? }) -> see CONTRACT.md.
+ * `today` is the caller's local date; the engine never reads the clock.
+ */
+export function forecast(state, options = {}) {
+  const { today } = options;
+  if (!isDate(today)) throw new RangeError("forecast needs options.today as YYYY-MM-DD");
+  const check = validate(state);
+  if (!check.ok) return { ok: false, errors: check.errors };
+  const includeTentative = options.includeTentative ?? true;
+  const { settings } = state;
+  const holidays = holidayMap(settings);
+  const warnings = [];
+  const warn = (warning) => warnings.push({ date: null, vacationId: null, ...warning });
+
+  const latest = latestCheckpoint(state.checkpoints);
+  const anchor = latest
+    ? { id: latest.id, date: latest.date, hours: latest.hours, implicit: false }
+    : { id: null, date: today, hours: 0, implicit: true };
+  let through = options.through ?? defaultThrough(state, today);
+  if (!isDate(through)) throw new RangeError("options.through must be YYYY-MM-DD");
+  if (through < today) through = today;
+  if (through < anchor.date) through = anchor.date;
+  if (toDays(through) - toDays(anchor.date) > MAX_DAYS) through = addDays(anchor.date, MAX_DAYS);
+
+  // Per-date inputs after the anchor (the checkpoint already reflects its own day).
+  const usage = new Map();
+  const vacations = state.vacations
+    .filter((vacation) => includeTentative || vacation.status === "booked")
+    .map((vacation) => {
+      const detail = vacationDays(vacation, settings, holidays);
+      let countedHours = 0;
+      for (const day of detail.days) {
+        if (day.date <= anchor.date || day.date > through || day.hours === 0) continue;
+        const entry = usage.get(day.date) ?? [];
+        entry.push({ vacationId: vacation.id, hours: day.hours });
+        usage.set(day.date, entry);
+        countedHours += day.hours;
+      }
+      return { vacation, detail, countedHours: round(countedHours) };
+    });
+  const adjustments = new Map();
+  for (const adjustment of state.adjustments) {
+    if (adjustment.date <= anchor.date || adjustment.date > through) continue;
+    adjustments.set(adjustment.date, [...(adjustments.get(adjustment.date) ?? []), adjustment]);
+  }
+  const accruals = new Map(accrualSchedule(settings, anchor.date, through).map((item) => [item.date, item]));
+
+  // Daily simulation. Order within a day: adjustments, usage, then accrual,
+  // so time taken before a pay date makes room under the cap.
+  const series = [{ date: anchor.date, balance: r2(anchor.hours), accrued: 0, used: 0, adjusted: 0, forfeited: 0,
+    cap: rateOn(settings, anchor.date).capHours }];
+  const events = [];
+  const byDate = new Map([[anchor.date, series[0]]]);
+  let balance = anchor.hours;
+  for (let date = addDays(anchor.date, 1); date <= through; date = addDays(date, 1)) {
+    const day = { date, balance: 0, accrued: 0, used: 0, adjusted: 0, forfeited: 0, cap: rateOn(settings, date).capHours };
+    for (const adjustment of adjustments.get(date) ?? []) {
+      balance = round(balance + adjustment.hours);
+      day.adjusted = round(day.adjusted + adjustment.hours);
+      events.push({ type: "adjustment", date, hours: r2(adjustment.hours), adjustmentId: adjustment.id, label: adjustment.label });
+    }
+    for (const use of usage.get(date) ?? []) {
+      balance = round(balance - use.hours);
+      day.used = round(day.used + use.hours);
+    }
+    const accrual = accruals.get(date);
+    if (accrual) {
+      const room = accrual.capHours === null ? Infinity : Math.max(0, accrual.capHours - balance);
+      const credited = round(Math.min(accrual.hours, room));
+      const forfeited = round(accrual.hours - credited);
+      balance = round(balance + credited);
+      day.accrued = credited;
+      day.forfeited = forfeited;
+      events.push({ type: "accrual", date, hours: r2(accrual.hours), credited: r2(credited), forfeited: r2(forfeited) });
+      if (forfeited > 0) events.push({ type: "forfeit", date, hours: r2(forfeited) });
+    }
+    day.balance = balance;
+    series.push(day);
+    byDate.set(date, day);
+  }
+  for (const item of series) {
+    item.balance = r2(item.balance); item.accrued = r2(item.accrued); item.used = r2(item.used);
+    item.adjusted = r2(item.adjusted); item.forfeited = r2(item.forfeited);
+  }
+  const balanceAt = (date) => (byDate.has(date) ? byDate.get(date).balance : date < anchor.date ? null : series.at(-1).balance);
+
+  // Per-vacation results and the warnings they cause.
+  const vacationResults = vacations.map(({ vacation, detail, countedHours }) => {
+    const counted = detail.days.filter((day) => day.date > anchor.date && day.date <= through);
+    const minimum = counted.reduce((min, day) => {
+      const value = byDate.get(day.date)?.balance;
+      return value !== undefined && (min === null || value < min.balance) ? { date: day.date, balance: value } : min;
+    }, null);
+    const before = addDays(vacation.start, -1);
+    const result = {
+      id: vacation.id, label: vacation.label, status: vacation.status, kind: vacation.kind,
+      start: vacation.start, end: vacation.end, hours: r2(detail.hours), countedHours: r2(countedHours),
+      workdays: detail.workdays,
+      balanceBefore: before >= anchor.date ? balanceAt(before) : null,
+      balanceAfter: vacation.end >= anchor.date && vacation.end <= through ? balanceAt(vacation.end) : null,
+      minBalance: minimum?.balance ?? null,
+      days: detail.days.map((day) => ({ ...day, hours: r2(day.hours) })),
+    };
+    const name = vacationName(vacation);
+    const tentative = vacation.status === "tentative" ? " (tentative)" : "";
+    if (detail.hours === 0) {
+      warn({ id: `vacation-no-hours:${vacation.id}`, kind: "vacation-no-hours", severity: "info", date: vacation.start,
+        vacationId: vacation.id, message: `${name} falls on weekends or holidays and uses no PTO.` });
+    } else if (vacation.start <= anchor.date && vacation.end > anchor.date) {
+      warn({ id: `vacation-partly-counted:${vacation.id}`, kind: "vacation-partly-counted", severity: "info",
+        date: vacation.start, vacationId: vacation.id,
+        message: `${name} started before your ${anchor.date} balance; only later days (${fmt(countedHours)}) are deducted.` });
+    }
+    if (minimum && minimum.balance < 0) {
+      warn({ id: `negative-balance:${vacation.id}`, kind: "negative-balance", severity: settings.allowNegative ? "warning" : "critical",
+        date: minimum.date, vacationId: vacation.id, hours: minimum.balance,
+        message: `${name}${tentative} takes the balance to ${fmt(minimum.balance)} on ${minimum.date}.` });
+    } else if (minimum && settings.reserveHours > 0 && minimum.balance < settings.reserveHours) {
+      warn({ id: `below-reserve:${vacation.id}`, kind: "below-reserve", severity: "warning", date: minimum.date,
+        vacationId: vacation.id, hours: minimum.balance,
+        message: `${name}${tentative} leaves ${fmt(minimum.balance)}, below your ${fmt(settings.reserveHours)} reserve.` });
+    }
+    return result;
+  });
+
+  // Overlapping vacations would double-count the same days.
+  const sorted = [...vacations].sort((a, b) => (a.vacation.start < b.vacation.start ? -1 : 1));
+  for (let i = 0; i < sorted.length; i += 1) {
+    for (let j = i + 1; j < sorted.length && sorted[j].vacation.start <= sorted[i].vacation.end; j += 1) {
+      const [a, b] = [sorted[i].vacation, sorted[j].vacation];
+      warn({ id: `vacation-overlap:${[a.id, b.id].sort().join("+")}`, kind: "vacation-overlap", severity: "warning",
+        date: b.start, vacationId: b.id, otherVacationId: a.id,
+        message: `${vacationName(b)} overlaps ${vacationName(a)}; shared days are counted twice.` });
+    }
+  }
+
+  // Negative balance not caused by a vacation (e.g. a negative adjustment).
+  if (!warnings.some((w) => w.kind === "negative-balance")) {
+    const negative = series.find((day) => day.balance < 0 && day.date > anchor.date);
+    if (negative) {
+      warn({ id: `negative-balance:${negative.date}`, kind: "negative-balance", severity: settings.allowNegative ? "warning" : "critical",
+        date: negative.date, hours: negative.balance, message: `Balance goes negative (${fmt(negative.balance)}) on ${negative.date}.` });
+    }
+  }
+
+  // Cap: forfeiture from today on, and approach.
+  const future = series.filter((day) => day.date >= today);
+  const forfeitDays = future.filter((day) => day.forfeited > 0);
+  const forfeitedHours = r2(forfeitDays.reduce((sum, day) => sum + day.forfeited, 0));
+  const firstForfeitDate = forfeitDays[0]?.date ?? null;
+  const capReached = future.find((day) => day.cap !== null && day.balance >= day.cap);
+  const nearCap = future.find((day) => day.cap !== null && day.balance >= day.cap - settings.nearCapHours);
+  if (forfeitedHours > 0) {
+    const useBy = addDays(firstForfeitDate, -1) >= today ? addDays(firstForfeitDate, -1) : today;
+    warn({ id: "cap-forfeit", kind: "cap-forfeit", severity: "warning", date: firstForfeitDate, hours: forfeitedHours,
+      useBy, suggestedHours: forfeitedHours,
+      message: `${fmt(forfeitedHours)} will be lost at the cap from ${firstForfeitDate}. Take ${fmt(forfeitedHours)} by ${useBy} to keep them.` });
+  } else if (nearCap) {
+    warn({ id: "near-cap", kind: "near-cap", severity: "info", date: nearCap.date, hours: nearCap.balance,
+      message: `Balance reaches ${fmt(nearCap.balance)} on ${nearCap.date}, within ${fmt(settings.nearCapHours)} of the ${fmt(nearCap.cap)} cap.` });
+  }
+
+  // Under-utilization: planned use vs. accrual over the next N days, measured
+  // from today regardless of the forecast window.
+  const horizonEnd = addDays(today, settings.utilizationHorizonDays - 1);
+  const horizonAccrual = round(accrualSchedule(settings, addDays(today, -1), horizonEnd).reduce((sum, item) => sum + item.hours, 0));
+  let horizonPlanned = 0;
+  for (const { detail } of vacations) {
+    for (const day of detail.days) if (day.date >= today && day.date <= horizonEnd) horizonPlanned += day.hours;
+  }
+  horizonPlanned = round(horizonPlanned);
+  const shortfall = round(horizonAccrual - horizonPlanned);
+  if (shortfall >= settings.hoursPerDay) {
+    warn({ id: "under-utilization", kind: "under-utilization", severity: forfeitedHours > 0 ? "warning" : "info", date: horizonEnd,
+      hours: r2(shortfall), plannedHours: r2(horizonPlanned), accruedHours: r2(horizonAccrual),
+      message: `Next ${settings.utilizationHorizonDays} days: ${fmt(horizonPlanned)} planned vs ${fmt(horizonAccrual)} earned. ${fmt(shortfall)} unplanned.` });
+  }
+
+  // Checkpoint freshness.
+  if (anchor.implicit) {
+    warn({ id: "no-checkpoint", kind: "no-checkpoint", severity: "warning", date: today,
+      message: "Enter your current balance to start the forecast (it assumes 0 h today)." });
+  } else if (anchor.date > today) {
+    warn({ id: "checkpoint-in-future", kind: "checkpoint-in-future", severity: "info", date: anchor.date,
+      message: `Latest balance is dated ${anchor.date}, after today; today's balance shows that figure.` });
+  } else if (toDays(today) - toDays(anchor.date) > settings.staleCheckpointDays) {
+    warn({ id: "stale-checkpoint", kind: "stale-checkpoint", severity: "info", date: anchor.date,
+      message: `Balance last entered ${anchor.date}. Update it from your latest statement.` });
+  }
+
+  warnings.sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || String(a.date ?? "").localeCompare(String(b.date ?? "")) || a.id.localeCompare(b.id));
+
+  // Summary.
+  const todayDay = byDate.get(today);
+  const sinceAnchor = series.filter((day) => day.date > anchor.date && day.date <= today);
+  const nextAccrual = accrualSchedule(settings, today, addDays(today, 40))[0] ?? null;
+  const yearEnds = [];
+  for (let year = parts(today).year; makeDate(year, 12, 31) <= through; year += 1) yearEnds.push(makeDate(year, 12, 31));
+  const keyDates = [
+    { date: today, kind: "today", label: "Today", vacationId: null },
+    ...vacationResults.flatMap((v) => [
+      { date: addDays(v.start, -1), kind: "vacation-start", label: `Before ${vacationName(v)}`, vacationId: v.id },
+      { date: v.end, kind: "vacation-end", label: `After ${vacationName(v)}`, vacationId: v.id },
+    ]),
+    ...yearEnds.map((date) => ({ date, kind: "year-end", label: `End of ${date.slice(0, 4)}`, vacationId: null })),
+    { date: through, kind: "through", label: "End of forecast", vacationId: null },
+  ]
+    .filter((item) => item.date >= today && item.date >= anchor.date && item.date <= through)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .map((item) => ({ ...item, balance: balanceAt(item.date) }));
+  const extreme = (pick) => future.reduce((best, day) => (!best || pick(day.balance, best.balance) ? day : best), null);
+  const min = extreme((a, b) => a < b);
+  const max = extreme((a, b) => a > b);
+  const plannedFuture = (status) => r2(vacations.filter(({ vacation }) => !status || vacation.status === status)
+    .reduce((sum, { detail }) => sum + detail.days.filter((d) => d.date >= today && d.date <= through).reduce((s, d) => s + d.hours, 0), 0));
+  const rate = rateOn(settings, today);
+
+  return {
+    ok: true,
+    today,
+    through,
+    anchor,
+    series,
+    events,
+    vacations: vacationResults,
+    warnings,
+    summary: {
+      balanceToday: anchor.date > today ? r2(anchor.hours) : todayDay.balance,
+      capToday: rate.capHours,
+      hoursPerYear: rate.hoursPerYear,
+      roomUnderCap: rate.capHours === null ? null : r2(rate.capHours - (anchor.date > today ? anchor.hours : todayDay.balance)),
+      accruedSinceAnchor: r2(sinceAnchor.reduce((sum, day) => sum + day.accrued, 0)),
+      usedSinceAnchor: r2(sinceAnchor.reduce((sum, day) => sum + day.used, 0)),
+      forfeitedSinceAnchor: r2(sinceAnchor.reduce((sum, day) => sum + day.forfeited, 0)),
+      nextAccrual: nextAccrual && { date: nextAccrual.date, hours: r2(nextAccrual.hours) },
+      capReachedDate: capReached?.date ?? null,
+      firstForfeitDate,
+      forfeitedHours,
+      plannedHours: plannedFuture(null),
+      bookedHours: plannedFuture("booked"),
+      tentativeHours: plannedFuture("tentative"),
+      minBalance: min && { date: min.date, hours: min.balance },
+      maxBalance: max && { date: max.date, hours: max.balance },
+      utilization: { from: today, through: horizonEnd, plannedHours: r2(horizonPlanned), accruedHours: r2(horizonAccrual) },
+      keyDates,
+    },
+  };
+}
