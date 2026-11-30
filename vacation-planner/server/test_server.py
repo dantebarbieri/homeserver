@@ -132,11 +132,26 @@ class HTTPTests(unittest.TestCase):
             body = json.dumps(body).encode()
         all_headers = {"Content-Type": "application/json"} if body is not None else {}
         all_headers.update(headers or {})
-        connection.request(method, path, body=body, headers=all_headers)
-        response = connection.getresponse()
-        data = response.read()
-        connection.close()
-        return response, data
+        try:
+            connection.request(method, path, body=body, headers=all_headers)
+            response = connection.getresponse()
+            return response, response.read()
+        finally:
+            connection.close()
+
+    def test_oversized_body_is_rejected_from_headers(self):
+        # Only headers are sent: the server must answer before reading (or needing) the body.
+        connection = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=5)
+        try:
+            connection.putrequest("PUT", "/api/state")
+            connection.putheader("Content-Type", "application/json")
+            connection.putheader("Content-Length", str(server.MAX_BODY + 1))
+            connection.endheaders()
+            response = connection.getresponse()
+            self.assertEqual(response.status, 413, response.read())
+        finally:
+            connection.close()
+        self.assertEqual(self.store.get()["revision"], 0)
 
     def test_get_put_conflict_round_trip(self):
         response, data = self.request("GET", "/api/state")
@@ -174,7 +189,6 @@ class HTTPTests(unittest.TestCase):
     def test_put_rejections(self):
         good = {"baseRevision": 0, "state": state()}
         cases = [
-            (b"x" * (server.MAX_BODY + 1), {}, 413),
             (b"{bad", {}, 400),
             (b'{"baseRevision":0,"state":{"schemaVersion":1},"x":1}', {}, 400),
             (b'{"baseRevision":-1,"state":{"schemaVersion":1}}', {}, 400),
