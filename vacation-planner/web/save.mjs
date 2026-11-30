@@ -4,20 +4,27 @@ const fingerprint = state => JSON.stringify(state, (_, v) => v && typeof v === "
 // Only one writer at a time; a successful response acknowledges its own snapshot,
 // never a newer edit that arrived while the request was in flight.
 export function saveQueue({ revision, put, status, conflict, later = setTimeout, cancel = clearTimeout }) {
-  let pending = null, busy = false, timer, failures = 0, unconfirmed = [];
+  let pending = null, tooLarge = null, busy = false, timer, failures = 0, unconfirmed = [];
   const schedule = delay => { cancel(timer); timer = later(() => flush(), delay); };
   async function flush(keepalive = false) {
     cancel(timer);
-    if (busy || !pending) return;
+    if (busy || !pending || pending === tooLarge) return;
     const sent = pending;
     busy = true;
     status("saving");
     try {
       const { code, data } = await put(revision, sent, keepalive);
+      if (code === 413) {
+        if (pending === sent) {
+          tooLarge = sent;
+          status("too-large");
+        } else schedule(0);
+        return;
+      }
       if (code === 409) {
         // A dropped response can hide a successful PUT. Don't discard newer
         // local edits if the server is confirming our own previous snapshot.
-        const remote = fingerprint(data.state);
+        const remote = unconfirmed.length ? fingerprint(data.state) : null;
         if (data.revision === revision + 1 && unconfirmed.includes(remote)) {
           revision = data.revision;
           if (fingerprint(pending) === remote) pending = null;
@@ -47,7 +54,7 @@ export function saveQueue({ revision, put, status, conflict, later = setTimeout,
     } finally { busy = false; }
   }
   return {
-    edit(state) { pending = structuredClone(state); status("pending"); schedule(850); },
+    edit(state) { tooLarge = null; pending = structuredClone(state); status("pending"); schedule(850); },
     flush, get dirty() { return pending !== null; },
   };
 }

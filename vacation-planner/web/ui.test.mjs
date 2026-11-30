@@ -74,6 +74,21 @@ test("network failure retains edits for retry; unrelated concurrent save replace
   await h.run(); assert.equal(h.q.dirty,false); assert.deepEqual(h.conflict,remote);
   h.q.edit({n:41}); await h.q.flush(true); assert.deepEqual(h.calls.at(-1),[3,{n:41},true]);
 });
+test("a size rejection stays unsaved without retrying until the user edits again",async () => {
+  const h = harness((revision,state) => state.n > 1 ? {code:413} : {code:200,data:{revision:revision+1}});
+  h.q.edit({n:3}); await h.run();
+  assert.equal(h.q.dirty,true); assert.equal(h.statuses.at(-1),"too-large");
+  assert.equal(h.delay,undefined); await h.q.flush(true); assert.equal(h.calls.length,1);
+  h.q.edit({n:1}); await h.run(); assert.equal(h.q.dirty,false);
+});
+test("a size rejection for an older in-flight edit does not block a newer one",async () => {
+  let reply;
+  const h = harness(() => new Promise(resolve => {reply = resolve;}));
+  h.q.edit({n:3}); const sent = h.run(); h.q.edit({n:1}); await h.run();
+  reply({code:413}); await sent; const latest = h.run();
+  assert.deepEqual(h.calls.at(-1).slice(0,2),[2,{n:1}]);
+  reply({code:200,data:{revision:3}}); await latest; assert.equal(h.q.dirty,false);
+});
 test("if a successful PUT's response was lost, retry preserves subsequent local edits",async () => {
   let n = 0;
   const h = harness(() => {

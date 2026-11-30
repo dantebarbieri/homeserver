@@ -25,7 +25,7 @@ nav a[aria-current] { border-color:var(--signal); color:var(--ink) }
 .save { margin-left:auto; gap:7px; color:var(--muted); font-size:.78rem }
 .save::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--muted) }
 .save[data-status="saved"]::before { background:var(--accent) }
-.save[data-status="error"]::before,.save[data-status="conflict"]::before { background:var(--critical) }
+.save[data-status="error"]::before,.save[data-status="too-large"]::before,.save[data-status="conflict"]::before { background:var(--critical) }
 main.wrap { padding-bottom:64px }
 h1,h2,p { margin:0 } h1 { font:normal clamp(2.2rem,4.7vw,3.8rem)/1.01 Georgia,serif; letter-spacing:-.045em }
 h2,summary { font:normal 1.4rem/1.2 Georgia,serif; letter-spacing:-.024em }
