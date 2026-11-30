@@ -424,3 +424,45 @@ test("saved states without the new holiday settings migrate and estimate later y
   assert.deepEqual(migrated.settings.noHolidayYears, []);
   assert.ok(holidaysFor(migrated.settings, 2031).length > 0);
 });
+
+test("holiday key dates join holidays across weekends and the year boundary", () => {
+  const holidays = [
+    { date: "2026-11-26", name: "Thanksgiving", source: "user" },
+    { date: "2026-11-27", name: "Day after Thanksgiving", source: "user" },
+    { date: "2026-12-24", name: "December shutdown", source: "user" },
+    { date: "2026-12-25", name: "Christmas Day", source: "user" },
+    ...["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"].map((date) => ({ date, name: "December shutdown", source: "template" })),
+    { date: "2027-01-01", name: "New Year's Day", source: "template" },
+  ];
+  const state = plan({ settings: { holidays }, checkpoints: [{ id: "c", date: "2026-11-01", hours: 40, note: "" }] });
+  const result = forecast(state, { today: "2026-11-20", through: "2027-02-01" });
+  const blocks = result.summary.keyDates.filter((k) => k.kind === "holiday");
+  assert.deepEqual(blocks.map((b) => [b.date, b.end, b.label]), [
+    ["2026-11-26", "2026-11-27", "Thanksgiving"],
+    ["2026-12-24", "2027-01-01", "December shutdown"],
+  ]);
+  const december = blocks[1];
+  assert.deepEqual(december.names, ["December shutdown", "Christmas Day", "New Year's Day"]);
+  assert.deepEqual([december.offStart, december.offEnd, december.daysOff], ["2026-12-24", "2027-01-03", 11]);
+  assert.deepEqual(december.sources, ["user", "template"]);
+  assert.equal(december.estimated, false);
+  assert.deepEqual([blocks[0].offStart, blocks[0].offEnd, blocks[0].daysOff], ["2026-11-26", "2026-11-29", 4]);
+  assert.equal(typeof december.balance, "number");
+  // A block in progress (today is the Saturday inside it) reports its next holiday.
+  const during = forecast(state, { today: "2026-12-26", through: "2027-02-01" }).summary.keyDates.find((k) => k.kind === "holiday");
+  assert.deepEqual([during.date, during.end, during.offStart], ["2026-12-28", "2027-01-01", "2026-12-24"]);
+  // Key dates stay sorted, with existing kinds intact.
+  const dates = result.summary.keyDates.map((k) => k.date);
+  assert.deepEqual(dates, [...dates].sort());
+  assert.ok(result.summary.keyDates.some((k) => k.kind === "year-end"));
+});
+
+test("holiday key dates use estimated years and flag them", () => {
+  const state = defaultState("2026-11-30"); // stores 2026-2028
+  state.checkpoints = [{ id: "c", date: "2026-11-30", hours: 50, note: "" }];
+  const keys = forecast(state, { today: "2028-06-01", through: "2029-08-01" }).summary.keyDates.filter((k) => k.kind === "holiday");
+  const july = (year) => keys.find((k) => k.date.startsWith(`${year}-0`) && k.names.includes("July firmwide shutdown"));
+  assert.equal(july(2028).estimated, false);
+  assert.equal(july(2029).estimated, true);
+  assert.deepEqual(july(2029).sources, ["estimate"]);
+});
