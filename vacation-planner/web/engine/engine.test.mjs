@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  addDays, addMonths, diffDays, fromDays, isDate, toDays, weekday,
+  addDays, addMonths, diffDays, fromDays, isDate, toDays, weekday, MAX_DATE,
   defaultState, holidayTemplate, migrate, validate, SCHEMA_VERSION,
   accrualSchedule, forecast, vacationDays,
 } from "./index.mjs";
@@ -138,6 +138,28 @@ test("a checkpoint far older than the horizon limit still forecasts today", () =
   assert.ok(result.through >= "2027-01-04");
   assert.equal(result.series.at(-1).date, result.through);
   assert.ok(result.warnings.some((w) => w.kind === "stale-checkpoint"));
+});
+
+test("calculated endpoints stay inside the supported date range", () => {
+  const late = forecast(plan({
+    checkpoints: [{ id: "c", date: "2200-11-30", hours: 40, note: "" }],
+    vacations: [vacation("last", "2200-12-31", "2200-12-31")],
+  }), { today: "2200-12-01" });
+  assert.equal(late.ok, true);
+  assert.equal(late.through, MAX_DATE);
+  assert.ok(late.warnings.every((w) => w.date === null || isDate(w.date)));
+  assert.ok(late.summary.keyDates.every((k) => isDate(k.date)));
+
+  const capped = forecast(plan({ checkpoints: [{ id: "c", date: "2195-01-01", hours: 40, note: "" }] }),
+    { today: "2195-01-01", through: "2200-12-31" });
+  assert.equal(capped.through, MAX_DATE);
+
+  const early = forecast(plan({
+    checkpoints: [{ id: "c", date: "1900-01-01", hours: 40, note: "" }],
+    vacations: [vacation("first", "1900-01-01", "1900-01-02")],
+  }), { today: "1900-01-01" });
+  assert.equal(early.ok, true);
+  assert.equal(early.vacations[0].balanceBefore, null);
 });
 
 test("usage on a pay date is applied before that day's accrual", () => {

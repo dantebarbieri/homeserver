@@ -3,12 +3,25 @@
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-export function isDate(value) {
-  if (typeof value !== "string") return false;
+// Supported range for stored and forecast dates. Arithmetic below also works
+// outside it so edge-of-range helpers such as "the day before" never throw.
+export const MIN_DATE = "1900-01-01";
+export const MAX_DATE = "2200-12-31";
+
+function calendarParts(value) {
+  if (typeof value !== "string") return null;
   const match = DATE.exec(value);
-  if (!match) return false;
+  if (!match) return null;
   const [y, m, d] = match.slice(1).map(Number);
-  return y >= 1900 && y <= 2200 && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
+  return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m) ? [y, m, d] : null;
+}
+
+export function isDate(value) {
+  return calendarParts(value) !== null && value >= MIN_DATE && value <= MAX_DATE;
+}
+
+export function clampDate(date) {
+  return date < MIN_DATE ? MIN_DATE : date > MAX_DATE ? MAX_DATE : date;
 }
 
 export function isLeapYear(year) {
@@ -21,8 +34,9 @@ export function daysInMonth(year, month) {
 
 // Howard Hinnant's days_from_civil / civil_from_days.
 export function toDays(date) {
-  if (!isDate(date)) throw new RangeError(`Invalid date: ${date}`);
-  let [y, m, d] = date.split("-").map(Number);
+  const valid = calendarParts(date);
+  if (!valid) throw new RangeError(`Invalid date: ${date}`);
+  let [y, m, d] = valid;
   y -= m <= 2 ? 1 : 0;
   const era = Math.floor(y / 400);
   const yoe = y - era * 400;

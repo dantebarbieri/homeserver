@@ -1,5 +1,5 @@
 // PTO forecast: pure functions, no I/O. See CONTRACT.md for the output shape.
-import { addDays, addYears, daysInMonth, endOfYear, isDate, makeDate, parts, toDays, weekday } from "./dates.mjs";
+import { addDays, addYears, clampDate, daysInMonth, endOfYear, isDate, makeDate, parts, toDays, weekday } from "./dates.mjs";
 import { validate } from "./state.mjs";
 
 const MAX_DAYS = 4000;
@@ -99,7 +99,7 @@ function defaultThrough(state, today) {
     const after = addDays(vacation.end, 31);
     if (after > through) through = after;
   }
-  return through;
+  return clampDate(through);
 }
 
 const vacationName = (vacation) => vacation.label?.trim() || `Vacation ${vacation.start}`;
@@ -129,7 +129,7 @@ export function forecast(state, options = {}) {
   if (through < anchor.date) through = anchor.date;
   // Clamp the horizon from whichever is later, today or the anchor, so today is always simulated.
   const start = anchor.date > today ? anchor.date : today;
-  if (toDays(through) - toDays(start) > MAX_DAYS) through = addDays(start, MAX_DAYS);
+  if (toDays(through) - toDays(start) > MAX_DAYS) through = clampDate(addDays(start, MAX_DAYS));
 
   // Per-date inputs after the anchor (the checkpoint already reflects its own day).
   const usage = new Map();
@@ -287,7 +287,8 @@ export function forecast(state, options = {}) {
 
   // Under-utilization: planned use vs. accrual over the next N days, measured
   // from today regardless of the forecast window.
-  const horizonEnd = addDays(today, settings.utilizationHorizonDays - 1);
+  const horizonEnd = clampDate(addDays(today, settings.utilizationHorizonDays - 1));
+  const horizonDays = toDays(horizonEnd) - toDays(today) + 1;
   const horizonAccrual = round(accrualSchedule(settings, addDays(today, -1), horizonEnd).reduce((sum, item) => sum + item.hours, 0));
   let horizonPlanned = 0;
   for (const { detail } of vacations) {
@@ -298,7 +299,7 @@ export function forecast(state, options = {}) {
   if (shortfall >= settings.hoursPerDay) {
     warn({ id: "under-utilization", kind: "under-utilization", severity: forfeitedHours > 0 ? "warning" : "info", date: horizonEnd,
       hours: r2(shortfall), plannedHours: r2(horizonPlanned), accruedHours: r2(horizonAccrual),
-      message: `Next ${settings.utilizationHorizonDays} days: ${fmt(horizonPlanned)} planned vs ${fmt(horizonAccrual)} earned. ${fmt(shortfall)} unplanned.` });
+      message: `Next ${horizonDays} days: ${fmt(horizonPlanned)} planned vs ${fmt(horizonAccrual)} earned. ${fmt(shortfall)} unplanned.` });
   }
 
   // Checkpoint freshness.
