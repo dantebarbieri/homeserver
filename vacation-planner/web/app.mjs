@@ -1,4 +1,4 @@
-import { forecast, migrate, validate } from "./engine/index.mjs";
+import { forecast, holidaysFor, migrate, validate } from "./engine/index.mjs";
 import { renderChart } from "./chart.mjs";
 import { installHelpers } from "./helpers.mjs";
 import { collection, editor } from "./editor.mjs";
@@ -72,6 +72,7 @@ function chart() {
 function overview() {
   const { summary:s, warnings, anchor, through } = result;
   $("today").textContent = dateLabel(day);
+  $("range").querySelector('[value="0"]').textContent = `Full forecast · ${through.slice(0,4)}`;
   const metric = (label, value, sub) => `<div class="metric"><div class="label">${label}</div><strong>${e(value)}</strong><small>${e(sub)}</small></div>`;
   const next = s.nextAccrual;
   $("metrics").innerHTML = metric("Available today", anchor.implicit ? "—" : hours(s.balanceToday), anchor.implicit ? "No balance recorded" : `As of ${dateLabel(day, "short")}`)
@@ -106,10 +107,12 @@ function policy() {
   $("rules").innerHTML = `<dl class="rule-grid">${entries.map(([key,v]) => `<div><dt>${key}</dt><dd>${e(v)}</dd></div>`).join("")}</dl>`;
   const sorted = type => collection(state,type).map((v,i) => ({v,i})).sort((a,b) => a.v.date.localeCompare(b.v.date));
   $("rates").innerHTML = sorted("rateChanges").map(({v,i}) => row(dateLabel(v.date), `${hours(v.hoursPerYear)} / year · ${v.capHours == null ? "No cap" : `${hours(v.capHours)} cap`}`, editButton("rateChanges",i,"rate change"))).join("") || empty("No scheduled rate changes.");
-  const years = [...new Set([holidayYear,day.slice(0,4),...s.holidays.map(h => h.date.slice(0,4))])].sort();
+  const horizonYears = [];
+  for (let y = +day.slice(0,4); y <= Math.min(2200,+result.through.slice(0,4)+1); y++) horizonYears.push(String(y));
+  const years = [...new Set([holidayYear,...horizonYears,...s.holidays.map(h => h.date.slice(0,4)),...s.noHolidayYears.map(String)])].sort();
   $("year").innerHTML = years.map(y => `<option ${y === holidayYear ? "selected" : ""}>${e(y)}</option>`).join("");
-  $("holidays").innerHTML = sorted("holidays").filter(({v}) => v.date.startsWith(holidayYear)).map(({v,i}) => row(
-    `<strong>${e(v.name || "Holiday")}</strong><span class="secondary">${dateLabel(v.date)}</span>`, v.source === "template" ? `Template${help("template date","Estimated date, not PwC’s official calendar. Edit to match your firm holidays.")}` : "", editButton("holidays",i,v.name || "holiday"))).join("") || empty("No holidays in this year.");
+  $("holidays").innerHTML = holidaysFor(s,+holidayYear).slice().sort((a,b) => a.date.localeCompare(b.date)).map(v => row(
+    `<strong>${e(v.name || "Holiday")}</strong><span class="secondary">${dateLabel(v.date)}</span>`, v.source !== "user" ? `${v.source === "estimate" ? "Estimate" : "Template"}${help("holiday date","Estimated date, not PwC’s official calendar. Edit to match your firm holidays.")}` : "", `<button data-holiday="${e(v.date)}" aria-label="Edit ${e(v.name || "holiday")}">Edit</button>`)).join("") || empty("No holidays in this year.");
 }
 function route() {
   if (!state) return;
@@ -131,6 +134,7 @@ installHelpers();
 document.addEventListener("click", event => {
   const b = event.target.closest("button");
   if (!b) return;
+  if (b.dataset.holiday) modal.open("holidays",-1,holidaysFor(state.settings,+holidayYear).find(h => h.date === b.dataset.holiday));
   if (b.dataset.add) modal.open(b.dataset.add);
   if (b.dataset.edit) modal.open(b.dataset.edit, b.hasAttribute("data-index") ? +b.dataset.index : -1);
 });
