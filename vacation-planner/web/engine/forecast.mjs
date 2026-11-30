@@ -368,6 +368,8 @@ export function forecast(state, options = {}) {
   const firstForfeitDate = forfeitDays[0]?.date ?? null;
   // Unrounded balances: 175.996 is not at a 176 cap even though it displays as 176.
   const capReached = future.find((day) => day.cap !== null && raw.get(day.date).balance >= day.cap - EPS);
+  // First day at or below 0, unrounded; meaningless when today's 0 h is only assumed.
+  const zeroReached = anchor.implicit ? null : future.find((day) => raw.get(day.date).balance <= EPS) ?? null;
   const nearCap = future.find((day) => day.cap !== null && raw.get(day.date).balance >= day.cap - settings.nearCapHours - EPS);
   if (forfeitedHours > 0) {
     const useBy = addDays(firstForfeitDate, -1) >= today ? addDays(firstForfeitDate, -1) : today;
@@ -449,6 +451,7 @@ export function forecast(state, options = {}) {
   for (let year = parts(today).year; makeDate(year, 12, 31) <= through; year += 1) yearEnds.push(makeDate(year, 12, 31));
   const keyDates = [
     { date: today, kind: "today", label: "Today", vacationId: null },
+    ...(zeroReached ? [{ date: zeroReached.date, kind: "zero-reached", label: zeroReached.date !== today ? "Reaches 0" : raw.get(today).balance < -EPS ? "Below 0" : "At 0", vacationId: null }] : []),
     ...vacationResults.flatMap((v) => [
       { date: addDays(v.start, -1), kind: "vacation-start", label: `Before ${vacationName(v)}`, vacationId: v.id },
       { date: v.end, kind: "vacation-end", label: `After ${vacationName(v)}`, vacationId: v.id },
@@ -488,6 +491,7 @@ export function forecast(state, options = {}) {
       forfeitedSinceAnchor: r2(sinceAnchor.reduce((sum, day) => sum + day.forfeited, 0)),
       nextAccrual: nextAccrual && { date: nextAccrual.date, hours: r2(nextAccrual.hours) },
       capReachedDate: capReached?.date ?? null,
+      zeroReachedDate: zeroReached?.date ?? null,
       firstForfeitDate,
       forfeitedHours,
       plannedHours: plannedFuture(null),
