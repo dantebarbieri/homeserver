@@ -343,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
             raw = read_limited(resolved)
         except (OSError, ValueError):
             raise APIError(404, "Not found") from None
-        self.respond(200, raw, STATIC_TYPES[suffix], cache="no-cache")
+        self.respond(200, raw, STATIC_TYPES[suffix], cache="no-store" if suffix == ".html" else "no-cache")  # Authenticated pages are never stored.
 
     def _put(self):
         if urlsplit(self.path).path != "/api/state":
