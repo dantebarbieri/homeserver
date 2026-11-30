@@ -1,0 +1,124 @@
+# Vacation Planner
+
+Shared PTO planner at **vacation.danteb.com**. You enter a balance and planned
+vacations, and it forecasts the balance day by day with PwC's rules. It warns
+when hours would be lost at the cap, when the balance would go negative or
+below a reserve, and when planned time off is less than what accrues.
+
+Full forecast runs through the end of the year after next, or 31 days after
+the last vacation if later. It moves forward automatically: in 2026 it reaches
+December 2028, and in 2027 it reaches December 2029.
+
+Key dates shows when PTO first reaches the cap and when it first runs out.
+“Reaches 0” includes a day that ends below zero, even if the balance never
+lands on exactly zero. It appears only once you've entered a starting balance.
+
+Years beyond the saved holiday calendar use clearly marked estimates, not
+confirmed PwC dates. Check them against the firm's calendar before relying on
+the PTO totals. Editing or deleting a future holiday preserves the other dates;
+saved calendar corrections are not replaced on reload.
+
+Holidays and shutdowns in Key dates are grouped into breaks, including adjoining
+non-workdays, so you can see opportunities to travel without using PTO.
+Holidays also appear on the forecast chart and in its daily readout. Template
+and estimated dates are marked as unverified; both views use the same calendar
+as the vacation PTO calculation.
+
+On phones, tap the question-mark helpers for explanations and use the chart's
+day buttons for precise balance inspection. Editors autosave without leaving
+the plan. The calendar icon embeds the
+[public-domain PwC text logo](https://commons.wikimedia.org/wiki/File:PwC_Company_Logo.svg);
+the planner is unofficial and is not endorsed by PwC.
+
+- `web/engine/`: the rules engine, as pure ES modules that run in the browser.
+  [`CONTRACT.md`](web/engine/CONTRACT.md) describes the state, the forecast
+  output, the warnings and the HTTP API.
+- `docs/PTO-RULES.md`: each policy rule with its source, confidence and how
+  the app models it. Unconfirmed values are editable settings.
+- `web/`: the UI (static files, no build step).
+- `server/server.py`: Python stdlib. It serves `web/` and stores the plan.
+  It has no forecast logic.
+
+## Install on your phone
+
+On iPhone, open the site in Safari and choose **Share > Add to Home Screen**.
+On Android or desktop, use the browser's **Install app** or **Add to Home
+Screen** option. The installed planner opens in its own window with the
+calendar icon; you may need to sign in again on first launch.
+
+The app remains online-only. Authelia still protects the plan, and the PWA
+does not cache PTO data, authenticated pages or login responses for offline use.
+
+## State and backups
+
+One JSON document is shared by everyone who signs in. It is stored in
+`${DATA}/vacation-planner/` (mounted at `/state`):
+
+| Path | Contents |
+|---|---|
+| `state.json` | `{revision, savedAt, savedBy, state}` |
+| `backups/rev-NNNNNNNN.json` | Previous revisions (the last 200) |
+| `daily/YYYY-MM-DD.json` | The last save of each UTC day (the last 120 days) |
+
+- **Writes:** every write goes to a temp file, is fsynced, then renamed into place.
+- **Conflicts:** a save based on an old revision gets `409` with the current
+  document, so two browsers can't overwrite each other.
+- **Corruption:** a corrupt `state.json` is moved aside, and the newest valid
+  backup is loaded instead.
+- **Restoring:** stop the container, copy a backup over `state.json`, then start it.
+- **Editors:** `savedBy` is Authelia's `Remote-User`.
+
+The directory holds personal data. It is covered by the server's `${DATA}`
+backups and is never committed.
+
+## Deploy (on calcifer)
+
+1. Pull the monorepo: `z /srv/homeserver && git pull`.
+2. Create the state directory for the container's non-root user:
+   `sudo install -d -o 65534 -g 65534 -m 700 /srv/docker/data/vacation-planner`
+3. In Authelia's `configuration.yml`, add these rules **first** under
+   `access_control.rules`:
+
+   ```yaml
+   - domain: vacation.danteb.com
+     subject: [group:admins, group:vacation]
+     policy: one_factor
+   - domain: vacation.danteb.com
+     policy: deny
+   ```
+
+   Then run `docker compose restart authelia` from `/srv/homeserver/docker`. Authelia
+   doesn't reload `configuration.yml` on its own.
+4. Create the planner account: `sudo /srv/homeserver/docker/scripts/authelia-add-user.sh vacation`.
+   - The script prompts for the username, display name, email and password.
+     The password is hidden and entered twice.
+   - It hashes the password with Authelia's argon2id tooling inside the
+     container.
+   - It backs up `users_database.yml`, refuses an existing username, and
+     adds the user to `vacation`, preserving the existing YAML indentation.
+   - It then restarts Authelia, and restores the backup if Authelia doesn't
+     come back healthy.
+5. Start the app: `z /srv/homeserver/docker && docker compose up -d vacation-planner`.
+   After that, the nightly update rebuilds it.
+6. Create the proxy host: `sh /srv/homeserver/vacation-planner/setup-proxy.sh`. First, the
+   script checks Authelia's policies and stops if any check fails:
+   - `admins` and `vacation` get one_factor.
+   - Other users get deny.
+   - `vacation` is denied on every other Authelia-protected host.
+
+   It then creates `vacation.danteb.com` → `vacation-planner:8080` with the
+   Authelia snippets and tests the nginx config.
+
+Sign in only once with a password. The site has no 2FA, by design.
+
+## Tests
+
+```sh
+node --test vacation-planner/web/*.test.mjs vacation-planner/web/engine/*.test.mjs
+uv run --no-project python -B -m unittest discover -s vacation-planner/server
+bash docker/tests/test-vacation-deploy.sh
+```
+
+The deployment regression checks use synthetic accounts and a mock Docker
+command; they require Linux, `script` (util-linux), and `jq`. GitHub Actions
+runs these checks and builds the image for planner changes.

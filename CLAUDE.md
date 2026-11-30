@@ -22,6 +22,7 @@ A monorepo for homeserver infrastructure (domain: `danteb.com`). The server runs
 | `homepage/` | Homepage dashboard YAML config |
 | `mail-config/` | Portable email/contacts setup (aerc, khard, vdirsyncer) — also used on macOS |
 | `recyclarr-configs/` | TRaSH Guides quality profiles for Sonarr/Radarr |
+| `vacation-planner/` | Shared PwC PTO forecast and vacation plan (`vacation.danteb.com`, Authelia one-factor) — browser rules engine in `web/engine/`, stdlib JSON-state server in `server/` |
 | `production-configs/` | Gitignored dir for production config copies (only `README.md` tracked) |
 
 The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` before changing it: it separates Dante's intents from agent-chosen implementations (which may be replaced with better solutions), and lists where every piece lives and how to remove it. Update it with any Studio change. Server cooling findings are in `docs/SERVER-COOLING.md`.
@@ -81,7 +82,7 @@ Some Docker Compose services build from repos outside this monorepo. Their paths
 | `compose.searxng.yml` | searxng, redis (valkey) |
 | `compose.starr.yml` | radarr, radarr-maint, sonarr, sonarr-maint, lidarr, lidarr-maint, bazarr, prowlarr, seerr, aurral, soularr, soularr-fallback, tdarr, recyclarr |
 | `compose.utilities.yml` | vaultwarden, syncthing, ntfy, adguardhome, it-tools, code-server, convertx, snapotter, stirling-pdf, changedetection-io, sockpuppetbrowser |
-| `compose.websites.yml` | travel-planner, skyjo, skyjo_server, skyjo_postgres |
+| `compose.websites.yml` | travel-planner, vacation-planner, skyjo, skyjo_server, skyjo_postgres |
 
 ### Networking Patterns
 
@@ -112,6 +113,7 @@ The default rule is: **use the container/service name as the subdomain** (e.g., 
 | `tools` | it-tools | Short canonical name |
 | `travel` | travel-planner | Shortened |
 | `uptime` | uptime-kuma | The concept matters, not the tool |
+| `vacation` | vacation-planner | Shortened |
 
 The guiding principle: prefer the **concept, protocol, or canonical project name** over the specific container/implementation name when they differ meaningfully. If someone swaps the underlying app (e.g., Forgejo → Gitea → GitLab), the subdomain should still make sense.
 

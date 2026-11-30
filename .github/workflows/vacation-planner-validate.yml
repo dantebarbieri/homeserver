@@ -1,0 +1,45 @@
+name: Validate Vacation Planner
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/vacation-planner-validate.yml
+      - vacation-planner/**
+      - docker/scripts/authelia-add-user.sh
+      - docker/tests/test-vacation-deploy.sh
+      - docker/compose.websites.yml
+  pull_request:
+    paths:
+      - .github/workflows/vacation-planner-validate.yml
+      - vacation-planner/**
+      - docker/scripts/authelia-add-user.sh
+      - docker/tests/test-vacation-deploy.sh
+      - docker/compose.websites.yml
+
+permissions:
+  contents: read
+
+jobs:
+  planner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Test forecasting and frontend state
+        run: node --test vacation-planner/web/*.test.mjs vacation-planner/web/engine/*.test.mjs
+      - name: Test persistence and HTTP handling
+        run: uv run --no-project --python 3.13 python -B -m unittest discover -s vacation-planner/server
+      - name: Test account and proxy setup
+        run: bash docker/tests/test-vacation-deploy.sh
+      - name: Test the non-root Alpine runtime
+        run: |
+          docker build -q -t vacation-planner:test vacation-planner
+          docker run --rm --network none --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=32m,mode=1777 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --memory 128m --pids-limit 64 \
+            -v "$PWD/vacation-planner/server:/tests:ro" \
+            --entrypoint python vacation-planner:test \
+            -B -m unittest discover -s /tests

@@ -1,0 +1,5 @@
+**/*.test.mjs
+**/*.md
+**/__pycache__
+server/test_*.py
+docs
