@@ -62,7 +62,7 @@ docker compose -f compose.gaming.yml up -d
 | **SearXNG** | searxng, searxng_redis |
 | **Starr** | radarr, sonarr, bazarr, prowlarr, recyclarr, seerr, tdarr |
 | **Utilities** | vaultwarden, syncthing, ntfy |
-| **Websites** | travel-planner, recipe, skyjo, sorry, mirklurk, mirklurk-db, mirklurk-backup, mirklurk-map, mirklurk-map-uploads |
+| **Websites** | travel-planner, vacation-planner, recipe, skyjo, sorry, mirklurk, mirklurk-db, mirklurk-backup, mirklurk-map, mirklurk-map-uploads |
 
 Dashdot retains the upstream NVIDIA image but builds with the supported Node 24
 runtime; the build requires Node 24.22.3 and OpenSSL 3.5.9 or newer, and the
