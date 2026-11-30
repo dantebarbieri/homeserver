@@ -352,7 +352,7 @@ export function forecast(state, options = {}) {
 
   // Negative balance not caused by a vacation (e.g. a negative adjustment).
   if (!warnings.some((w) => w.kind === "negative-balance")) {
-    const negative = series.find((day) => day.balance < 0 && day.date > anchor.date);
+    const negative = series.reduce((low, day) => (day.date > anchor.date && day.balance < 0 && (!low || day.balance < low.balance) ? day : low), null);
     if (negative) {
       warn({ id: `negative-balance:${negative.date}`, kind: "negative-balance", severity: settings.allowNegative ? "warning" : "critical",
         date: negative.date, hours: negative.balance, message: `Balance goes negative (${fmt(negative.balance)}) on ${negative.date}.` });
@@ -444,7 +444,7 @@ export function forecast(state, options = {}) {
   // Summary.
   const todayDay = byDate.get(today);
   const sinceAnchor = series.filter((day) => day.date > anchor.date && day.date <= today);
-  const nextAccrual = accrualSchedule(settings, today, addDays(today, 40))[0] ?? null;
+  const nextAccrual = accrualSchedule(settings, today, clampDate(addDays(today, 40)))[0] ?? null;
   const yearEnds = [];
   for (let year = parts(today).year; makeDate(year, 12, 31) <= through; year += 1) yearEnds.push(makeDate(year, 12, 31));
   const keyDates = [

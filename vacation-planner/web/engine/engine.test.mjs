@@ -509,3 +509,36 @@ test("balanceBefore is null for a vacation after an explicit through", () => {
   assert.equal(result.vacations[0].balanceBefore, null);
   assert.equal(result.vacations[0].balanceAfter, null);
 });
+
+test("migrate replaces null ids so the result validates", () => {
+  const migrated = migrate({
+    schemaVersion: 1,
+    settings: { rateChanges: [{ id: null, date: "2027-06-01", hoursPerYear: 120, capHours: 100 }] },
+    checkpoints: [{ id: null, date: "2027-01-01", hours: 10 }],
+    adjustments: [{ id: null, date: "2027-01-05", hours: 1 }],
+    vacations: [{ id: null, start: "2027-02-01", end: "2027-02-02" }],
+  }, "2027-01-10");
+  for (const item of [migrated.settings.rateChanges[0], migrated.checkpoints[0], migrated.adjustments[0], migrated.vacations[0]]) {
+    assert.equal(typeof item.id, "string");
+  }
+  assert.deepEqual(validate(migrated), { ok: true, errors: [] });
+});
+
+test("negative-balance from adjustments reports the lowest point", () => {
+  const result = forecast(plan({
+    checkpoints: [{ id: "c1", date: "2027-01-01", hours: 5, note: "" }],
+    adjustments: [{ id: "a1", date: "2027-01-04", hours: -10, label: "" }, { id: "a2", date: "2027-01-05", hours: -50, label: "" }],
+  }), { today: "2027-01-01", through: "2027-01-10" });
+  const warning = result.warnings.find((w) => w.kind === "negative-balance");
+  assert.equal(warning.date, "2027-01-05");
+  assert.equal(warning.hours, -55);
+});
+
+test("defaults and summary dates stay within the supported range", () => {
+  assert.equal(validate(defaultState("2199-06-01")).ok, true);
+  assert.equal(validate(migrate(null, "2200-03-01")).ok, true);
+  const state = defaultState("2200-12-31");
+  state.checkpoints = [{ id: "c1", date: "2200-12-31", hours: 10, note: "" }];
+  const next = forecast(state, { today: "2200-12-31" }).summary.nextAccrual;
+  assert.ok(next === null || next.date <= MAX_DATE);
+});
