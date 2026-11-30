@@ -62,12 +62,19 @@ export function renderChart(svg, out, result, reserve, months) {
   if (ti >= 0 && ti < n) marks += line(x(ti), top, x(ti), bottom, "today") + text(x(ti), 13, "Today", ti < n / 10 ? "start" : "middle");
   const path = stepPath(data, "balance", s);
   const capDate = result.summary.capReachedDate;
-  if (capDate && capDate >= first && capDate <= last) {
+  const zeroDate = result.summary.zeroReachedDate;
+  const zeroLabel = result.summary.keyDates.find(d => d.kind === "zero-reached")?.label;
+  if (capDate && capDate !== zeroDate && capDate >= first && capDate <= last) {
     const i = index(capDate);
     marks += `<rect class="cap-point" x="${x(i)-3}" y="${y(data[i].balance)-3}" width="6" height="6"><title>Accrual cap reached · ${dateLabel(capDate)}</title></rect>`;
   }
+  if (zeroDate && zeroDate >= first && zeroDate <= last) {
+    const i = index(zeroDate);
+    marks += `<path class="zero-point" d="M0 -6L6 0L0 6L-6 0Z" transform="translate(${x(i)} ${y(data[i].balance)})"><title>${escape(zeroLabel)} · ${dateLabel(zeroDate)}</title></path>`;
+  }
   const datedWarnings = warnings.filter(w => w.date >= first && w.date <= last && ["cap-forfeit", "negative-balance", "below-reserve", "near-cap"].includes(w.kind));
   for (const w of datedWarnings) {
+    if (w.date === zeroDate) continue;
     const i = index(w.date);
     marks += `<circle class="marker" cx="${x(i)}" cy="${y(data[i].balance)}" r="4"><title>${escape(w.kind)} · ${dateLabel(w.date)}</title></circle>`;
   }
@@ -84,10 +91,10 @@ export function renderChart(svg, out, result, reserve, months) {
     cursor.setAttribute("transform", `translate(${x(active)} 0)`);
     cursor.lastElementChild.setAttribute("cy", y(d.balance));
     const h = holidayByDate.get(d.date);
-    const notes = [h && `${h.name || "Holiday"}${h.source === "estimate" ? " (estimated)" : h.source === "template" ? " (template)" : ""}`, d.date === capDate && "Accrual cap reached", d.accrued && `+${hours(d.accrued)} accrued`, d.used && `${hours(d.used)} used`,
+    const notes = [h && `${h.name || "Holiday"}${h.source === "estimate" ? " (estimated)" : h.source === "template" ? " (template)" : ""}`, d.date === capDate && "Accrual cap reached", d.date === zeroDate && zeroLabel, d.accrued && `+${hours(d.accrued)} accrued`, d.used && `${hours(d.used)} used`,
       d.adjusted && `${hours(d.adjusted)} adjustment`, d.forfeited && `${hours(d.forfeited)} lost`,
       ...vacations.filter(v => v.start <= d.date && v.end >= d.date).map(v => v.label || "Vacation"),
-      ...datedWarnings.filter(w => w.date === d.date).map(w => ({
+      ...datedWarnings.filter(w => w.date === d.date && !(d.date === zeroDate && w.kind === "negative-balance")).map(w => ({
         "cap-forfeit":"Accrual lost at cap", "negative-balance":"Negative balance", "below-reserve":"Below reserve", "near-cap":"Near cap",
       })[w.kind])].filter(Boolean);
     out.textContent = [dateLabel(d.date), hours(d.balance), ...notes].join(" · ");
