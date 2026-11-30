@@ -31,8 +31,10 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidayTemplat
 | `newId(prefix)` | A random id for new list items |
 
 `through` defaults to Dec 31 of next year, extended to 31 days after the last
-vacation. It is clamped to at least `today` and at most 4000 days after the
-anchor. `includeTentative` defaults to `true`.
+vacation. It is clamped to at least `today` and the anchor date, and to at most
+4000 days after the later of `today` and the anchor (so an old checkpoint
+still forecasts today; the series then starts at that checkpoint).
+`includeTentative` defaults to `true`.
 
 ## State (schemaVersion 1)
 
@@ -149,7 +151,7 @@ fields listed below.
 |---|---|---|---|---|
 | `negative-balance` | critical (warning if `allowNegative`) | `negative-balance:<vacationId>` or `:<date>` | Balance < 0. `date` = lowest point | `hours` (lowest balance) |
 | `below-reserve` | warning | `below-reserve:<vacationId>` | A vacation's lowest balance is ≥ 0 but below `reserveHours` | `hours` |
-| `cap-forfeit` | warning | `cap-forfeit` | Accrual lost at the cap from today on. `date` = first loss | `hours` (total lost), `useBy` (day before), `suggestedHours` (take this many by `useBy` to lose none) |
+| `cap-forfeit` | warning | `cap-forfeit` | Accrual lost at the cap from today through `through`. `date` = first loss | `hours` (total lost through `through`), `firstLossHours` (lost in the first run of consecutive capped accruals), `firstLossEnd` (last accrual in that run), `useBy` (day before `date`, or today), `suggestedHours` (= min(`firstLossHours`, balance on `useBy`): taking this by `useBy` saves exactly this much; later runs need separate time off) |
 | `near-cap` | info | `near-cap` | No loss, but balance gets within `nearCapHours` of the cap | `hours` |
 | `under-utilization` | info (warning if hours are also forfeited) | `under-utilization` | Planned use over the next `utilizationHorizonDays` is at least one day short of accrual. `date` = horizon end | `hours` (shortfall), `plannedHours`, `accruedHours` |
 | `vacation-overlap` | warning | `vacation-overlap:<idA>+<idB>` (ids sorted) | Two vacations share dates (counted twice) | `otherVacationId` |

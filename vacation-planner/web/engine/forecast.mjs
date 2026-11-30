@@ -127,7 +127,9 @@ export function forecast(state, options = {}) {
   if (!isDate(through)) throw new RangeError("options.through must be YYYY-MM-DD");
   if (through < today) through = today;
   if (through < anchor.date) through = anchor.date;
-  if (toDays(through) - toDays(anchor.date) > MAX_DAYS) through = addDays(anchor.date, MAX_DAYS);
+  // Clamp the horizon from whichever is later, today or the anchor, so today is always simulated.
+  const start = anchor.date > today ? anchor.date : today;
+  if (toDays(through) - toDays(start) > MAX_DAYS) through = addDays(start, MAX_DAYS);
 
   // Per-date inputs after the anchor (the checkpoint already reflects its own day).
   const usage = new Map();
@@ -259,9 +261,25 @@ export function forecast(state, options = {}) {
   const nearCap = future.find((day) => day.cap !== null && day.balance >= day.cap - settings.nearCapHours);
   if (forfeitedHours > 0) {
     const useBy = addDays(firstForfeitDate, -1) >= today ? addDays(firstForfeitDate, -1) : today;
+    // The first run of consecutive capped accruals. Taking its loss before it starts saves
+    // exactly that much and leaves the balance after the run unchanged.
+    const accrualEvents = events.filter((event) => event.type === "accrual" && event.date >= firstForfeitDate);
+    let firstLossHours = 0;
+    let firstLossEnd = firstForfeitDate;
+    for (const event of accrualEvents) {
+      if (event.forfeited <= 0) break;
+      firstLossHours += event.forfeited;
+      firstLossEnd = event.date;
+    }
+    firstLossHours = r2(firstLossHours);
+    const available = Math.max(0, balanceAt(useBy) ?? 0);
+    const suggestedHours = r2(Math.min(firstLossHours, available));
+    const later = r2(forfeitedHours - firstLossHours);
     warn({ id: "cap-forfeit", kind: "cap-forfeit", severity: "warning", date: firstForfeitDate, hours: forfeitedHours,
-      useBy, suggestedHours: forfeitedHours,
-      message: `${fmt(forfeitedHours)} will be lost at the cap from ${firstForfeitDate}. Take ${fmt(forfeitedHours)} by ${useBy} to keep them.` });
+      firstLossHours, firstLossEnd, useBy, suggestedHours,
+      message: `${fmt(forfeitedHours)} lost at the cap by ${through}, from ${firstForfeitDate}. ` +
+        `Taking ${fmt(suggestedHours)} by ${useBy} saves ${fmt(suggestedHours)}` +
+        (later > 0 ? `; ${fmt(later)} more is lost later.` : ".") });
   } else if (nearCap) {
     warn({ id: "near-cap", kind: "near-cap", severity: "info", date: nearCap.date, hours: nearCap.balance,
       message: `Balance reaches ${fmt(nearCap.balance)} on ${nearCap.date}, within ${fmt(settings.nearCapHours)} of the ${fmt(nearCap.cap)} cap.` });
