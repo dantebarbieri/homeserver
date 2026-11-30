@@ -1,5 +1,5 @@
 import { FREQUENCIES, VACATION_STATUSES, newId, vacationDays, validate } from "./engine/index.mjs";
-import { escape as e, help, hours, rangeError, title } from "./ui.mjs";
+import { escape as e, help, hours, rangeError, title, tripWarnings } from "./ui.mjs";
 
 const names = { checkpoints: "balance", vacations: "vacation", settings: "policy settings", holidays: "holiday", rateChanges: "rate change" };
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -34,7 +34,7 @@ function fields(type, value) {
   if (type === "checkpoints") return date("date", "As of date", "Use the statement’s end date. The latest dated entry anchors the forecast.")
     + num("hours", "Balance (h)", 'required min="-10000" max="10000"', "Enter the total on your statement. Don’t add hours that are already included.") + text("note", "Note");
   return num("hoursPerYear", "Annual accrual (h)", undefined, "PwC publishes 15–22 workdays per year. Use the rate on your statement.") + cap()
-    + pick("accrualFrequency", "Accrual schedule", FREQUENCIES, { semimonthly:"Twice monthly", biweekly:"Every two weeks" }, "Pay dates are not publicly confirmed. Twice monthly uses the 15th and month end.")
+    + pick("accrualFrequency", "Accrual schedule", FREQUENCIES, { semimonthly:"Twice monthly", biweekly:"Every two weeks", "first-friday":"First Friday of each month" }, "Posting dates are unconfirmed. First Friday is a planning assumption, not a verified PwC credit date. Check your statement.")
     + num("accrualDay", "Day of month", 'min="1" max="31" required', "31 uses the last day of shorter months.")
     + date("accrualAnchor", "Known pay date") + num("hoursPerDay", "Hours per workday", 'min="0" max="24" required')
     + `<fieldset><legend>Workdays</legend><div class="checks">${weekdays.map((name, i) => `<label><input type="checkbox" name="workdays" value="${i + 1}" ${value.workdays.includes(i+1) ? "checked" : ""}>${name}</label>`).join("")}</div></fieldset>`
@@ -42,10 +42,11 @@ function fields(type, value) {
     + num("nearCapHours", "Near-cap margin (h)")
     + num("utilizationHorizonDays", "Utilization window (days)", 'min="30" max="1100" required')
     + num("staleCheckpointDays", "Balance reminder (days)", 'min="1" max="1100" required')
+    + num("approvalReminderWeekdays", "Approval reminder (weekdays)", 'min="0" max="260" required', "Remind after this many weekdays away, including holidays. Three weeks has needed partner approval before; this is not a published rule. Zero turns it off.")
     + `<div class="field wide"><label><input name="allowNegative" type="checkbox" ${value.allowNegative ? "checked" : ""}> Allow negative balances</label>${help("negative balances", "Borrowing policy is unverified. When enabled, a negative balance still shows a warning.")}</div>`;
 }
 
-export function editor({ getState, today, change }) {
+export function editor({ getState, getForecast, today, change }) {
   const dialog = $("editor"), form = $("form");
   let type, index, original, incomplete = false;
   const close = () => { incomplete = false; dialog.close(); };
@@ -70,7 +71,14 @@ export function editor({ getState, today, change }) {
   }
   function preview(v) {
     const p = vacationDays(v, getState().settings);
-    $("preview").textContent = `${hours(p.hours)} PTO · ${p.workdays} workday${p.workdays === 1 ? "" : "s"}`;
+    const box = $("preview");
+    box.textContent = `${hours(p.hours)} PTO · ${p.workdays} workday${p.workdays === 1 ? "" : "s"}`;
+    for (const w of tripWarnings(getForecast().warnings, v.id)) {
+      const notice = document.createElement("div");
+      notice.className = `notice ${w.severity}`;
+      notice.textContent = w.message;
+      box.append(notice);
+    }
   }
   function invalid(message) {
     incomplete = true;
@@ -108,12 +116,12 @@ export function editor({ getState, today, change }) {
     }
     const check = validate(next);
     if (!check.ok) return invalid(`${check.errors[0].path.split(".").at(-1)}: ${check.errors[0].message}.`);
-    if (type === "vacations") preview(v);
     if ((type !== "settings" && index < 0) || JSON.stringify(v) !== JSON.stringify(original)) {
       if (!apply(next)) return false;
       if (type !== "settings" && index < 0) index = collection(next, type).length - 1;
       original = v;
     }
+    if (type === "vacations") preview(v);
     $("remove").hidden = type === "settings"; $("discard").hidden = true;
     $("form-error").textContent = ""; incomplete = false;
     return true;

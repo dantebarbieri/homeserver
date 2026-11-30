@@ -54,6 +54,11 @@ export function renderChart(svg, out, result, reserve, months) {
   const ti = index(today);
   if (ti >= 0 && ti < n) marks += line(x(ti), top, x(ti), bottom, "today") + text(x(ti), 13, "Today", ti < n / 10 ? "start" : "middle");
   const path = stepPath(data, "balance", s);
+  const capDate = result.summary.capReachedDate;
+  if (capDate && capDate >= first && capDate <= last) {
+    const i = index(capDate);
+    marks += `<rect class="cap-point" x="${x(i)-3}" y="${y(data[i].balance)-3}" width="6" height="6"><title>Accrual cap reached · ${dateLabel(capDate)}</title></rect>`;
+  }
   const datedWarnings = warnings.filter(w => w.date >= first && w.date <= last && ["cap-forfeit", "negative-balance", "below-reserve", "near-cap"].includes(w.kind));
   for (const w of datedWarnings) {
     const i = index(w.date);
@@ -71,7 +76,7 @@ export function renderChart(svg, out, result, reserve, months) {
     cursor.setAttribute("visibility", "visible");
     cursor.setAttribute("transform", `translate(${x(active)} 0)`);
     cursor.lastElementChild.setAttribute("cy", y(d.balance));
-    const notes = [d.accrued && `+${hours(d.accrued)} accrued`, d.used && `${hours(d.used)} used`,
+    const notes = [d.date === capDate && "Accrual cap reached", d.accrued && `+${hours(d.accrued)} accrued`, d.used && `${hours(d.used)} used`,
       d.adjusted && `${hours(d.adjusted)} adjustment`, d.forfeited && `${hours(d.forfeited)} lost`,
       ...vacations.filter(v => v.start <= d.date && v.end >= d.date).map(v => v.label || "Vacation"),
       ...datedWarnings.filter(w => w.date === d.date).map(w => ({
