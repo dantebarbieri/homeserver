@@ -1,4 +1,5 @@
 import argparse
+import io
 import ipaddress
 import json
 import logging
@@ -9,6 +10,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 
 LOG = logging.getLogger("media-upload-guard")
@@ -138,9 +142,50 @@ class Slskd:
             raise ValueError("Invalid slskd options response") from None
 
     def set(self, limits):
-        request(self.url, method="PATCH",
-                headers={**self.headers, "Content-Type": "application/json"},
-                data=json.dumps({"transfers": {"upload": limits}}).encode())
+        username = os.environ.get("SLSKD_USERNAME")
+        password = os.environ.get("SLSKD_PASSWORD")
+        if not username or not password:
+            raise ValueError("slskd administrator credentials are missing")
+        session = json.loads(request(
+            self.url.removesuffix("/options") + "/session", method="POST",
+            headers={"Content-Type": "application/json"},
+            data=json.dumps({"username": username, "password": password}).encode(),
+        ))
+        if (not isinstance(session, dict) or not isinstance(session.get("token"), str)
+                or not session["token"]):
+            raise ValueError("Invalid slskd session response")
+        headers = {"Authorization": "Bearer " + session["token"],
+                   "Content-Type": "application/json"}
+        text = json.loads(request(self.url + "/yaml", headers=headers))
+        if not isinstance(text, str):
+            raise ValueError("Invalid slskd YAML response")
+        yaml = YAML()
+        yaml.preserve_quotes = True
+        try:
+            config = yaml.load(text)
+        except YAMLError:
+            raise ValueError("Invalid slskd YAML configuration") from None
+        if config is None:
+            config = {}
+        if not isinstance(config, dict):
+            raise ValueError("Invalid slskd YAML configuration")
+        transfers = config.setdefault("transfers", {})
+        if not isinstance(transfers, dict):
+            raise ValueError("Invalid slskd transfers configuration")
+        upload = transfers.setdefault("upload", {})
+        if not isinstance(upload, dict):
+            raise ValueError("Invalid slskd upload configuration")
+        upload["speed_limit"] = limits["speedLimit"]
+        output = io.StringIO()
+        yaml.dump(config, output)
+        # PATCH /options accepts only Soulseek listen settings, not transfer limits.
+        request(self.url + "/yaml", method="PUT", headers=headers,
+                data=json.dumps(output.getvalue()).encode())
+        deadline = time.monotonic() + 10
+        while self.get() != limits:
+            if time.monotonic() >= deadline:
+                raise RuntimeError("slskd did not reload the requested upload limit")
+            time.sleep(0.2)
 
 
 def valid_limit(value):

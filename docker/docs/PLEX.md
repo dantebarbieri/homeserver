@@ -39,7 +39,14 @@ The guard must be running to restore limits; stopping it alone leaves caps set.
 The guard shares `vpn-netns` to use qBittorrent's existing localhost API access;
 it does not weaken Web UI authentication, mount the Docker socket, publish a
 port, or change either VPN's routes. Plex's token is read from its read-only
-preferences file, and Soulseek uses the existing `SLSKD_API_KEY`.
+preferences file. Soulseek reads limits using the existing `SLSKD_API_KEY`;
+updates use the existing `SLSKD_WEB_USERNAME` / `SLSKD_WEB_PASSWORD` to obtain a
+short-lived administrator session for its YAML configuration API. The
+`PATCH /options` overlay accepts listen settings only and silently ignores
+transfer limits. The guard round-trips YAML to preserve unrelated settings,
+comments and credentials, changes only `transfers.upload.speed_limit`, and
+waits for the running application to confirm the new limit. Configuration
+watching must remain enabled; no Soulseek restart is needed.
 Jellyfin reuses `HOMEPAGE_VAR_JELLYFIN_KEY` with
 `Authorization: MediaBrowser Token="..."`; legacy `X-Emby-Token` headers may be
 disabled by the server. The namespace watcher recreates the guard when
