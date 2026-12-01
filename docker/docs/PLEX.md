@@ -67,10 +67,31 @@ refuses to create a root-owned substitute. New backup processes use the wrapper;
 an already-running backup is not retrofitted or restarted. Until the container
 is started and publishing fresh status, new backups conservatively stay capped.
 
-Before starting the container, undo any **temporary manual upload caps** that you
-want restored later: on first use, the guard snapshots the current settings,
-not historical ones. Always use the main Compose entry point. To inspect without
-changing application settings, the saved state, or the backup status:
+Before starting the container, check current API limits and any existing restore
+journal. On first use, the guard snapshots current settings, not historical ones.
+**Do not remove emergency caps during active playback** just to establish that
+baseline. With the guard stopped, preserve any existing journal and seed only
+missing qBittorrent records in the state volume's `/state/limits.json`, using the
+confirmed pre-emergency limits as `original` and the current emergency limit as
+`applied`. For the November 2026 handoff, those records are:
+
+```json
+{
+  "up_limit": {"original": 6291456, "applied": 131072},
+  "alt_up_limit": {"original": 1572864, "applied": 131072}
+}
+```
+
+These are records under `targets.qbittorrent`, not a complete state file. A new
+journal also needs `last_active` set to the current Unix timestamp and the outer
+`targets` object; retain other targets and never overwrite conflicting records.
+Write atomically with mode 600 and the guard's UID/GID. Recheck that both current
+limits are still 131072 before starting; if they changed, reconcile rather than
+blindly applying these values. The saved originals then survive first startup
+without an uncapped interval and restore after the normal idle grace period.
+
+Always use the main Compose entry point. To inspect without changing application
+settings, the saved state, or the backup status:
 
 ```bash
 docker compose run --rm --no-deps media-upload-guard --once --dry-run
