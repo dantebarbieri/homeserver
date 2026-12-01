@@ -202,16 +202,77 @@ class ApiTests(unittest.TestCase):
                          {"up_limit": 131072, "alt_up_limit": 131072})
         self.assertEqual(call.kwargs["method"], "POST")
 
-    def test_slskd_uses_kib_per_second_and_partial_overlay(self):
+    def test_slskd_reads_kib_per_second(self):
         with patch.dict(app.os.environ, {"SLSKD_API_KEY": "test-key"}):
             slskd = app.Slskd()
         with patch.object(app, "request", return_value=json.dumps({
                 "transfers": {"upload": {"speedLimit": 2147483647}}}).encode()) as request:
             self.assertEqual(slskd.get(), {"speedLimit": 2147483647})
-            slskd.set({"speedLimit": slskd.cap})
-        self.assertEqual(json.loads(request.call_args.kwargs["data"]),
-                         {"transfers": {"upload": {"speedLimit": 128}}})
-        self.assertEqual(request.call_args.kwargs["method"], "PATCH")
+
+    def test_slskd_updates_yaml_and_waits_for_reload_without_changing_other_options(self):
+        config = ('# preserve this comment\nsoulseek:\n  listen_port: 50001\n'
+                  'transfers:\n  download:\n    speed_limit: 500\n'
+                  '  upload:\n    slots: 10\n    speed_limit: 2147483647 # upload only\n'
+                  'web:\n  authentication:\n    password: "example: quoted"\n')
+        with patch.dict(app.os.environ, {
+                "SLSKD_API_KEY": "test-key", "SLSKD_USERNAME": "admin",
+                "SLSKD_PASSWORD": "test-password"}):
+            slskd = app.Slskd()
+            with patch.object(app, "request", side_effect=[
+                    b'{"token":"test-token"}', json.dumps(config).encode(), b'',
+                    b'{"transfers":{"upload":{"speedLimit":2147483647}}}',
+                    b'{"transfers":{"upload":{"speedLimit":128}}}',
+            ]) as request, patch.object(app.time, "sleep") as sleep:
+                slskd.set({"speedLimit": slskd.cap})
+        calls = request.call_args_list
+        self.assertTrue(calls[0].args[0].endswith("/session"))
+        self.assertEqual(json.loads(calls[0].kwargs["data"]),
+                         {"username": "admin", "password": "test-password"})
+        self.assertEqual(calls[1].kwargs["headers"]["Authorization"], "Bearer test-token")
+        self.assertTrue(calls[2].args[0].endswith("/options/yaml"))
+        self.assertEqual(calls[2].kwargs["method"], "PUT")
+        self.assertEqual(json.loads(calls[2].kwargs["data"]),
+                         config.replace("2147483647", "128".ljust(10)))
+        sleep.assert_called_once_with(0.2)
+
+    def test_slskd_can_cap_an_empty_configuration(self):
+        with patch.dict(app.os.environ, {
+                "SLSKD_API_KEY": "test-key", "SLSKD_USERNAME": "admin",
+                "SLSKD_PASSWORD": "test-password"}):
+            slskd = app.Slskd()
+            with patch.object(app, "request", side_effect=[
+                    b'{"token":"test-token"}', b'""', b'',
+                    b'{"transfers":{"upload":{"speedLimit":128}}}',
+            ]) as request:
+                slskd.set({"speedLimit": slskd.cap})
+        self.assertEqual(json.loads(request.call_args_list[2].kwargs["data"]),
+                         "transfers:\n  upload:\n    speed_limit: 128\n")
+
+    def test_slskd_rejects_bad_configurations_without_writing_or_logging_their_contents(self):
+        for config in ("[invalid", "[]", "transfers: null", "transfers:\n  upload: []",
+                       "transfers: {}\ntransfers: {}"):
+            with self.subTest(config=config), patch.dict(app.os.environ, {
+                    "SLSKD_API_KEY": "test-key", "SLSKD_USERNAME": "admin",
+                    "SLSKD_PASSWORD": "test-password"}):
+                slskd = app.Slskd()
+                with patch.object(app, "request", side_effect=[
+                        b'{"token":"test-token"}', json.dumps(config).encode(),
+                ]) as request:
+                    with self.assertRaisesRegex(ValueError, "Invalid slskd"):
+                        slskd.set({"speedLimit": 128})
+                self.assertEqual(request.call_count, 2)
+
+    def test_slskd_unconfirmed_reload_is_an_error_not_an_accepted_cap(self):
+        with patch.dict(app.os.environ, {
+                "SLSKD_API_KEY": "test-key", "SLSKD_USERNAME": "admin",
+                "SLSKD_PASSWORD": "test-password"}):
+            slskd = app.Slskd()
+            with patch.object(app, "request", side_effect=[
+                    b'{"token":"test-token"}', b'""', b'',
+                    b'{"transfers":{"upload":{"speedLimit":2147483647}}}',
+            ]), patch.object(app.time, "monotonic", side_effect=[100, 111]):
+                with self.assertRaisesRegex(RuntimeError, "did not reload"):
+                    slskd.set({"speedLimit": 128})
 
     def test_incomplete_api_preferences_are_explicit_errors(self):
         with patch.dict(app.os.environ, {"SLSKD_API_KEY": "test-key"}):

@@ -54,7 +54,9 @@ jobs:
 
       - name: Exercise remote-playback upload protection
         run: |
-          python3 -B -m unittest discover -s docker/tests -p 'test_media_upload_guard.py' -v
+          docker build -t media-upload-guard-test docker/dockerfiles/media-upload-guard
+          docker run --rm --entrypoint python -v "$PWD:/repo:ro" -w /repo \
+            media-upload-guard-test -B -m unittest discover -s docker/tests -p 'test_media_upload_guard.py' -v
           docker compose --env-file docker/sample.env -f docker/compose.downloads.yml config --quiet
 
       - name: Exercise the restart of daemon-interrupted containers

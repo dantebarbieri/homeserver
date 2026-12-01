@@ -128,6 +128,8 @@ services:
     user: "${HOST_UID}:${HOST_GID}"
     environment:
       SLSKD_API_KEY: ${SLSKD_API_KEY}
+      SLSKD_USERNAME: ${SLSKD_WEB_USERNAME}
+      SLSKD_PASSWORD: ${SLSKD_WEB_PASSWORD}
       JELLYFIN_API_KEY: ${HOMEPAGE_VAR_JELLYFIN_KEY}
     volumes:
       - media-upload-guard-state:/state
