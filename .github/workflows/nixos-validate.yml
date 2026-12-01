@@ -8,6 +8,9 @@ on:
       - docker/scripts/reconcile-docker-socket-consumers.sh
       - docker/scripts/restart-daemon-interrupted-containers.py
       - docker/tests/test_restart_daemon_interrupted_containers.py
+      - docker/dockerfiles/media-upload-guard/**
+      - docker/tests/test_media_upload_guard.py
+      - docker/compose.downloads.yml
       - .github/workflows/nixos-*.yml
   pull_request:
     paths:
@@ -16,6 +19,9 @@ on:
       - docker/scripts/reconcile-docker-socket-consumers.sh
       - docker/scripts/restart-daemon-interrupted-containers.py
       - docker/tests/test_restart_daemon_interrupted_containers.py
+      - docker/dockerfiles/media-upload-guard/**
+      - docker/tests/test_media_upload_guard.py
+      - docker/compose.downloads.yml
       - .github/workflows/nixos-*.yml
 
 permissions:
@@ -42,7 +48,14 @@ jobs:
             ./nixos#nixosConfigurations.homeserver.config.system.build.toplevel.drvPath
 
       - name: Run NixOS regression checks
-        run: python3 -B -m unittest discover -s nixos/tests -p 'test_*.py' -v
+        run: |
+          nix shell --inputs-from ./nixos nixpkgs#rclone \
+            --command python3 -B -m unittest discover -s nixos/tests -p 'test_*.py' -v
+
+      - name: Exercise remote-playback upload protection
+        run: |
+          python3 -B -m unittest discover -s docker/tests -p 'test_media_upload_guard.py' -v
+          docker compose --env-file docker/sample.env -f docker/compose.downloads.yml config --quiet
 
       - name: Exercise the restart of daemon-interrupted containers
         run: python3 -B -m unittest discover -s docker/tests -p 'test_restart_daemon_interrupted_containers.py' -v

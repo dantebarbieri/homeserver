@@ -4,8 +4,15 @@
 let
   inherit (import ../lib/shared.nix { inherit config pkgs; })
     ntfyNotify mirklurkDeploymentCondition;
+  rcloneStreamGuard = pkgs.writeShellScriptBin "rclone-stream-guard" ''
+    exec ${pkgs.python3}/bin/python3 ${../rclone-stream-guard.py} "$@"
+  '';
 in
 {
+  systemd.tmpfiles.rules = [
+    "d /run/media-upload-guard 0750 danteb users - -"
+  ];
+
   # ── Backup automation (database dumps + Vaultwarden + rclone offsite) ─────
 
   systemd.services.postgres-backup = {
@@ -165,7 +172,7 @@ in
       TimeoutStartSec = "8h";
     };
     environment.RCLONE_CONFIG = "/root/.config/rclone/rclone.conf";
-    path = with pkgs; [ rclone rsync coreutils ntfyNotify ];
+    path = with pkgs; [ rclone rcloneStreamGuard rsync coreutils ntfyNotify ];
     script = ''
       set -uo pipefail
 
@@ -173,13 +180,13 @@ in
       FAILED=""
 
       # Database dumps + Vaultwarden
-      if ! rclone sync /data/automated-backups/ "$REMOTE/automated-backups/" \
+      if ! rclone-stream-guard sync /data/automated-backups/ "$REMOTE/automated-backups/" \
           --transfers 4 --checkers 8 --log-level NOTICE 2>&1; then
         FAILED="$FAILED automated-backups"
       fi
 
       # Nextcloud user files
-      if ! rclone sync /data/nextcloud/ "$REMOTE/nextcloud/" \
+      if ! rclone-stream-guard sync /data/nextcloud/ "$REMOTE/nextcloud/" \
           --transfers 4 --checkers 8 --log-level NOTICE 2>&1; then
         FAILED="$FAILED nextcloud"
       fi
@@ -189,7 +196,7 @@ in
       # a git clone, and .env is gitignored by design). Losing the boot drive
       # without this means rotating every secret by hand. The remote is a
       # crypt remote, so it is encrypted before it leaves the host.
-      if ! rclone copy /srv/homeserver/docker/.env "$REMOTE/secrets/" \
+      if ! rclone-stream-guard copy /srv/homeserver/docker/.env "$REMOTE/secrets/" \
           --log-level NOTICE 2>&1; then
         FAILED="$FAILED compose-env"
       fi
@@ -245,7 +252,7 @@ in
       # uploads, so dropping a big tree from the backup can take hours; purge
       # it server-side first (rclone purge is one call on Drive). The
       # periodic stats line shows which phase a long run is in.
-      if ! rclone sync "$STAGE/" "$REMOTE/docker-data/" \
+      if ! rclone-stream-guard sync "$STAGE/" "$REMOTE/docker-data/" \
           --fast-list --transfers 4 --checkers 8 --log-level NOTICE \
           --stats 30m --stats-one-line --stats-log-level NOTICE 2>&1; then
         FAILED="$FAILED docker-data"
@@ -286,7 +293,7 @@ in
       TimeoutStartSec = "24h";
     };
     environment.RCLONE_CONFIG = "/root/.config/rclone/rclone.conf";
-    path = with pkgs; [ rclone coreutils ntfyNotify ];
+    path = with pkgs; [ rclone rcloneStreamGuard coreutils ntfyNotify ];
     script = ''
       set -uo pipefail
 
@@ -296,7 +303,7 @@ in
       # Home videos (374 GB, rare changes). Rename tracking turns local moves
       # within this tree into server-side moves instead of re-uploads; crypt
       # remotes have no hashes, so match on modtime+leaf.
-      if ! rclone sync /data/shared/media/other/ "$REMOTE/media/home-videos/" \
+      if ! rclone-stream-guard sync /data/shared/media/other/ "$REMOTE/media/home-videos/" \
           --track-renames --track-renames-strategy modtime,leaf \
           --transfers 4 --checkers 8 --log-level NOTICE 2>&1; then
         FAILED="$FAILED home-videos"
@@ -306,19 +313,19 @@ in
       # library roots so the DV MKVs (unplayable by Plex 1.43.x's broken
       # dvvideo codec) don't get indexed; the converted H.264 versions live
       # in .../other/Segu/Tape */. See docker/scripts/transcode-dv-tapes.sh.
-      if ! rclone sync /data/Segu-DV-originals/ "$REMOTE/media/segu-dv-originals/" \
+      if ! rclone-stream-guard sync /data/Segu-DV-originals/ "$REMOTE/media/segu-dv-originals/" \
           --transfers 4 --checkers 8 --log-level NOTICE 2>&1; then
         FAILED="$FAILED segu-dv-originals"
       fi
 
       # Videotape digitization (179 GB, static)
-      if ! rclone sync /data/Segu-raw/ "$REMOTE/media/segu-raw/" \
+      if ! rclone-stream-guard sync /data/Segu-raw/ "$REMOTE/media/segu-raw/" \
           --transfers 4 --checkers 8 --log-level NOTICE 2>&1; then
         FAILED="$FAILED segu-raw"
       fi
 
       # FCP edits + travel vlog (25 GB, static)
-      if ! rclone sync /data/backups/ "$REMOTE/media/fcp-backups/" \
+      if ! rclone-stream-guard sync /data/backups/ "$REMOTE/media/fcp-backups/" \
           --transfers 4 --checkers 8 --log-level NOTICE 2>&1; then
         FAILED="$FAILED fcp-backups"
       fi
