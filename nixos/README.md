@@ -273,6 +273,14 @@ state, stale/failed wiki SQL backup, or Docker/API error refuses the reboot and 
 failure handler. Review and fix a failed job before clearing its failed state.
 Backup target failures now return a failing service result, not just an alert.
 
+Offsite rclone transfers use `rclone-stream-guard` to cap uploads at 128 KiB/s
+per job during remote Plex/Jellyfin playback, without restarting transfers or
+limiting downloads. The Docker `media-upload-guard` publishes playback status
+under `/run/media-upload-guard`; missing/stale status conservatively caps backups.
+Deploy the NixOS changes before the container. See
+[playback upload protection](../docker/docs/PLEX.md#upload-contention-and-automatic-protection)
+for credentials, deployment order, restore behavior and rollback.
+
 Once idle, it holds the existing Compose lock and an exclusive lock on the wiki
 backup directory, checks again, and requests an orderly reboot directly through
 logind's `RebootWithFlags` with `SD_LOGIND_ROOT_CHECK_INHIBITORS`. Shutdown

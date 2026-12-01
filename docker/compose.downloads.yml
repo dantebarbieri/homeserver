@@ -114,6 +114,39 @@ services:
       qbittorrent:
         condition: service_healthy
 
+  # Reserve WAN upload bandwidth for remote Plex/Jellyfin without stopping downloads.
+  # Uses qBittorrent's existing loopback auth bypass, just like its health check.
+  media-upload-guard:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: media-upload-guard
+    build:
+      context: dockerfiles/media-upload-guard
+    container_name: media-upload-guard
+    network_mode: "container:vpn-netns"
+    user: "${HOST_UID}:${HOST_GID}"
+    environment:
+      SLSKD_API_KEY: ${SLSKD_API_KEY}
+      JELLYFIN_API_KEY: ${HOMEPAGE_VAR_JELLYFIN_KEY}
+    volumes:
+      - media-upload-guard-state:/state
+      - "${DATA}/plex/config/Library/Application Support/Plex Media Server/Preferences.xml:/plex/Preferences.xml:ro"
+      - ./dockerfiles/media-upload-guard/resolv.conf:/etc/resolv.conf:ro
+      - type: bind
+        source: /run/media-upload-guard
+        target: /backup-state
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      vpn-netns:
+        condition: service_started
+      qbittorrent:
+        condition: service_healthy
+
   # Soulseek stack: a second ProtonVPN WireGuard tunnel, separate from
   # qBittorrent's, because Proton forwards exactly one port per tunnel and
   # qBittorrent owns the first one. slskd-port-sync pushes this tunnel's
@@ -310,7 +343,7 @@ services:
     environment:
       NETNS_CONTAINER: vpn-netns
       NETNS_SERVICE: vpn-netns
-      SIBLING_SERVICES: gluetun qbittorrent qbit-port-sync qbit-manage
+      SIBLING_SERVICES: gluetun qbittorrent qbit-port-sync qbit-manage media-upload-guard
       COMPOSE_DIR: /compose
       DEBOUNCE: "30"
       SETTLE: "3"
@@ -339,6 +372,7 @@ volumes:
   gluetun-slskd-tmp:
   qbit-ntfy-outbox:
   slskd-ntfy-outbox:
+  media-upload-guard-state:
 
 networks:
   proxy:
