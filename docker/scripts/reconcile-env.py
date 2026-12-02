@@ -4,7 +4,7 @@
 import argparse
 from collections import namedtuple
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -19,6 +19,10 @@ Assignment = namedtuple("Assignment", "key start end")
 KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 PREFIX = re.compile(r"[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*")
 HOST_ID_RENAMES = {"UID": "HOST_UID", "GID": "HOST_GID"}
+BACKUP_STAMP = "%Y%m%dT%H%M%SZ"
+# backup() names directories <UTC stamp>.<tempfile.mkdtemp's 8 random characters>.
+BACKUP_NAME = re.compile(r"(\d{8}T\d{6}Z)\.[a-z0-9_]{8}")
+BACKUP_RETENTION = timedelta(days=14)
 
 
 class ReconcileError(Exception):
@@ -187,7 +191,7 @@ def private_directory(path):
 
 def backup(original, directory):
     private_directory(directory)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(timezone.utc).strftime(BACKUP_STAMP)
     target = Path(tempfile.mkdtemp(prefix=stamp + ".", dir=directory)) / ".env"
     with target.open("xb") as stream:
         os.fchmod(stream.fileno(), 0o600)
@@ -197,6 +201,37 @@ def backup(original, directory):
     if target.read_bytes() != original:
         raise ReconcileError("Backup verification failed")
     return target
+
+
+def prune_backups(directory, keep, now=None):
+    """Delete this script's backups older than BACKUP_RETENTION, except keep, without reading them."""
+    cutoff = (now or datetime.now(timezone.utc)) - BACKUP_RETENTION
+    pruned = []
+    for path in sorted(directory.iterdir()):
+        match = BACKUP_NAME.fullmatch(path.name)
+        if not match or path.name == keep.name:
+            continue
+        try:
+            stamp = datetime.strptime(match[1], BACKUP_STAMP).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if stamp >= cutoff:
+            continue
+        try:
+            if not stat.S_ISDIR(path.lstat().st_mode):
+                raise ReconcileError("not a directory")
+            contents = [entry.name for entry in path.iterdir()]
+            if contents == [".env"] and stat.S_ISREG((path / ".env").lstat().st_mode):
+                (path / ".env").unlink()
+            elif contents:
+                raise ReconcileError("unexpected contents")
+            path.rmdir()
+        except (OSError, ReconcileError) as error:
+            reason = error if isinstance(error, ReconcileError) else type(error).__name__
+            print(f"Warning: left backup {path.name} in place ({reason})", file=sys.stderr)
+        else:
+            pruned.append(path.name)
+    return pruned
 
 
 @contextmanager
@@ -304,6 +339,9 @@ def reconcile(args):
                 os.close(parent)
             print(f"Applied: template layout matches; all existing values preserved; Compose settings {scope}; "
                   "no services restarted")
+            pruned = prune_backups(backup_dir, saved.parent)
+            if pruned:
+                print(f"Pruned backups older than {BACKUP_RETENTION.days} days: " + ", ".join(pruned))
 
 
 def main():
