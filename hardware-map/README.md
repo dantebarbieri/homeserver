@@ -19,6 +19,7 @@ Tests require Node.js and no packages:
 ```powershell
 node --test hardware-map\model.test.mjs hardware-map\metric-model.test.mjs
 node --test hardware-map\live-data.test.mjs
+node --test hardware-map\airflow.test.mjs
 node --test hardware-map\mobile-ui.test.mjs
 node --test hardware-map\pwa.test.mjs
 node --test hardware-map\status.test.mjs
@@ -56,6 +57,40 @@ The page has two rows of controls above the map at every size: an app bar
 button: **Layers** in hardware mode, **List** in connector mode). Zoom and
 **Fan motion** float in the map's bottom-left corner. Nothing above the map
 appears or disappears on its own, so the map never jumps.
+
+**Hardware → Layers → Heat overlay** picks one of two mutually exclusive
+views (default **Off**):
+
+- **Airflow over a heat field** is a wind map. A translucent heat field
+  spreads each drive and the onboard X550 reading downstream along the
+  assumed flow, fading with distance; clear areas have no upstream reading.
+  Thin white trails follow the assumed directions: case fans front to rear,
+  the CPU cooler from the PSU side toward the GPU, and the GPU intake facing
+  the HBA. Trail speed scales with the shared FAN3 case-fan hub tach, stops
+  when it reports 0 RPM and is fixed when that reading is missing; it is not
+  measured airspeed or CFM.
+  Expand **Drive detail** to compare the four occupied bay heights across all
+  three cages side by side. Each drive also gets a temperature label; each
+  cage mean includes only reporting drives. The cross-face difference
+  (cage 3 minus cage 1) compares the same bay heights, so a missing disk
+  cannot skew it by changing the mix of heights. The bottom bays are empty.
+- **Thermal camera** gives each reporting part an ironbow glow at its own
+  reading: CPU and GPU dies, the X550, confirmed NVMe sockets and each HDD.
+  The glow between parts is drawn, not measured, and the scale stretches to
+  the current readings, so compare colours within one view only. A crosshair
+  marks the hottest reading. **Sensor detail** lists every source.
+
+Both scales show component temperature (airflow fixed at 25–55 °C, thermal
+stretched to the readings), **not measured air temperature or a safety
+threshold**, and neither view is an infrared image or a fluid simulation.
+Both fields are translucent so the hardware stays visible.
+In live mode only confirmed inventory placements contribute, never
+provisional serial order or demo data; demo mode places no NVMe glow. The
+LAN reading is a controller proxy, not a sensor at each port; the board
+reading is listed but not placed because its sensor site is unknown. CPU,
+GPU and NVMe temperatures colour only the thermal camera, never the airflow
+field. **Fan motion** pauses the trails too, and reduced motion starts them
+stationary.
 
 | Viewport | Views | Inspector | Chart cards |
 |----------|-------|-----------|-------------|
@@ -621,11 +656,12 @@ per-header versus combined limits. Cable/splitter ratings and startup current
 still need checking. Do not use this ambiguous maximum as a shopping budget.
 An extra tach input is not a second independently controlled fan output.
 
-## Temperature estimates
+## Temperature estimates (historical air-probe demo)
 
 The observed snapshot has **no verified, located air probes**. CPU, NVMe,
 motherboard and LAN component temperatures are not air-temperature readings,
-so no observed air overlay is produced.
+so they cannot supply the inlet/outlet air estimate below. The current
+heat overlays visualize component proxies instead.
 
 Synthetic mode uses invented inlet/outlet air temperatures of 24/39 degrees C.
 The sample slider performs piecewise linear interpolation along a normalized

@@ -40,6 +40,30 @@
         <button id="connector-button" class="menu-button" type="button" hidden>List</button>
         <button id="layers-button" class="menu-button" type="button">Layers <span id="layers-count" class="menu-count"></span></button>
       </section>
+      <details id="airflow-key" class="airflow-key panel" hidden>
+        <summary><strong>Airflow over a heat field <span class="airflow-source metric-provenance"></span></strong>
+          <span>Estimated drive heat carried downstream, not air temperature</span><span class="airflow-scale">≤25 °C <i></i> ≥55 °C</span>
+          <span>Cage means <b class="airflow-means"></b> · Drive detail</span></summary>
+        <div class="airflow-detail">
+          <table><caption>Drive face · internal SMART °C</caption>
+            <thead><tr><th scope="col">Position</th><th scope="col">Cage 1</th><th scope="col">Cage 2</th><th scope="col">Cage 3</th></tr></thead><tbody></tbody></table>
+          <div><p class="airflow-delta"></p><p class="airflow-coverage"></p><p class="airflow-refs"></p><p class="airflow-rate"></p>
+            <p>The colour spreads each drive and X550 reading downstream along the assumed flow and fades with distance. It is an illustration, not measured air temperature or a fluid simulation. Blue is cooler; red is hotter. Clear areas have no upstream reading.</p>
+            <p>White trails show the assumed direction: case fans blow front to rear, the CPU cooler blows from the PSU toward the GPU, and the GPU intake faces the HBA. Trail speed is not measured airspeed. CPU, GPU and NVMe temperatures do not colour the field. Only confirmed live bays contribute; a dash means no reading. Use Fan motion to pause.</p></div>
+        </div>
+      </details>
+      <details id="thermal-key" class="airflow-key thermal-key panel" hidden>
+        <summary><strong>Thermal camera <span class="thermal-source metric-provenance"></span></strong>
+          <span>Sensor readings, not an infrared image</span><span class="airflow-scale"><b class="thermal-low"></b> <i></i> <b class="thermal-high"></b></span>
+          <span>Hottest <b class="thermal-hottest"></b> · Sensor detail</span></summary>
+        <div class="airflow-detail">
+          <table><caption>Reporting sensors</caption>
+            <thead><tr><th scope="col">Part</th><th scope="col">Sensor</th><th scope="col">°C</th></tr></thead><tbody></tbody></table>
+          <div><p class="thermal-coverage"></p>
+            <p>Each part glows with its own reading and fades into the coolest end of the scale; the glow between parts is drawn, not measured. The scale stretches to the current readings, so compare colours within one view only.</p>
+            <p>CPU and GPU are die sensors, and the NVMe and X550 sensors sit inside their controllers, so they run hotter than the surfaces around them. The board sensor is left out because its location is unknown. An NVMe socket glows only once inventory confirms which drive it holds.</p></div>
+        </div>
+      </details>
       <div class="map-panel panel">
         <div class="map-stage">
           <div class="map-scroll"><svg id="board" viewBox="0 0 1440 840" role="group" aria-label="Server chassis and installed hardware"></svg></div>
@@ -56,7 +80,12 @@
   <div id="metric-controls" class="layers-menu" role="group" aria-label="Metric map layers">
     <p class="menu-title">Charts shown on the map <strong class="metric-provenance">DEMO</strong></p>
     <div id="metric-group-controls" role="group" aria-label="Show or hide metric families"></div>
-    <div class="menu-actions"><button id="metric-show-all" type="button">Show all</button><button id="metric-hide-all" type="button">Hide all</button></div>
+    <div class="menu-actions"><button id="metric-show-all" type="button">Show all charts</button><button id="metric-hide-all" type="button">Hide all charts</button></div>
+    <fieldset class="heat-view-option"><legend>Heat overlay</legend>
+      <label><input type="radio" name="heat-view" value="off"> Off</label>
+      <label><input type="radio" name="heat-view" value="airflow" aria-controls="airflow-key"> Airflow over a heat field</label>
+      <label><input type="radio" name="heat-view" value="thermal" aria-controls="thermal-key"> Thermal camera</label>
+    </fieldset>
   </div>
   <div id="status-panel" class="status-panel" role="group" aria-label="Status details"></div>
   <div id="toasts" class="toasts" role="region" aria-label="Notifications"></div>
@@ -154,7 +183,7 @@
         <div><span class="summary-label"><i class="legend-dot unverified"></i>UNKNOWN</span><strong id="unverified-count">0</strong></div>
       </section>
       <div id="inventory-grid" class="inventory-grid"></div>
-      <p class="compact muted">Disk bay/socket assignments are display mappings, not verified physical locations. Rear fans use an assumed 2000 RPM; other missing readings stay unavailable.</p>
+      <p class="compact muted">Only confirmed live disk placements identify a physical bay or socket. Provisional and demo placements do not. Rear fans use an assumed 2000 RPM; other missing readings stay unavailable.</p>
       <div class="reference"><a href="https://download.asrock.com/Manual/ROMED8-2T.pdf" target="_blank" rel="noopener noreferrer">Motherboard manual ↗</a></div>
     </div>
   </dialog>

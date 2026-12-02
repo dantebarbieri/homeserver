@@ -447,11 +447,12 @@ function applyFanMotion(fan, fraction) {
 
 function renderCaseFanMotion() {
   document.documentElement.classList.toggle("fan-rotation-enabled", fanRotationEnabled);
+  metricUI?.setAirflowMotion(fanRotationEnabled);
   $("fan-rotation-toggle").setAttribute("aria-pressed", String(fanRotationEnabled));
   $("fan-rotation-toggle").textContent = `Fan motion ${fanRotationEnabled ? "on" : "off"}`;
   $("fan-rotation-toggle").title = reducedMotion.matches && !fanRotationEnabled
-    ? "Reduced motion is enabled. Turn on to animate fans for this session."
-    : "Toggle animation without changing fan speeds";
+    ? "Reduced motion is enabled. Turn on to animate fans and airflow trails for this session."
+    : "Toggle fan and airflow animation without changing fan speeds";
   for (const [index, fan] of [...$("board").querySelectorAll(".fan-face")].entries()) {
     const rpm = index < 6 ? metricFanFrame?.hubRpm : metricFanFrame?.rearRpm;
     const stage = fanMotionForSpeed(Number.isFinite(rpm) ? rpm / (index < 6 ? 1700 : 2000) : null);
@@ -492,8 +493,8 @@ function renderBoard() {
   });
   enclosure.append(svgElement("rect", { x: 35, y: 65, width: 1365, height: 725, rx: 9, class: "chassis-shell part-outline" }));
   for (const y of [81, 774]) enclosure.append(svgElement("path", { d: `M50 ${y} H1383`, class: "chassis-rail" }));
-  for (const x of [45, 1388]) {
-    for (const y of [105, 745]) enclosure.append(svgElement("circle", { cx: x, cy: y, r: 4, class: "chassis-screw" }));
+  for (const y of [73, 782]) {
+    for (const x of [103, 1332]) enclosure.append(svgElement("circle", { cx: x, cy: y, r: 4, class: "chassis-screw" }));
   }
   board.append(enclosure);
   board.append(svgElement("text", { x: 55, y: 38, class: "scene-heading" }, "ROSEWILL / RSV-L4500U"));

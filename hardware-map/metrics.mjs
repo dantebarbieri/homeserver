@@ -1,4 +1,6 @@
 import { metricGroups, memoryColors, metricCards, metricBadges, metrics, demoProfiles, demoDisks, demoNics, demoSensors, demoFans, demoValue, demoSeries, demoMemory, metricPath, metricNumber, historyWindows, defaultHistoryWindows, historyLabel, sharedMetricScale, windowMetricScale, chartNumber, temperatureLevel, temperatureLevels, temperatureProfile, temperatureStops, temperatureAverage, performanceContext, storageDetails, metricTopology, cpuClockSpecification, placeMetricCards, rayBoxEdge, projectBounds } from "./metric-model.mjs";
+import { createAirflowLayer, driveFace } from "./airflow.mjs";
+import { createThermalLayer, nvmeFace } from "./thermal.mjs";
 
 const $ = id => document.getElementById(id);
 function el(tag, attrs = {}, text = "") {
@@ -21,12 +23,14 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
   for (const [part, color] of Object.entries(memoryColors)) document.documentElement.style.setProperty(`--memory-${part}`, color);
   const traceColor = (id, index, multiple) => id === "memory-free" ? memoryColors.freeTrace
     : memoryColors[id.replace(/^memory-/, "")] ?? (multiple ? colors[index % colors.length] : metricGroups[metrics.get(id).group].color);
-  let settings = { groups: Object.fromEntries(Object.keys(metricGroups).map(id => [id, true])), hidden: [], positions: {}, profile: "mixed", scaleMode: "auto", windows: { ...defaultHistoryWindows } };
+  let settings = { groups: Object.fromEntries(Object.keys(metricGroups).map(id => [id, true])), airflow: false, thermal: false, hidden: [], positions: {}, profile: "mixed", scaleMode: "auto", windows: { ...defaultHistoryWindows } };
   try {
     const saved = localStorage.getItem(preferenceKey);
     if (saved) {
       const value = JSON.parse(saved);
       if (![1, 2].includes(value.version) || !Object.hasOwn(demoProfiles, value.profile) ||
+          value.airflow !== undefined && typeof value.airflow !== "boolean" ||
+          value.thermal !== undefined && typeof value.thermal !== "boolean" ||
           value.scaleMode !== undefined && !["auto", "fixed"].includes(value.scaleMode) ||
           (value.version === 1 ? !historyWindows.includes(value.window) : !value.windows || Object.keys(metricGroups).some(id => !historyWindows.includes(value.windows[id]))) ||
           !value.groups || Object.keys(metricGroups).some(id => typeof value.groups[id] !== "boolean") ||
@@ -51,6 +55,8 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
   const hddSensors = () => demoDisks.filter(disk => disk.kind === "Physical HDD").map(disk => `temp-${disk.id}`);
   const reading = id => live ? dataSource.value(id) : demoValue(id, second, settings.profile);
   const value = id => id === "temp-hdd-average" ? temperatureAverage(hddSensors().map(reading)).value : reading(id);
+  let airflow, thermal;
+  const heatView = () => settings.airflow ? "airflow" : settings.thermal ? "thermal" : "off";
   const series = (id, seconds) => {
     if (id !== "temp-hdd-average") return live ? dataSource.series(id, seconds) : demoSeries(id, second, seconds, settings.profile);
     const sources = hddSensors().map(id => live ? dataSource.series(id, seconds) : demoSeries(id, second, seconds, settings.profile));
@@ -250,6 +256,14 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
     }
     updateBadges();
     onFanFrame?.({ hubRpm: value("fan-hub"), rearRpm: 2000, provenance: live ? "live" : "synthetic" });
+    const inventory = live ? dataSource.snapshot?.inventory?.disks ?? [] : [];
+    if (airflow && !$("airflow-key").hidden) {
+      airflow.update(driveFace(reading, inventory, !live), reading("temp-lan"), reading("temp-board"), provenance(), value("fan-hub"));
+    }
+    if (thermal && !$("thermal-key").hidden) {
+      thermal.update({ cpu: reading("temp-cpu"), gpu: reading("temp-gpu"), lan: reading("temp-lan"),
+        nvme: nvmeFace(reading, inventory), cages: driveFace(reading, inventory, !live) }, provenance());
+    }
     $("metric-clock").textContent = live ? dataSource.snapshot ? `Updated ${new Date(dataSource.snapshot.capturedAt).toLocaleTimeString()}` : "Waiting for collector" : `${Math.floor(second / 60)}:${String(second % 60).padStart(2, "0")} simulated`;
     if (live) {
       for (const label of document.querySelectorAll(".metric-provenance")) label.textContent = provenance();
@@ -454,6 +468,12 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
     return document.querySelector(`.hardware-part[data-id="${id}"]`)?.getBBox();
   }
   function updateVisibility() {
+    const view = isVisible(null) ? heatView() : "off";
+    if (view === "airflow" && !airflow) airflow = createAirflowLayer($("server-scene"), $("airflow-key"));
+    if (view === "thermal" && !thermal) thermal = createThermalLayer($("server-scene"), $("thermal-key"));
+    airflow?.show(view === "airflow");
+    thermal?.show(view === "thermal");
+    airflow?.motion(document.documentElement.classList.contains("fan-rotation-enabled"));
     for (const definition of metricCards) cards.get(definition.id).hidden = !settings.groups[definition.group] || settings.hidden.includes(definition.id) || !isVisible(definition.anchor);
     for (const definition of metricBadges) badges.get(definition.id).hidden = !settings.groups[definition.group] || !isVisible(definition.anchor);
     $("metric-layer").hidden = !isVisible(null) || ![...cards.values(), ...badges.values()].some(node => !node.hidden && getComputedStyle(node).display !== "none");
@@ -461,6 +481,7 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
     updateCharts();
   }
   function controls() {
+    for (const node of document.querySelectorAll('input[name="heat-view"]')) node.checked = node.value === heatView();
     for (const node of $("metric-group-controls").children) {
       node.setAttribute("aria-pressed", String(settings.groups[node.dataset.group]));
       node.title = `${settings.groups[node.dataset.group] ? "Hide" : "Show"} all ${metricGroups[node.dataset.group].label.toLowerCase()}`;
@@ -489,6 +510,13 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
   }
   $("metric-show-all").addEventListener("click", () => all(true));
   $("metric-hide-all").addEventListener("click", () => all(false));
+  for (const node of document.querySelectorAll('input[name="heat-view"]')) {
+    node.addEventListener("change", () => {
+      settings.airflow = node.value === "airflow";
+      settings.thermal = node.value === "thermal";
+      save(); updateVisibility();
+    });
+  }
   $("metrics-button").addEventListener("click", () => openPanel("layers"));
   $("close-metrics").addEventListener("click", () => closePopup($("metrics-dialog")));
   $("metric-reset-layout").addEventListener("click", () => { settings.positions = {}; save(); updateVisibility(); renderPanel(); });
@@ -730,6 +758,7 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
   controls(); updateVisibility();
   return {
     updateVisibility, layout: scheduleLayout, openPanel, frame, renderComponent, refresh: updateCharts,
+    setAirflowMotion: on => airflow?.motion(on),
     openComponent(part, binding) {
       const context = performanceContext(part, binding);
       if (context) openPanel(context.panel, context);
@@ -737,6 +766,6 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
     panelFor(part) {
       return performanceContext(part)?.panel ?? null;
     },
-    destroy() { clearInterval(timer); },
+    destroy() { clearInterval(timer); airflow?.destroy(); thermal?.destroy(); },
   };
 }
