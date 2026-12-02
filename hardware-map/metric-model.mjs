@@ -406,8 +406,8 @@ export const metricCards = [
 export const metricBadges = [
   { id: "temp-cpu", group: "temperatures", label: "CPU Tctl", anchor: "cpu", x: 991, y: 480, align: "end" },
   { id: "temp-gpu", group: "temperatures", label: "GPU", anchor: "gpu", x: 1100, y: 195 },
-  { id: "temp-board", group: "temperatures", label: "Board · AUXTIN1", anchor: "motherboard", x: 820, y: 610 },
-  { id: "temp-card", group: "temperatures", label: "Card side · SYSTIN", anchor: "motherboard", x: 860, y: 570 },
+  { id: "temp-board", group: "temperatures", label: "Board · AUXTIN1*", anchor: "motherboard", x: 820, y: 610 },
+  { id: "temp-card", group: "temperatures", label: "Card side · SYSTIN*", anchor: "motherboard", x: 860, y: 570 },
   { id: "temp-lan", group: "temperatures", label: "X550 die", anchor: "lan-controller", x: 1310, y: 338, align: "end" },
   { id: "temp-nvme-range", ids: ["temp-nvme0", "temp-nvme1"], group: "temperatures", label: "NVMe group*", anchor: "nvme-group", x: 958, y: 332 },
   { id: "temp-hdd-range", ids: demoDisks.filter(disk => disk.kind === "Physical HDD").map(disk => `temp-${disk.id}`), group: "temperatures", label: "HDD group*", anchor: "disk-bays", x: 185, y: 105 },
