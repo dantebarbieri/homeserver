@@ -116,9 +116,12 @@ class HTTPTests(unittest.TestCase):
         (self.web / "engine" / "index.mjs").write_text("export {};")
         (self.web / "engine" / "engine.test.mjs").write_text("test")
         (self.web / "engine" / "CONTRACT.md").write_text("doc")
+        (self.web / "microsoft").mkdir()
+        (self.web / "microsoft" / "index.html").write_text("<!doctype html><title>dto</title>")
         (base / "secret.html").write_text("secret")
         self.store = server.Store(base / "state", log=lambda message: None)
-        self.httpd = server.PlannerServer(("127.0.0.1", 0), self.store, self.web)
+        self.dto = server.Store(base / "state" / "microsoft", log=lambda message: None, schema_version=1)
+        self.httpd = server.PlannerServer(("127.0.0.1", 0), self.store, self.web, {server.DTO_API: self.dto})
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
 
@@ -211,6 +214,30 @@ class HTTPTests(unittest.TestCase):
                                    {"Origin": f"http://127.0.0.1:{port}", "Sec-Fetch-Site": "same-origin"})
         self.assertEqual(response.status, 200)
 
+    def test_microsoft_plan_is_stored_separately(self):
+        response, data = self.request("PUT", server.DTO_API, {"baseRevision": 0, "state": {"schemaVersion": 1, "owner": "dante"}})
+        self.assertEqual(response.status, 200, data)
+        self.assertEqual(json.loads(self.request("GET", server.DTO_API)[1])["state"]["owner"], "dante")
+        self.assertEqual(json.loads(self.request("GET", "/api/state")[1])["revision"], 0)
+        self.assertTrue((self.store.dir / "microsoft" / "state.json").exists())
+        self.assertFalse((self.store.dir / "state.json").exists())
+        response, data = self.request("PUT", "/api/state", {"baseRevision": 0, "state": state()})
+        self.assertEqual(response.status, 200, data)
+        self.assertEqual(self.dto.get()["revision"], 1)
+        response, _ = self.request("PUT", server.DTO_API, {"baseRevision": 1, "state": {"schemaVersion": 2}})
+        self.assertEqual(response.status, 422)
+        response, _ = self.request("POST", server.DTO_API, {})
+        self.assertEqual((response.status, response.getheader("Allow")), (405, "GET, HEAD, PUT"))
+        response, _ = self.request("PUT", "/api/microsoft/other", {"baseRevision": 0, "state": state()})
+        self.assertEqual((response.status, response.getheader("Allow")), (405, "GET, HEAD"))
+
+    def test_healthz_checks_every_plan(self):
+        self.dto.get()
+        (self.dto.dir / "state.json").write_text("{broken")
+        self.dto.loaded = False
+        response, _ = self.request("GET", "/healthz")
+        self.assertEqual(response.status, 503)
+
     def test_static_files_and_traversal(self):
         response, data = self.request("GET", "/")
         self.assertEqual((response.status, response.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
@@ -218,6 +245,8 @@ class HTTPTests(unittest.TestCase):
         response, _ = self.request("GET", "/engine/index.mjs")
         self.assertEqual(response.getheader("Content-Type"), "text/javascript; charset=utf-8")
         self.assertEqual(response.getheader("Cache-Control"), "no-cache")
+        response, data = self.request("GET", "/microsoft/")
+        self.assertEqual((response.status, data), (200, b"<!doctype html><title>dto</title>"))
         for path in ("/../secret.html", "/%2e%2e/secret.html", "/engine/..%2f..%2fsecret.html", "/.hidden.html",
                      "/engine/engine.test.mjs", "/engine/CONTRACT.md", "/engine%5c..%5c..%5csecret.html",
                      "/missing.html", "/api/other"):

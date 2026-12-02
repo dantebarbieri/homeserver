@@ -1,0 +1,415 @@
+// Microsoft DTO tracker: schema and pure calculations, no I/O. See DTO.md.
+// Imported directly (not through index.mjs) so its names stay separate from
+// the PwC forecast.
+import { MAX_DATE, addDays, addYears, daysInMonth, fromDays, isDate, isLeapYear, makeDate, nthWeekday, observed, parts, toDays, weekday } from "./dates.mjs";
+import { holidayMap, vacationDays } from "./forecast.mjs";
+import { checkCalendar, checkVacations, checker, holidaysFor, listOf, migrateVacation, newId, readDocument } from "./state.mjs";
+
+export const DTO_SCHEMA_VERSION = 1;
+// US salaried employees moved from accrued vacation to DTO on this date.
+export const DTO_START = "2023-01-16";
+export const DTO_TARGETS = Object.freeze(["legacy", "goal"]);
+export const DEFAULT_HIRE_DATE = "2022-08-01";
+
+const MAX_YEAR = Number(MAX_DATE.slice(0, 4));
+const round = (value) => {
+  const result = Math.round((value + Number.EPSILON * Math.sign(value)) * 100) / 100;
+  return Object.is(result, -0) ? 0 : result;
+};
+const yearLength = (year) => (isLeapYear(year) ? 366 : 365);
+
+// Reported pre-DTO US vacation schedule: one more week after every sixth
+// completed year. The 18-year tier is inferred. See docs/MICROSOFT-DTO.md.
+export function defaultTiers() {
+  return [[0, 120], [6, 160], [12, 200], [18, 240]].map(([afterYears, hoursPerYear]) => ({ id: newId("tier"), afterYears, hoursPerYear }));
+}
+
+// Estimated US Microsoft holidays: the ten on holidays.microsoft.com, with
+// weekend rules inferred from it (Saturday -> Friday, Sunday -> Monday; the
+// Christmas pair shifts together). Juneteenth is not a Microsoft holiday.
+export function dtoHolidayTemplate(year) {
+  const christmas = makeDate(year, 12, 25);
+  const day = weekday(christmas);
+  const [eve, xmas] = day === 6 ? [makeDate(year, 12, 23), makeDate(year, 12, 24)]
+    : day === 7 ? [makeDate(year, 12, 23), makeDate(year, 12, 26)]
+      : day === 1 ? [makeDate(year, 12, 22), christmas]
+        : [makeDate(year, 12, 24), christmas];
+  const thanksgiving = nthWeekday(year, 11, 4, 4);
+  const named = [
+    [observed(makeDate(year, 1, 1)), "New Year's Day"],
+    [observed(makeDate(year + 1, 1, 1)), "New Year's Day"],
+    [nthWeekday(year, 1, 1, 3), "Martin Luther King Jr. Day"],
+    [nthWeekday(year, 2, 1, 3), "Presidents' Day"],
+    [nthWeekday(year, 5, 1, -1), "Memorial Day"],
+    [observed(makeDate(year, 7, 4)), "Independence Day"],
+    [nthWeekday(year, 9, 1, 1), "Labor Day"],
+    [thanksgiving, "Thanksgiving Day"],
+    [addDays(thanksgiving, 1), "Day after Thanksgiving"],
+    [eve, "Christmas Eve"],
+    [xmas, "Christmas Day"],
+  ];
+  const seen = new Set();
+  return named
+    .filter(([date]) => date.startsWith(`${year}-`) && weekday(date) <= 5 && !seen.has(date) && seen.add(date))
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([date, name]) => ({ date, name, source: "template" }));
+}
+
+export function dtoHolidaysFor(settings, year) {
+  return holidaysFor(settings, year, dtoHolidayTemplate);
+}
+
+export function dtoDefaultSettings(today) {
+  const first = Math.min(parts(DEFAULT_HIRE_DATE).year, parts(today).year);
+  const years = [];
+  for (let year = first; year <= Math.min(MAX_YEAR, parts(today).year + 2); year += 1) years.push(year);
+  return {
+    hireDate: DEFAULT_HIRE_DATE,
+    legacyTiers: defaultTiers(),
+    legacyPersonalHours: 16,
+    legacyCarryoverHours: null,
+    goalHours: 200,
+    primaryTarget: "legacy",
+    hoursPerDay: 8,
+    workdays: [1, 2, 3, 4, 5],
+    holidays: years.flatMap(dtoHolidayTemplate),
+    estimateHolidays: true,
+    noHolidayYears: [],
+  };
+}
+
+export function dtoDefaultState(today) {
+  if (!isDate(today)) throw new RangeError("dtoDefaultState needs today as YYYY-MM-DD");
+  return { schemaVersion: DTO_SCHEMA_VERSION, settings: dtoDefaultSettings(today), vacations: [] };
+}
+
+export function dtoMigrate(raw, today) {
+  const state = readDocument(raw, DTO_SCHEMA_VERSION);
+  if (state === null) return dtoDefaultState(today);
+  const settings = { ...dtoDefaultSettings(today), ...(state.settings && typeof state.settings === "object" ? state.settings : {}) };
+  return {
+    schemaVersion: DTO_SCHEMA_VERSION,
+    settings: {
+      ...settings,
+      legacyTiers: listOf(settings.legacyTiers).map((item) => ({ ...item, id: item?.id ?? newId("tier") })),
+      holidays: listOf(settings.holidays).map((item) => ({ source: "user", ...item })),
+    },
+    vacations: listOf(state.vacations).map(migrateVacation),
+  };
+}
+
+// Returns { ok, errors: [{ path, message }] }. Never throws.
+export function dtoValidate(state) {
+  if (!state || typeof state !== "object") return { ok: false, errors: [{ path: "", message: "State must be an object" }] };
+  const c = checker();
+  if (state.schemaVersion !== DTO_SCHEMA_VERSION) c.fail("schemaVersion", `Must be ${DTO_SCHEMA_VERSION}`);
+  const s = state.settings;
+  if (!s || typeof s !== "object") c.fail("settings", "Required");
+  else {
+    c.date(s.hireDate, "settings.hireDate");
+    const tiers = c.array(s.legacyTiers, "settings.legacyTiers");
+    c.unique(tiers, "settings.legacyTiers");
+    const after = new Set();
+    tiers.forEach((tier, i) => {
+      if (!Number.isInteger(tier?.afterYears) || tier.afterYears < 0 || tier.afterYears > 60) c.fail(`settings.legacyTiers[${i}].afterYears`, "Whole years 0-60");
+      else if (after.has(tier.afterYears)) c.fail(`settings.legacyTiers[${i}].afterYears`, "Duplicate year");
+      after.add(tier?.afterYears);
+      c.hours(tier?.hoursPerYear, `settings.legacyTiers[${i}].hoursPerYear`);
+    });
+    if (Array.isArray(s.legacyTiers) && !after.has(0)) c.fail("settings.legacyTiers", "Needs a tier starting at 0 years");
+    c.hours(s.legacyPersonalHours, "settings.legacyPersonalHours");
+    c.hours(s.legacyCarryoverHours, "settings.legacyCarryoverHours", { allowNull: true });
+    c.hours(s.goalHours, "settings.goalHours");
+    if (!DTO_TARGETS.includes(s.primaryTarget)) c.fail("settings.primaryTarget", DTO_TARGETS.join(" or "));
+    checkCalendar(s, c);
+  }
+  checkVacations(state.vacations, c);
+  return { ok: c.errors.length === 0, errors: c.errors };
+}
+
+export function dtoHolidayMap(settings) {
+  return holidayMap(settings, (year) => dtoHolidaysFor(settings, year));
+}
+
+// Hours a trip costs, day by day. Weekends and holidays cost nothing unless a
+// per-day override says otherwise.
+export function dtoTripDays(vacation, settings, holidays = dtoHolidayMap(settings)) {
+  return vacationDays(vacation, settings, holidays);
+}
+
+// Anniversaries completed on `date` (0 before the first one).
+export function completedYears(hireDate, date) {
+  if (date < hireDate) return 0;
+  let years = parts(date).year - parts(hireDate).year;
+  if (addYears(hireDate, years) > date) years -= 1;
+  return Math.max(0, years);
+}
+
+export function tierOn(settings, date) {
+  const years = completedYears(settings.hireDate, date);
+  return [...settings.legacyTiers].sort((a, b) => a.afterYears - b.afterYears)
+    .reduce((best, tier) => (tier.afterYears <= years ? tier : best), { afterYears: 0, hoursPerYear: 0 });
+}
+
+// Old-policy vacation credits from the hire date through `through`: on the
+// 15th and the last day of each month at the tier rate / 24. The pay period
+// that contains the hire date is prorated by the days employed.
+export function legacyCredits(settings, through) {
+  const hire = settings.hireDate;
+  const credits = [];
+  if (through < hire) return credits;
+  let { year, month } = parts(hire);
+  for (;;) {
+    for (const [first, last] of [[1, 15], [16, daysInMonth(year, month)]]) {
+      const date = makeDate(year, month, last);
+      if (date < hire) continue;
+      if (date > through) return credits;
+      const start = makeDate(year, month, first);
+      const share = hire > start ? (toDays(date) - toDays(hire) + 1) / (last - first + 1) : 1;
+      credits.push({ date, hours: (tierOn(settings, date).hoursPerYear / 24) * share });
+    }
+    month += 1;
+    if (month > 12) { month = 1; year += 1; }
+  }
+}
+
+// Days employed in a calendar year, from the hire date on.
+function employedDays(hireDate, year) {
+  const start = makeDate(year, 1, 1), end = makeDate(year, 12, 31);
+  if (hireDate > end) return 0;
+  return toDays(end) - toDays(hireDate > start ? hireDate : start) + 1;
+}
+
+function personalGrant(settings, year) {
+  const days = employedDays(settings.hireDate, year);
+  if (!days) return null;
+  const date = settings.hireDate > makeDate(year, 1, 1) ? settings.hireDate : makeDate(year, 1, 1);
+  return { date, hours: (settings.legacyPersonalHours * days) / yearLength(year) };
+}
+
+function policyFor(settings, year) {
+  if (makeDate(year, 12, 31) < DTO_START) return "legacy";
+  if (makeDate(year, 1, 1) >= DTO_START || settings.hireDate >= DTO_START) return "dto";
+  return "mixed";
+}
+
+const tripName = (vacation) => vacation.label?.trim() || `Trip ${vacation.start}`;
+
+// Day-by-day facts shared by the summary and the chart series.
+function ledger(state, today) {
+  const s = state.settings;
+  const holidays = dtoHolidayMap(s);
+  const hireYear = parts(s.hireDate).year;
+  const todayYear = parts(today).year;
+  const lastYear = Math.min(MAX_YEAR, Math.max(hireYear, todayYear + 1, ...state.vacations.map((v) => parts(v.end).year)));
+  const usage = new Map();
+  const covered = new Map();
+  const trips = state.vacations.map((vacation) => {
+    const cost = dtoTripDays(vacation, s, holidays);
+    const years = {};
+    let counted = 0, beforeHire = 0, estimatedHolidays = 0;
+    for (const day of cost.days) {
+      if (!covered.has(day.date)) covered.set(day.date, []);
+      covered.get(day.date).push(vacation.id);
+      if (day.holidayEstimated) estimatedHolidays += 1;
+      if (!day.hours) continue;
+      if (day.date < s.hireDate) { beforeHire += day.hours; continue; }
+      const kind = day.date <= today ? "taken" : vacation.status;
+      const entry = usage.get(day.date) ?? { taken: 0, booked: 0, tentative: 0 };
+      entry[kind] += day.hours;
+      usage.set(day.date, entry);
+      const year = day.date.slice(0, 4);
+      years[year] = round((years[year] ?? 0) + day.hours);
+      counted += day.hours;
+    }
+    return {
+      id: vacation.id, label: vacation.label, start: vacation.start, end: vacation.end, status: vacation.status,
+      kind: vacation.kind, linkId: vacation.linkId ?? null, hours: round(counted), workdays: cost.workdays,
+      years, beforeHireHours: round(beforeHire), estimatedHolidays,
+      when: vacation.end <= today ? "past" : vacation.start <= today ? "now" : "future",
+    };
+  });
+  const credits = new Map();
+  for (const credit of legacyCredits(s, makeDate(lastYear, 12, 31))) credits.set(credit.date, credit.hours);
+  const grants = new Map();
+  for (let year = hireYear; year <= lastYear; year += 1) {
+    const grant = personalGrant(s, year);
+    if (grant) grants.set(grant.date, grant.hours);
+  }
+  return { holidays, hireYear, todayYear, lastYear, usage, covered, trips, credits, grants };
+}
+
+// Yearly totals against both targets, the trailing 12 months, and what the
+// old policy's balance would have been. See DTO.md for the output shape.
+export function dtoSummary(state, { today } = {}) {
+  if (!isDate(today)) throw new RangeError("dtoSummary needs today as YYYY-MM-DD");
+  const check = dtoValidate(state);
+  if (!check.ok) return { ok: false, errors: check.errors };
+  const s = state.settings;
+  const L = ledger(state, today);
+  const rows = new Map();
+  for (let year = L.hireYear; year <= L.lastYear; year += 1) {
+    const employed = employedDays(s.hireDate, year);
+    rows.set(year, {
+      year, policy: policyFor(s, year), employedDays: employed,
+      legacyVacationHours: 0, legacyPersonalHours: personalGrant(s, year)?.hours ?? 0,
+      goalHours: (s.goalHours * employed) / yearLength(year),
+      takenHours: 0, bookedHours: 0, tentativeHours: 0, openWorkdays: 0,
+      forfeitedHours: 0, balanceEnd: 0, lowestBalance: null,
+    });
+  }
+  // Old-policy balance: personal days are used first and lapse at year end;
+  // vacation above the carryover limit is forfeited on Dec 31.
+  let bank = 0, personal = 0, balanceToday = 0;
+  const first = toDays(makeDate(L.hireYear, 1, 1)), last = toDays(makeDate(L.lastYear, 12, 31)), todayN = toDays(today);
+  for (let n = first; n <= last; n += 1) {
+    const date = fromDays(n);
+    const row = rows.get(parts(date).year);
+    const credit = L.credits.get(date) ?? 0;
+    row.legacyVacationHours += credit;
+    bank += credit;
+    if (L.grants.has(date)) personal = L.grants.get(date);
+    const used = L.usage.get(date);
+    if (used) {
+      row.takenHours += used.taken; row.bookedHours += used.booked; row.tentativeHours += used.tentative;
+      const hours = used.taken + used.booked + used.tentative;
+      const fromPersonal = Math.min(personal, hours);
+      personal -= fromPersonal;
+      bank -= hours - fromPersonal;
+    }
+    if (date >= s.hireDate && (row.lowestBalance === null || bank + personal < row.lowestBalance.hours)) {
+      row.lowestBalance = { date, hours: bank + personal };
+    }
+    if (n > todayN && s.workdays.includes(weekday(date)) && !L.holidays.has(date) && !L.covered.has(date) && date >= s.hireDate) row.openWorkdays += 1;
+    if (n === todayN) balanceToday = bank + personal;
+    if (date.endsWith("-12-31")) {
+      const cap = s.legacyCarryoverHours ?? tierOn(s, date).hoursPerYear;
+      row.forfeitedHours = personal + Math.max(0, bank - cap);
+      bank = Math.min(bank, cap);
+      personal = 0;
+      row.balanceEnd = bank;
+    }
+  }
+  const years = [...rows.values()].map((row) => {
+    const legacyHours = row.legacyVacationHours + row.legacyPersonalHours;
+    const target = s.primaryTarget === "goal" ? row.goalHours : legacyHours;
+    const planned = row.takenHours + row.bookedHours;
+    const total = planned + row.tentativeHours;
+    return {
+      ...row,
+      legacyVacationHours: round(row.legacyVacationHours), legacyPersonalHours: round(row.legacyPersonalHours),
+      legacyHours: round(legacyHours), goalHours: round(row.goalHours), targetHours: round(target),
+      takenHours: round(row.takenHours), bookedHours: round(row.bookedHours), tentativeHours: round(row.tentativeHours),
+      plannedHours: round(planned), totalHours: round(total),
+      leftHours: round(Math.max(0, target - total)), leftWithoutTentativeHours: round(Math.max(0, target - planned)),
+      overHours: round(Math.max(0, total - target)), openHours: round(row.openWorkdays * s.hoursPerDay),
+      goalLeftHours: round(Math.max(0, row.goalHours - total)), legacyLeftHours: round(Math.max(0, legacyHours - total)),
+      forfeitedHours: round(row.forfeitedHours), balanceEnd: round(row.balanceEnd),
+      lowestBalance: row.lowestBalance && { date: row.lowestBalance.date, hours: round(row.lowestBalance.hours) },
+    };
+  });
+  const current = years.find((row) => row.year === L.todayYear) ?? null;
+  const pace = current && paceToDate(s, L, today);
+  const trailing = trailingYear(s, L, today);
+  const tiers = [...s.legacyTiers].sort((a, b) => a.afterYears - b.afterYears);
+  const nextTier = tiers.map((tier) => ({ date: addYears(s.hireDate, tier.afterYears), hoursPerYear: tier.hoursPerYear, afterYears: tier.afterYears }))
+    .find((tier) => tier.date > today && tier.afterYears > 0) ?? null;
+  const tierToday = tierOn(s, today < s.hireDate ? s.hireDate : today);
+  return {
+    ok: true, today, hireDate: s.hireDate, primaryTarget: s.primaryTarget, hoursPerDay: s.hoursPerDay,
+    years, current, pace, trailing,
+    legacy: {
+      tierToday: { afterYears: tierToday.afterYears, hoursPerYear: tierToday.hoursPerYear },
+      nextTier, balanceToday: round(balanceToday),
+      carryoverHours: s.legacyCarryoverHours ?? tierToday.hoursPerYear,
+    },
+    trips: L.trips,
+    warnings: warnings(state, L, today, current),
+  };
+}
+
+function paceToDate(s, L, today) {
+  const year = L.todayYear;
+  const start = makeDate(year, 1, 1);
+  let legacy = 0, taken = 0;
+  for (const [date, hours] of L.credits) if (date >= start && date <= today) legacy += hours;
+  for (const [date, hours] of L.grants) if (date >= start && date <= today) legacy += hours;
+  for (const [date, used] of L.usage) if (date >= start && date <= today) taken += used.taken;
+  const from = s.hireDate > start ? s.hireDate : start;
+  const days = today < from ? 0 : toDays(today) - toDays(from) + 1;
+  return { legacyHours: round(legacy), goalHours: round((s.goalHours * days) / yearLength(year)), takenHours: round(taken) };
+}
+
+// The 12 months ending today: hours taken against the same span of each target.
+function trailingYear(s, L, today) {
+  const from = addDays(addYears(today, -1), 1);
+  const start = from > s.hireDate ? from : s.hireDate;
+  const days = today < start ? 0 : toDays(today) - toDays(start) + 1;
+  const span = toDays(today) - toDays(from) + 1;
+  let taken = 0, legacy = 0;
+  for (const [date, used] of L.usage) if (date >= from && date <= today) taken += used.taken;
+  for (const [date, hours] of L.credits) if (date >= from && date <= today) legacy += hours;
+  return {
+    from, to: today, takenHours: round(taken),
+    goalHours: round((s.goalHours * days) / span),
+    legacyHours: round(legacy + (s.legacyPersonalHours * days) / span),
+  };
+}
+
+function warnings(state, L, today, current) {
+  const list = [];
+  const byId = new Map(state.vacations.map((v) => [v.id, v]));
+  for (const trip of L.trips) {
+    const name = tripName(byId.get(trip.id));
+    if (trip.status === "tentative" && trip.start <= today) {
+      list.push({ severity: "warning", kind: "past-tentative", vacationId: trip.id,
+        message: `${name} has started but is still tentative. Its past days count as taken. Mark it booked, or delete it if it didn't happen.` });
+    }
+    if (trip.beforeHireHours) {
+      list.push({ severity: "warning", kind: "before-hire", vacationId: trip.id,
+        message: `${trip.beforeHireHours} h of ${name} fall before your hire date and aren't counted.` });
+    }
+  }
+  const sorted = [...state.vacations].sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+  for (let i = 0; i < sorted.length; i += 1) {
+    for (let j = i + 1; j < sorted.length && sorted[j].start <= sorted[i].end; j += 1) {
+      list.push({ severity: "warning", kind: "overlap", vacationIds: [sorted[i].id, sorted[j].id],
+        message: `${tripName(sorted[i])} and ${tripName(sorted[j])} overlap, so shared days are counted twice.` });
+    }
+  }
+  if (current && current.leftHours > current.openHours) {
+    list.push({ severity: "critical", kind: "not-enough-days",
+      message: `There aren't enough open workdays left in ${current.year} to reach the target. You'd need ${current.leftHours} h but only ${current.openHours} h of workdays remain.` });
+  }
+  return list;
+}
+
+// Cumulative hours through each day of one year, for the chart. Taken stops
+// at today; planned (booked) and possible (with tentative) start there.
+export function dtoYearSeries(state, year, { today } = {}) {
+  if (!isDate(today)) throw new RangeError("dtoYearSeries needs today as YYYY-MM-DD");
+  const s = state.settings;
+  const L = ledger(state, today);
+  const employedFrom = s.hireDate;
+  const total = yearLength(year);
+  const series = [];
+  let taken = 0, planned = 0, possible = 0, legacy = 0, employed = 0;
+  for (let n = toDays(makeDate(year, 1, 1)), end = toDays(makeDate(year, 12, 31)); n <= end; n += 1) {
+    const date = fromDays(n);
+    const used = L.usage.get(date) ?? { taken: 0, booked: 0, tentative: 0 };
+    taken += used.taken;
+    planned += used.taken + used.booked;
+    possible += used.taken + used.booked + used.tentative;
+    legacy += (L.credits.get(date) ?? 0) + (L.grants.get(date) ?? 0);
+    if (date >= employedFrom) employed += 1;
+    const holiday = L.holidays.get(date) ?? null;
+    series.push({
+      date, taken: date <= today ? round(taken) : null,
+      planned: date >= today ? round(planned) : null, possible: date >= today ? round(possible) : null,
+      legacy: round(legacy), goal: round((s.goalHours * employed) / total),
+      holiday, holidaySource: holiday === null ? null : L.holidays.source(date),
+      trips: L.covered.get(date) ?? [],
+    });
+  }
+  return series;
+}

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Vacation Planner state + static server. Standard library only.
 
-One shared JSON document, saved atomically with an integer revision for
-optimistic concurrency and rolling backups. The forecast runs in the browser.
+One JSON document per plan (PwC at /api/state, Microsoft DTO at
+/api/microsoft/state), each saved atomically with an integer revision for
+optimistic concurrency and rolling backups. The forecasts run in the browser.
 """
 
 import argparse
@@ -23,7 +24,10 @@ from urllib.parse import unquote, urlsplit
 MAX_BODY = 1024 * 1024
 MAX_FILE = 8 * 1024 * 1024
 MAX_DEPTH = 64  # State nests ~5 deep; deep input can overflow small (musl) thread stacks in json.
-SCHEMA_VERSION = 1  # Newest state schema this build's engine understands.
+SCHEMA_VERSION = 1  # Newest PwC state schema this build's engine understands.
+DTO_SCHEMA_VERSION = 1  # Newest Microsoft DTO state schema (web/engine/dto.mjs).
+PWC_API = "/api/state"
+DTO_API = "/api/microsoft/state"
 KEEP_REVISIONS = 200
 KEEP_DAILY = 120
 STATIC_TYPES = {
@@ -129,8 +133,9 @@ def read_limited(path):
 class Store:
     """state.json plus backups/rev-NNNNNNNN.json and daily/YYYY-MM-DD.json."""
 
-    def __init__(self, state_dir, clock=time.time, log=None):
+    def __init__(self, state_dir, clock=time.time, log=None, schema_version=None):
         self.dir = Path(state_dir)
+        self.schema_version = SCHEMA_VERSION if schema_version is None else schema_version
         self.file = self.dir / "state.json"
         self.backups = self.dir / "backups"
         self.daily = self.dir / "daily"
@@ -197,8 +202,8 @@ class Store:
 
     def put(self, base_revision, state, user=None):
         version = check_state(state)
-        if version > SCHEMA_VERSION:
-            raise APIError(422, f"State schema {version} is newer than this server supports ({SCHEMA_VERSION})")
+        if version > self.schema_version:
+            raise APIError(422, f"State schema {version} is newer than this server supports ({self.schema_version})")
         with self.lock:
             doc = self._load()
             current = doc["revision"] if doc else 0
@@ -269,7 +274,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()")
         self.send_header("Content-Security-Policy", CSP)
         if status == 405:
-            self.send_header("Allow", "GET, HEAD, PUT" if urlsplit(self.path).path == "/api/state" else "GET, HEAD")
+            self.send_header("Allow", "GET, HEAD, PUT" if urlsplit(self.path).path in self.server.stores else "GET, HEAD")
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
@@ -309,11 +314,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self):
         path = urlsplit(self.path).path
-        store = self.server.store
-        if path == "/api/state":
-            self.respond(200, store.get())
+        stores = self.server.stores
+        if path in stores:
+            self.respond(200, stores[path].get())
         elif path == "/healthz":
-            store.healthy()
+            for store in stores.values():
+                store.healthy()
             self.respond(200, {"ok": True})
         elif path.startswith("/api/"):
             raise APIError(404, "Not found")
@@ -347,7 +353,8 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(200, raw, STATIC_TYPES[suffix], cache="no-store" if suffix == ".html" else "no-cache")  # Authenticated pages are never stored.
 
     def _put(self):
-        if urlsplit(self.path).path != "/api/state":
+        store = self.server.stores.get(urlsplit(self.path).path)
+        if store is None:
             raise APIError(405, "Method not allowed")
         origin = self.headers.get("Origin")
         host = self.headers.get("Host", "")
@@ -383,15 +390,17 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError(400, str(error)) from None
         user = self.headers.get("Remote-User")
         user = user if user and USER.fullmatch(user) else None
-        self.respond(200, self.server.store.put(body["baseRevision"], body["state"], user))
+        self.respond(200, store.put(body["baseRevision"], body["state"], user))
 
 
 class PlannerServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
     request_queue_size = 16
 
-    def __init__(self, address, store, web_root):
+    def __init__(self, address, store, web_root, extra_stores=None):
+        """store serves /api/state; extra_stores maps other API paths to their stores."""
         self.store, self.web_root = store, Path(web_root).resolve()
+        self.stores = {PWC_API: store, **(extra_stores or {})}
         self.workers = threading.BoundedSemaphore(16)
         if ":" in address[0]:
             self.address_family = socket.AF_INET6
@@ -427,11 +436,13 @@ def main():
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
     store = Store(args.state_dir)
-    try:
-        store.get()
-    except APIError as error:
-        store.log(error.message)  # Keep serving so /healthz reports it.
-    with PlannerServer((args.host, args.port), store, args.web_root) as server:
+    dto = Store(Path(args.state_dir) / "microsoft", schema_version=DTO_SCHEMA_VERSION)
+    for plan in (store, dto):
+        try:
+            plan.get()
+        except APIError as error:
+            plan.log(f"{plan.dir}: {error.message}")  # Keep serving so /healthz reports it.
+    with PlannerServer((args.host, args.port), store, args.web_root, {DTO_API: dto}) as server:
         server.serve_forever()
 
 

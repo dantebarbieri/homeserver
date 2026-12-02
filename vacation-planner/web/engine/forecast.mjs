@@ -60,14 +60,15 @@ export function accrualSchedule(settings, after, through) {
 }
 
 // Date -> name, filled one year at a time (stored, or estimated from the template).
-function holidayMap(settings) {
+// `forYear` lets another calendar (Microsoft) supply its own holidays.
+export function holidayMap(settings, forYear = (year) => holidaysFor(settings, year)) {
   const names = new Map();
   const loaded = new Set();
   const load = (date) => {
     const year = Number(date.slice(0, 4));
     if (loaded.has(year)) return;
     loaded.add(year);
-    for (const holiday of holidaysFor(settings, year)) names.set(holiday.date, holiday);
+    for (const holiday of forYear(year)) names.set(holiday.date, holiday);
   };
   return {
     get: (date) => { load(date); return names.get(date)?.name; },

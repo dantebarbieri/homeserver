@@ -188,14 +188,20 @@ fields listed below.
 
 Same origin, behind Authelia; no CORS. JSON bodies are UTF-8.
 
+The server keeps one independent document per plan: `/api/state` is the PwC
+plan (this schema) and `/api/microsoft/state` is the Microsoft DTO plan
+(`DTO.md`, its own `schemaVersion` 1). Both behave as below, with separate
+revisions, history and backups. Linked trips are written by the browser, one
+plan at a time; the server never edits one plan because of the other.
+
 | Request | Response |
 |---|---|
-| `GET /api/state` | `200 { revision, savedAt, savedBy, state }`. Before the first save: `revision: 0`, `savedAt`, `savedBy` and `state` are `null` |
+| `GET /api/state` (or `/api/microsoft/state`) | `200 { revision, savedAt, savedBy, state }`. Before the first save: `revision: 0`, `savedAt`, `savedBy` and `state` are `null` |
 | `PUT /api/state` with `Content-Type: application/json` and `{ baseRevision, state }` | `200 { revision, savedAt, savedBy }`, where `revision = baseRevision + 1` |
 | | `409 { error, revision, savedAt, savedBy, state }` if `baseRevision` isn't the current revision (someone else saved first: show their state, then reapply or discard local edits), or if the stored state has a newer `schemaVersion` than the one sent (reload the page) |
 | | `400` invalid JSON or shape (body must be exactly `{ baseRevision, state }`; `state` an object with an integer `schemaVersion` ≥ 1), `403` cross-site `Origin` / `Sec-Fetch-Site`, `411` no `Content-Length`, `413` body over 1 MiB, `415` wrong content type, `422` `schemaVersion` newer than the server supports |
 | any | `503 { error }` when stored state is unreadable and no backup could be restored, or the state directory isn't writable; `404` unknown path; `405` other methods |
-| `GET /healthz` | `200 { ok: true }` when the state directory is writable and readable, else `503` |
+| `GET /healthz` | `200 { ok: true }` when every plan's state directory is writable and readable, else `503` |
 
 Error bodies are always `{ error: string, ... }`.
 

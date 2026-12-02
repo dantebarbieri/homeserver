@@ -40,9 +40,23 @@ test("holiday template observes weekend holidays and covers both shutdown weeks"
   assert.equal(dates.get("2026-11-27"), "Day after Thanksgiving");
   assert.equal(dates.get("2026-12-25"), "Christmas Day");
   assert.equal(dates.get("2026-12-31"), "December firmwide shutdown");
+  assert.equal(dates.has("2026-12-24"), false); // PwC works Christmas Eve
   assert.equal(dates.has("2026-12-26"), false); // Saturday
   assert.ok([...dates.keys()].every((d) => weekday(d) <= 5 && d.startsWith("2026-")));
   assert.ok(holidayTemplate(2027).every((h) => h.source === "template"));
+  // Christmas 2027 is a Saturday, so it is observed on Friday Dec 24.
+  assert.equal(new Map(holidayTemplate(2027).map((h) => [h.date, h.name])).get("2027-12-24"), "Christmas Day");
+});
+
+test("migration drops stale template Dec 24 shutdown days but keeps user entries", () => {
+  const state = defaultState("2026-11-30");
+  state.settings.holidays = [
+    { date: "2026-12-24", name: "December firmwide shutdown", source: "template" },
+    { date: "2027-12-24", name: "Christmas Day", source: "template" },
+    { date: "2028-12-24", name: "December firmwide shutdown", source: "user" },
+    { date: "2026-12-28", name: "December firmwide shutdown", source: "template" },
+  ];
+  assert.deepEqual(migrate(state, "2026-11-30").settings.holidays.map((h) => h.date), ["2027-12-24", "2028-12-24", "2026-12-28"]);
 });
 
 test("vacation hours skip weekends and holidays and honour per-day and total overrides", () => {
