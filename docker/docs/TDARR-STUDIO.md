@@ -17,7 +17,8 @@ A copied-file acceptance run on this actual node pair passed encoding,
 publication, full decode, accented paths, module-hash verification and cache
 cleanup before release. The first production episode was then observed encoding
 on No-Face. Clean node restart and guarded controller recreation passed; a
-mid-encode node loss, dead-tunnel recovery and cold boot were **not** exercised.
+mid-encode node loss and cold boot were **not** exercised. An unplanned calcifer
+restart later showed the tunnel and node recovering on their own.
 See the [acceptance record and operational follow-ups](#open-checks-before-cutover).
 
 ## Goal
@@ -555,6 +556,17 @@ Remaining operational checks, not claimed as tested by this rollout:
 - Mid-encode node loss, dead SSH/SMB transport and recovery of orphaned cache
   directories. The Mac remains read-only on originals and Linux still refuses
   invalid or incomplete handovers; do not bypass those checks to recover a job.
+  Whole-transport recovery has been observed once, unplanned. On 2026-11-29
+  calcifer's sshd refused connections from 19:14 and its controller restarted
+  at about 19:19:46. The Studio's tunnel ssh exited at once. Its relaunch was
+  refused at 19:14:03 but, with no `ConnectTimeout`, macOS held that connect
+  "waiting" for 373 s; it exited at 19:20:15 and the next attempt connected
+  immediately. `ConnectTimeout 10` was then added to
+  [`studio-transfer-ssh.conf`](../../macos/studio-transfer-ssh.conf).
+  Meanwhile the node session failed its SMB mounts and respawned every ~30 s.
+  The session launched at 19:19:54 mounted both shares once the tunnel was
+  back and started the node at 19:20:26, with no manual step. Whether an
+  encode was in flight, and what happened to it, was not recorded.
 - Cold boot and FileVault unlocking. Automatic resume was verified for a node
   restart, not a power loss.
 - Sustained thermal/noise tuning beyond the conservative one-worker,
