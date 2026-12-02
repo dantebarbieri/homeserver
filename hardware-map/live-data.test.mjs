@@ -143,6 +143,8 @@ test("live inventory replaces provisional NVMe card bindings without depending o
   };
   applyLiveSnapshot(data);
   const card = metricCards.find(item => item.id === "nvme-root");
+  assert.equal(metricBadges.find(item => item.id === "temp-nvme-range").label, "NVMe group*");
+  assert.equal(metricBadges.find(item => item.id === "temp-hdd-range").label, "HDD group*");
   assert.equal(card.anchor, "drive-M2_2");
   assert.equal(card.device, "nvme9n1");
   assert.match(card.label, /provisional/);
@@ -167,4 +169,24 @@ test("live inventory replaces provisional NVMe card bindings without depending o
   assert.equal(card.device, undefined);
   assert.equal(card.anchor, "nvme-group");
   assert.match(card.label, /unavailable/);
+});
+
+test("live group badges drop the uncertainty marker only when every expected drive is confirmed", async () => {
+  const { applyLiveSnapshot, metricBadges } = await import("./metric-model.mjs?confirmed-group-badges-test");
+  const disks = [
+    { id: "nvme0n1", kind: "nvme", role: "root", slot: "M2_2", mapping: "confirmed" },
+    { id: "nvme1n1", kind: "nvme", role: "cache", slot: "M2_1", mapping: "confirmed" },
+    ...Array.from({ length: 12 }, (_, index) => ({
+      id: `sd${String.fromCharCode(97 + index)}`, kind: "hdd", slot: `cage-${Math.floor(index / 4) + 1}-bay-${index % 4 + 1}`, mapping: "confirmed",
+    })),
+  ];
+  const data = { inventory: { disks } };
+  applyLiveSnapshot(data);
+  assert.equal(metricBadges.find(item => item.id === "temp-nvme-range").label, "NVMe group");
+  assert.equal(metricBadges.find(item => item.id === "temp-hdd-range").label, "HDD group");
+
+  disks[11].mapping = "provisional";
+  applyLiveSnapshot(data);
+  assert.equal(metricBadges.find(item => item.id === "temp-nvme-range").label, "NVMe group");
+  assert.equal(metricBadges.find(item => item.id === "temp-hdd-range").label, "HDD group*");
 });
