@@ -1,4 +1,5 @@
 import { bayStickers, caseBounds, degrees, neutral, paintGrid, ramp, rgb, svgNode } from "./airflow.mjs";
+import { boardThermistors } from "./metric-model.mjs";
 import { driveIds } from "./relations.mjs";
 
 // NVMe temperatures only count when inventory confirms which M.2 socket holds the device.
@@ -48,6 +49,8 @@ const parts = [
   ["lan-controller", "X550", () => "Die diode"],
   ["drive-M2_1", "M.2 1", device => device ? `${device} composite` : "Socket unconfirmed"],
   ["drive-M2_2", "M.2 2", device => device ? `${device} composite` : "Socket unconfirmed"],
+  ["temp-board", "Board*", () => "AUXTIN1 · estimated spot"],
+  ["temp-card", "Card side*", () => "SYSTIN · guessed spot"],
 ];
 
 export function createThermalLayer(scene, panel) {
@@ -57,6 +60,8 @@ export function createThermalLayer(scene, panel) {
   const image = svgNode("image", { class: "thermal-image", preserveAspectRatio: "none" }, clipped);
   const stickers = bayStickers(scene, clipped, value => Number.isFinite(value) ? "#f4f8fb" : neutral);
   const box = id => {
+    const spot = boardThermistors.find(item => item.id === id);
+    if (spot) return { id, x: spot.x - 12, y: spot.y - 12, width: 24, height: 24 };
     const { x, y, width, height } = scene.querySelector(`.hardware-part[data-id="${id}"]`).getBBox();
     return { id, x, y, width, height };
   };
@@ -86,12 +91,13 @@ export function createThermalLayer(scene, panel) {
       panel.hidden = !on;
     },
     destroy() { layer.remove(); },
-    update({ cpu, gpu, lan, nvme, cages }, provenance) {
-      const signature = JSON.stringify([cpu, gpu, lan, nvme, cages, provenance]);
+    update({ cpu, gpu, lan, nvme, board, card, cages }, provenance) {
+      const signature = JSON.stringify([cpu, gpu, lan, nvme, board, card, cages, provenance]);
       if (lastReadings === signature) return;
       lastReadings = signature;
       const bays = cages.flatMap(cage => cage.bays);
-      const readings = [cpu, gpu, lan, ...nvme.map(item => item.value), ...bays];
+      const partReadings = [cpu, gpu, lan, ...nvme.map(item => item.value), board, card];
+      const readings = [...partReadings, ...bays];
       const sources = shapes.map((shape, i) => ({ ...shape, value: readings[i] }));
       const range = thermalRange(readings);
       if (range) {
@@ -117,13 +123,13 @@ export function createThermalLayer(scene, panel) {
       }
 
       const nvmeDevices = nvme.map(item => item.device);
-      [cpu, gpu, lan, nvme[0].value, nvme[1].value].forEach((value, i) => {
+      partReadings.forEach((value, i) => {
         cells[i][0].textContent = parts[i][2](nvmeDevices[i - 3]);
         cells[i][1].textContent = degrees(value);
       });
       cages.forEach((cage, i) => {
-        cells[5 + i][0].textContent = `SMART mean · ${cage.count}/4 bays`;
-        cells[5 + i][1].textContent = degrees(cage.value);
+        cells[parts.length + i][0].textContent = `SMART mean · ${cage.count}/4 bays`;
+        cells[parts.length + i][1].textContent = degrees(cage.value);
       });
       const name = hottest && (parts.find(([id]) => id === hottest.id)?.[1] ?? `Cage ${hottest.id.match(/cage-(\d)/)[1]} bay ${hottest.id.match(/bay-(\d)/)[1]}`);
       panel.querySelector(".thermal-source").textContent = provenance;

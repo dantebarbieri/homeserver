@@ -42,14 +42,15 @@
       </section>
       <details id="airflow-key" class="airflow-key panel" hidden>
         <summary><strong>Airflow over a heat field <span class="airflow-source metric-provenance"></span></strong>
-          <span>Estimated drive heat carried downstream, not air temperature</span><span class="airflow-scale">≤25 °C <i></i> ≥55 °C</span>
+          <span>Estimated drive and board heat carried downstream, not air temperature</span><span class="airflow-scale">≤25 °C <i></i> ≥55 °C</span>
           <span>Cage means <b class="airflow-means"></b> · Drive detail</span></summary>
         <div class="airflow-detail">
           <table><caption>Drive face · internal SMART °C</caption>
             <thead><tr><th scope="col">Position</th><th scope="col">Cage 1</th><th scope="col">Cage 2</th><th scope="col">Cage 3</th></tr></thead><tbody></tbody></table>
           <div><p class="airflow-delta"></p><p class="airflow-coverage"></p><p class="airflow-refs"></p><p class="airflow-rate"></p>
-            <p>The colour spreads each drive and X550 reading downstream along the assumed flow and fades with distance. It is an illustration, not measured air temperature or a fluid simulation. Blue is cooler; red is hotter. Clear areas have no upstream reading.</p>
-            <p>White trails show the assumed direction: case fans blow front to rear, the CPU cooler blows from the PSU toward the GPU, and the GPU intake faces the HBA. Trail speed is not measured airspeed. CPU, GPU and NVMe temperatures do not colour the field. Only confirmed live bays contribute; a dash means no reading. Use Fan motion to pause.</p></div>
+            <p>The colour spreads each drive reading and the two board thermistors (MB* and Card*) downstream along the assumed flow and fades with distance. It is an illustration, not measured air temperature or a fluid simulation. Blue is cooler; red is hotter. Clear areas have no upstream reading.</p>
+            <p>The board thermistors sit at spots estimated from a heat test, not seen on the PCB (*): MB between the M.2 sockets under the GPU, and Card side at the rear of the PCIe slots, a weaker guess that counts half.</p>
+            <p>White trails show the assumed direction: case fans blow front to rear, the CPU cooler blows from the PSU toward the GPU, and the GPU intake faces the HBA. Trail speed is not measured airspeed. CPU, GPU, NVMe and X550 die temperatures do not colour the field. Only confirmed live bays contribute; a dash means no reading. Use Fan motion to pause.</p></div>
         </div>
       </details>
       <details id="thermal-key" class="airflow-key thermal-key panel" hidden>
@@ -61,7 +62,7 @@
             <thead><tr><th scope="col">Part</th><th scope="col">Sensor</th><th scope="col">°C</th></tr></thead><tbody></tbody></table>
           <div><p class="thermal-coverage"></p>
             <p>Each part glows with its own reading and fades into the coolest end of the scale; the glow between parts is drawn, not measured. The scale stretches to the current readings, so compare colours within one view only.</p>
-            <p>CPU and GPU are die sensors, and the NVMe and X550 sensors sit inside their controllers (the X550 value is its on-die diode), so they run hotter than the surfaces around them. The two board thermistors (Board AUXTIN1 and Card side SYSTIN) are left out because their spots on the PCB are unknown. An NVMe socket glows only once inventory confirms which drive it holds.</p></div>
+            <p>CPU and GPU are die sensors, and the NVMe and X550 sensors sit inside their controllers (the X550 value is its on-die diode), so they run hotter than the surfaces around them. The two board thermistors (Board AUXTIN1 and Card side SYSTIN) glow at spots estimated from a heat test, not seen on the PCB; Card side is a weaker guess. An NVMe socket glows only once inventory confirms which drive it holds.</p></div>
         </div>
       </details>
       <div class="map-panel panel">
