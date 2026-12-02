@@ -124,7 +124,7 @@ class NtfyAuthTests(unittest.TestCase):
             self.assertTrue(arr.ntfy("Title", "Message"))
             self.assertTrue(plex.ntfy("Title", "Message"))
             cover.notify("Title", "Message")
-            lyrics.notify_failure()
+            lyrics.notify_failure(2)
             self.assertEqual(queue.submit.call_count, 4)
             queue.submit.side_effect = OSError("disk full")
             self.assertFalse(arr.ntfy("Title", "Message"))
@@ -132,7 +132,7 @@ class NtfyAuthTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 cover.notify("Title", "Message")
             with self.assertRaises(OSError):
-                lyrics.notify_failure()
+                lyrics.notify_failure(2)
 
     def test_arr_does_not_mark_failed_alerts_delivered(self):
         app = arr.Arr()
@@ -158,6 +158,7 @@ class NtfyAuthTests(unittest.TestCase):
         for delivered in (False, True):
             with self.subTest(delivered=delivered), \
                     patch.object(plex, "ONCE", True), patch.object(plex, "DRY", False), \
+                    patch.object(plex, "FAIL_ALERT_CYCLES", 1), \
                     patch.object(plex, "configured", return_value=True), \
                     patch.object(plex.signal, "signal"), patch.object(plex.os, "makedirs"), \
                     patch.object(plex, "run", side_effect=RuntimeError("secret details")), \

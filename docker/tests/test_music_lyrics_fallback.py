@@ -305,5 +305,29 @@ class HttpTests(unittest.TestCase):
         self.assertIn("${MUSIC_LYRICS_FALLBACK_ENABLED:-0}", str(helper["environment"]))
 
 
+class DaemonTests(unittest.TestCase):
+    def test_failure_retries_soon_and_alerts_only_if_the_retry_fails(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        fcntl = SimpleNamespace(flock=Mock(side_effect=lambda file, flags: self.addCleanup(file.close)),
+                                LOCK_EX=2, LOCK_NB=4)
+        outcomes = [RuntimeError("Plex restarting"), {}, *[RuntimeError("offline")] * 3, KeyboardInterrupt]
+        with patch.object(app, "STATE", Path(tmp.name) / "state"), \
+                patch.object(app.sys, "argv", ["music_lyrics_fallback.py"]), \
+                patch.dict(app.os.environ, {"ENABLED": "1", "NTFY_URL": "", "NTFY_TOPIC": ""}), \
+                patch.dict("sys.modules", {"fcntl": fcntl}), \
+                patch.object(app.logging, "basicConfig"), patch.object(app.signal, "signal"), \
+                patch.object(app, "Web"), patch.object(app, "Plex"), \
+                patch.object(app, "run", side_effect=outcomes), \
+                patch.object(app, "notify_failure") as notify, \
+                patch.object(app.time, "sleep") as sleep, \
+                self.assertLogs(app.LOG, level="WARNING"):
+            with self.assertRaises(KeyboardInterrupt):
+                app.main()
+        self.assertEqual([c.args[0] for c in sleep.call_args_list],
+                         [app.RETRY, app.INTERVAL, app.RETRY, app.RETRY, app.RETRY])
+        notify.assert_called_once_with(2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,9 @@ Tracks are matched by their path inside the music folder. Every INTERVAL seconds
     Plex wins). Renames and deletions are mirrored; a deleted playlist's tracks are saved under
     STATE_DIR/deleted-playlists first. Tracks the other app hasn't scanned yet are kept in place.
 A track whose Plex or Navidrome ID changed (the item was re-created) gets its last synced rating back.
-Last synced values are kept in STATE_DIR/state.json. DRY=1 only logs; ONCE=1 runs once.
+Last synced values are kept in STATE_DIR/state.json. DRY=1 only logs; ONCE=1 runs once. A failed run
+is only alerted after FAIL_ALERT_CYCLES runs in a row fail, so the 04:00 auto-update restarting Plex
+or Navidrome heals without a notification.
 """
 import os, re, sys, json, time, signal, traceback, unicodedata, urllib.request, urllib.parse
 from datetime import datetime
@@ -29,6 +31,7 @@ INTERVAL = int(os.environ.get("INTERVAL", "900"))
 MAX_CLEARS = int(os.environ.get("MAX_CLEARS", "50"))
 DRY = os.environ.get("DRY") == "1"
 ONCE = os.environ.get("ONCE") == "1"
+FAIL_ALERT_CYCLES = int(os.environ.get("FAIL_ALERT_CYCLES", "2"))
 CLIENT = "plex-navidrome-sync"
 LOVED, LIKE = 4, 6          # Plex scale: a heart is 2 stars or more; hearting rates 3 stars
 PLEX_BATCH = 200
@@ -552,17 +555,21 @@ def main():
         signal.pause() if hasattr(signal, "pause") else time.sleep(sys.maxsize)
     os.makedirs(STATE, exist_ok=True)
     last = {}
+    failures = 0
     while True:
         try:
             run()
+            failures = 0
             save_state("last_ok.json", {"at": time.time()})
         except Exception as e:
             log("ERROR:", traceback.format_exc())
+            failures += 1
             msg = f"{type(e).__name__}: {e}"[:300]
             last = load_state("last_error.json", last)
-            if last.get("msg") != msg or time.time() - last.get("at", 0) > 6 * 3600:
+            if failures >= FAIL_ALERT_CYCLES and (
+                    last.get("msg") != msg or time.time() - last.get("at", 0) > 6 * 3600):
                 if not DRY and ntfy("Plex/Navidrome sync failed",
-                                    f"{type(e).__name__}; see the sync logs.",
+                                    f"{failures} runs in a row failed ({type(e).__name__}); see the sync logs.",
                                     "high", "musical_note,rotating_light"):
                     last = {"msg": msg, "at": time.time()}
                     try:

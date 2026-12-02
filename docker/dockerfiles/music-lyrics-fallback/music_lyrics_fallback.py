@@ -29,6 +29,8 @@ STATE = Path(os.environ.get("STATE_DIR", "/state"))
 MUSIC = Path(os.environ.get("MUSIC_ROOT", "/music"))
 PLEX_ROOT = PurePosixPath("/data/media/music")
 INTERVAL = 86400
+RETRY = 900  # a failed run is retried sooner, so the 04:00 auto-update restarting Plex heals quickly
+FAIL_ALERT_CYCLES = int(os.environ.get("FAIL_ALERT_CYCLES", "2"))
 PLEX_WAIT = 900  # the container starts with the host, usually before Plex answers
 RECHECK = 30 * 86400
 MAX_BYTES = 2 * 1024 * 1024
@@ -453,13 +455,14 @@ def healthcheck():
         return 1
 
 
-def notify_failure():
+def notify_failure(failures):
     url, topic = os.environ.get("NTFY_URL"), os.environ.get("NTFY_TOPIC")
     if url and topic:
         from ntfy_auth import start_outbox
         start_outbox(STATE, url, topic).submit(
             "Music lyrics fallback failed",
-            "See docker logs music-lyrics-fallback. Existing audio and lyrics were not replaced.",
+            f"{failures} runs in a row failed. See docker logs music-lyrics-fallback. "
+            "Existing audio and lyrics were not replaced.",
             tags="warning")
 
 
@@ -492,7 +495,9 @@ def main():
         STATE.mkdir(parents=True, exist_ok=True)
         lock = (STATE / "run.lock").open("a")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    failures, alerted = 0, None
     while True:
+        delay = INTERVAL
         try:
             if not args.dry_run:
                 save("health.json", {"at": time.time(), "ok": True})
@@ -502,20 +507,27 @@ def main():
             run(plex, web, args)
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, mutagen.MutagenError, yaml.YAMLError):
             LOG.exception("lyrics run failed")
+            failures += 1
             if not args.dry_run:
                 save("health.json", {"at": time.time(), "ok": False})
-                try:
-                    notify_failure()
-                except (OSError, ValueError):
-                    LOG.exception("lyrics failure notification failed")
+                # Alert once a retry has also failed, then at most every 6 hours while it keeps failing.
+                if failures >= FAIL_ALERT_CYCLES and (alerted is None or time.time() - alerted >= 6 * 3600):
+                    try:
+                        notify_failure(failures)
+                        alerted = time.time()
+                    except (OSError, ValueError):
+                        LOG.exception("lyrics failure notification failed")
             if args.once:
                 return 1
+            delay = RETRY
+            LOG.warning("retrying failed lyrics run in %s seconds", delay)
         else:
+            failures, alerted = 0, None
             if not args.dry_run:
                 save("health.json", {"at": time.time(), "ok": True})
             if args.once:
                 return 0
-        time.sleep(INTERVAL)
+        time.sleep(delay)
 
 
 if __name__ == "__main__":

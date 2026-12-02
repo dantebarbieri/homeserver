@@ -391,23 +391,23 @@ class FileAndRunTests(unittest.TestCase):
         self.assertEqual(save.call_args.args[0], "last_ok.json")
         with patch.object(app, "ENABLED", True):
             self.assertEqual(app.healthcheck(), 0)
-        self.notify.assert_called_once()
+        self.notify.assert_not_called()
 
-    def test_repeated_failures_retry_without_recording_success(self):
+    def test_repeated_failures_retry_and_alert_once_without_recording_success(self):
         fcntl = SimpleNamespace(flock=Mock(side_effect=lambda file, flags: self.addCleanup(file.close)),
                                 LOCK_EX=2, LOCK_NB=4)
         with patch.multiple(app, ENABLED=True, ONCE=False, INTERVAL=60), \
                 patch.dict(os.environ, {"NTFY_URL": "", "NTFY_TOPIC": ""}), \
                 patch.dict(sys.modules, {"fcntl": fcntl}), \
                 patch.object(app.signal, "signal"), \
-                patch.object(app, "run", side_effect=[RuntimeError("offline"), RuntimeError("offline"),
-                                                     KeyboardInterrupt]), \
+                patch.object(app, "run", side_effect=[RuntimeError("offline")] * 3 + [KeyboardInterrupt]), \
                 patch.object(app.time, "sleep") as sleep, \
                 self.assertLogs(app.LOG, level="WARNING"):
             with self.assertRaises(KeyboardInterrupt):
                 app.main()
-        self.assertEqual([call.args[0] for call in sleep.call_args_list], [60, 60])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [60, 60, 60])
         self.assertFalse((self.state / "last_ok.json").exists())
+        self.notify.assert_called_once()
 
     def test_once_failure_exits_without_retry_or_writing_success(self):
         with patch.multiple(app, ENABLED=True, ONCE=True, DRY=True), \
