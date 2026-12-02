@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { acrossFace, driveFace, flowField, heatGrid, plumeWeights, samplePath } from "./airflow.mjs";
+import { acrossFace, driveFace, flowField, heatGrid, plumeWeights, samplePath, trailRate } from "./airflow.mjs";
 import { nvmeFace, thermalField, thermalRange } from "./thermal.mjs";
 import { LiveData } from "./live-data.mjs";
 
@@ -67,6 +67,14 @@ test("a reading colours only the air downstream of its part", () => {
   assert.ok(Number.isNaN(heat.value[at(50, 100)]) && heat.strength[at(50, 100)] === 0);
   const unread = heatGrid(plume, [null]);
   assert.ok(unread.value.every(Number.isNaN) && unread.strength.every(s => s === 0));
+});
+
+test("trails stop at a reported 0 RPM and use the fixed speed only when the hub reading is unavailable", () => {
+  assert.equal(trailRate(0), 0);
+  for (const missing of [null, undefined, NaN, -1]) assert.equal(trailRate(missing), null);
+  assert.equal(trailRate(1), .3);
+  assert.equal(trailRate(850), .5);
+  assert.equal(trailRate(5000), 1.6);
 });
 
 test("NVMe sockets read only from confirmed inventory, never by device order", () => {

@@ -229,6 +229,12 @@ export function bayStickers(scene, parent, tint = color) {
 
 const hubReference = 1700, fixedRate = .65, trailSpeed = 240, frontBands = [159, 355, 551];
 
+// Same convention as the fan glyphs: 0 RPM is stopped, a missing or invalid reading is unavailable (null).
+export function trailRate(hubRpm) {
+  if (!Number.isFinite(hubRpm) || hubRpm < 0) return null;
+  return hubRpm === 0 ? 0 : Math.max(.3, Math.min(1.6, hubRpm / hubReference));
+}
+
 export function createAirflowLayer(scene, panel) {
   const root = scene.ownerSVGElement, scroll = root.closest(".map-scroll"), stage = scroll.parentElement;
   const layer = svgNode("g", { class: "airflow-layer", "aria-hidden": "true" }, scene);
@@ -277,6 +283,7 @@ export function createAirflowLayer(scene, panel) {
   let rate = null;
   function advance(dt) {
     const speed = trailSpeed * (rate ?? fixedRate);
+    if (!speed) return;
     for (let p = 0; p < count; p++) {
       const at = p * length;
       age[p] += dt;
@@ -344,7 +351,7 @@ export function createAirflowLayer(scene, panel) {
     frame = requestAnimationFrame(tick);
   }
   function syncMotion() {
-    if (visible && moving && !document.hidden) {
+    if (visible && moving && rate !== 0 && !document.hidden) {
       if (!frame) frame = requestAnimationFrame(tick);
     } else {
       cancelAnimationFrame(frame);
@@ -387,10 +394,12 @@ export function createAirflowLayer(scene, panel) {
       canvas.remove(); layer.remove();
     },
     update(cages, lan, board, provenance, hubRpm) {
-      rate = Number.isFinite(hubRpm) ? Math.max(.3, Math.min(1.6, hubRpm / hubReference)) : null;
+      rate = trailRate(hubRpm);
+      syncMotion();
       panel.querySelector(".airflow-rate").textContent = rate === null
         ? "Trail speed: fixed, because the case-fan hub speed is unavailable."
-        : `Trail speed follows the shared FAN3 case-fan hub: ${Math.round(hubRpm).toLocaleString()} RPM.`;
+        : rate === 0 ? "Trails stopped: the shared FAN3 case-fan hub reports 0 RPM."
+          : `Trail speed follows the shared FAN3 case-fan hub: ${Math.round(hubRpm).toLocaleString()} RPM.`;
       const signature = JSON.stringify([cages, lan, board, provenance]);
       if (lastReadings === signature) return;
       lastReadings = signature;

@@ -66,8 +66,9 @@ views (default **Off**):
   assumed flow, fading with distance; clear areas have no upstream reading.
   Thin white trails follow the assumed directions: case fans front to rear,
   the CPU cooler from the PSU side toward the GPU, and the GPU intake facing
-  the HBA. Trail speed scales with the shared FAN3 case-fan hub tach and is
-  fixed when that reading is missing; it is not measured airspeed or CFM.
+  the HBA. Trail speed scales with the shared FAN3 case-fan hub tach, stops
+  when it reports 0 RPM and is fixed when that reading is missing; it is not
+  measured airspeed or CFM.
   Expand **Drive detail** to compare the four occupied bay heights across all
   three cages side by side. Each drive also gets a temperature label; each
   cage mean includes only reporting drives. The cross-face difference
