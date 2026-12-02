@@ -134,7 +134,7 @@ services:
     environment:
       TZ: ${TZ}
       ENABLED: ${MUSIC_COVER_FALLBACK_ENABLED:-0}
-      INTERVAL: 86400
+      RUN_AT: "05:45"  # local; after the 03:00-05:10 backups and the 04:00 update
       NTFY_URL: https://ntfy.danteb.com
       NTFY_TOPIC: homeserver-alerts
       NTFY_TOKEN_FILE: /run/secrets/ntfy-publisher-token
@@ -161,6 +161,7 @@ services:
     environment:
       TZ: ${TZ}
       ENABLED: ${MUSIC_LYRICS_FALLBACK_ENABLED:-0}
+      RUN_AT: "05:45"  # local; after the 03:00-05:10 backups and the 04:00 update
       NTFY_URL: https://ntfy.danteb.com
       NTFY_TOPIC: homeserver-alerts
       NTFY_TOKEN_FILE: /run/secrets/ntfy-publisher-token
@@ -178,6 +179,7 @@ services:
       file: compose.common.yml
       service: common-service
     container_name: anime-relations
+    init: true
     build: https://github.com/BeeeQueue/arm-server.git
     image: anime-relations:latest
     hostname: arm-server

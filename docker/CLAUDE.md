@@ -65,6 +65,7 @@ All use `set -euo pipefail` (bash) or `set -eu` (POSIX sh).
 - Use `docker compose` (not `docker-compose`)
 - **Environment variables** — always use YAML dictionary format (`KEY: value`), not list-of-strings format (`- KEY=value`).
 - **`extends` + `build` requires explicit `image:`** — The templates in `compose.common.yml` use `image: alpine` as a placeholder. When a service has both `extends:` and `build:`, Docker Compose tags the built image with the inherited `image:` name. If multiple services extend the same template and build, they all get tagged `alpine` and the last build overwrites the others. **Always set an explicit `image:` name** (e.g., `image: skyjo-frontend`) on any service that uses both `extends:` and `build:`.
+- **Script containers need `init: true`** — A bare python/sh/node/Go process running as PID 1 ignores SIGTERM unless it installs its own handler, so every stop waits out the timeout: 10 s per container on each update recreate, and the daemon's 180 s `default-stop-timeout` on reboot (16 containers held the 2026-11-29 reboot for 3 minutes). Add `init: true` to custom script/app services unless the process traps SIGTERM itself. Never put it on s6-overlay images (hotio, LinuxServer) or in `compose.common.yml`: s6 must be PID 1.
 
 ## IPv6
 

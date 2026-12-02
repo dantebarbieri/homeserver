@@ -472,7 +472,14 @@ slskd runs inside its own VPN stack in `compose.downloads.yml`:
 ProtonVPN forwards one port per tunnel and qBittorrent owns the first one, so
 slskd gets its own tunnel; `slskd-port-sync` pushes the forwarded port into
 slskd's listen port (re-applied after restarts) and alerts via ntfy if it
-disappears. `slskd-netns-watcher` recreates the stack if the pause container
+disappears. It also checks slskd's Soulseek login every minute and alerts
+(once, with a recovery note) after 15 minutes logged out
+(`MAX_SERVER_DOWN`). slskd only reconnects after a clean disconnect: when
+`gluetun-slskd` was recreated under it in November 2026, it sat in
+`Disconnecting` for days, failing every search. Compose now restarts `slskd`
+whenever `gluetun-slskd` is recreated (`depends_on: restart: true`); if the
+alert still fires, `docker compose restart slskd`.
+`slskd-netns-watcher` recreates the stack if the pause container
 is replaced. No host ports, firewall, or router changes.
 
 | Host path | slskd | Lidarr | Soularr |
@@ -653,6 +660,9 @@ that matches fewer than half the tracks of the previous run (a library mid-rebui
 or a missing mount), stops without changing anything and alerts ntfy
 (`homeserver-alerts`). If a Plex or Navidrome item is re-created (a re-import),
 it gets its last synced rating back instead of the rating being cleared.
+Failed runs alert once `FAIL_ALERT_CYCLES` (default 2) runs in a row have
+failed, so Plex or Navidrome restarting during the nightly update heals on the
+next 15-minute run; the same error repeats at most every 6 hours.
 
 Setup:
 
@@ -679,7 +689,9 @@ run behave like the first one again, including copying play counts once more.
 
 ## Shared artwork fallback (`music-cover-fallback`)
 
-This opt-in Docker service checks downloaded Lidarr albums once a day. It adds
+This opt-in Docker service checks downloaded Lidarr albums once a day at
+`RUN_AT` (05:45 local), after the 03:00–05:10 backups and the 04:00 update. A
+restart waits for that time unless the day's scheduled run was missed. It adds
 `cover.jpg` beside the tracks so both Plex and Navidrome can use it; it does not
 need the Navidrome password or the ratings-sync service. Existing image files
 (even nonstandard names), embedded artwork and Lidarr-provided covers are left
@@ -706,11 +718,12 @@ Safety and limitations:
 - Source links, MusicBrainz IDs and SHA-256 hashes are kept under
   `/srv/docker/data/music-cover-fallback/state.json`. `report.json` lists writes,
   unresolved matches and errors. New unresolved cases alert through ntfy;
-  unchanged cases remind weekly. Failed runs alert; an overdue successful run
-  makes the container unhealthy. Failed daemon runs retry after 15 minutes
-  (or the configured interval, if shorter), so a Lidarr restart during the
-  nightly update cannot defer recovery for a full day. Successful runs keep
-  the daily interval; `ONCE=1` still exits immediately on failure.
+  unchanged cases remind weekly. A failed run alerts once `FAIL_ALERT_CYCLES`
+  (default 2) runs in a row have failed, then at most every 6 hours for the same
+  error; an overdue successful run makes the container unhealthy. Failed daemon
+  runs retry every 15 minutes, so a Lidarr restart heals on the retry without
+  an alert or a full day's delay. After a success the next run is the following
+  `RUN_AT`; `ONCE=1` still exits immediately on failure.
 - A Plex partial scan and missing-art metadata refresh follow each new cover.
   Existing/locked Plex posters are not replaced, including the six manual fixes.
   Failed refreshes are retried without downloading or rewriting the cover again.
@@ -780,7 +793,9 @@ search fallback. Confirmed instrumentals receive no lyric file. Existing sidecar
 and embedded lyrics are left alone, including manual edits. Symlinks and multiple
 audio files sharing a lyric basename are refused.
 
-The helper runs daily, with sequential requests limited to one per second,
+The helper runs daily at `RUN_AT` (05:45 local, outside the backup and update
+window; a restart waits for it unless that day's run was missed), with
+sequential requests limited to one per second,
 bounded responses, retries honoring `Retry-After`, and a 30-day cache for missing
 or instrumental results. First-library backfill can take hours. New tracks are
 checked on the next run. Source IDs, file hashes and publication/refresh state
@@ -790,9 +805,11 @@ never overwritten, and interrupted publications can resume from their manifest.
 Only affected Plex albums receive metadata refreshes, deduplicated in batches
 of 50 lookups; failed refreshes retry. A track-only refresh does not discover
 local lyrics with the Plex Music agent.
-Navidrome reads sidecars on lyric requests. Provider/IO failures stop the run and
-alert through ntfy; unavailable or unsafe matches are logged without per-song
-notifications. Disabled services remain idle and healthy.
+Navidrome reads sidecars on lyric requests. Provider/IO failures stop the run,
+which is retried after 15 minutes; ntfy is alerted once `FAIL_ALERT_CYCLES`
+(default 2) runs in a row have failed (then at most every 6 hours), so a brief
+Plex restart heals silently. Unavailable or unsafe matches
+are logged without per-song notifications. Disabled services remain idle and healthy.
 
 From the **main Compose entry point**, after the changes are deployed:
 

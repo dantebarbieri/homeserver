@@ -1,4 +1,5 @@
 import copy
+from datetime import datetime
 import hashlib
 import importlib.util
 import io
@@ -369,45 +370,61 @@ class FileAndRunTests(unittest.TestCase):
             app.save_state("last_ok.json", {"at": 100})
             with patch.object(app.time, "time", return_value=100):
                 self.assertEqual(app.healthcheck(), 0)
-            with patch.object(app.time, "time", return_value=100 + 2 * app.INTERVAL + 900):
+            with patch.object(app.time, "time", return_value=100 + 2 * app.DAY + app.RETRY):
                 self.assertEqual(app.healthcheck(), 1)
 
-    def test_failed_daemon_run_retries_then_resumes_daily_after_success(self):
+    def test_daily_run_waits_for_run_at_unless_that_run_was_missed(self):
+        at = lambda *args: datetime(2026, 12, *args).timestamp()
+        with patch.object(app, "RUN_AT", "05:45"):
+            with patch.object(app.time, "time", return_value=at(3, 4, 5)):
+                # The nightly update restarts the helper after yesterday's run: wait for 05:45.
+                self.assertAlmostEqual(app.next_run_delay(at(2, 5, 47)), 100 * 60)
+                # Yesterday's run never succeeded: run now.
+                self.assertEqual(app.next_run_delay(at(2, 4, 23)), 0)
+            with patch.object(app.time, "time", return_value=at(3, 5, 47)):
+                self.assertAlmostEqual(app.next_run_delay(at(3, 5, 47)), 24 * 3600 - 120)
+                self.assertEqual(app.next_run_delay(0), 0)
+
+    def test_failed_daemon_run_retries_then_waits_for_the_next_scheduled_run(self):
+        now = datetime(2026, 12, 3, 10).timestamp()
+        fcntl = SimpleNamespace(flock=Mock(side_effect=lambda file, flags: self.addCleanup(file.close)),
+                                LOCK_EX=2, LOCK_NB=4)
+        with patch.multiple(app, ENABLED=True, ONCE=False, RUN_AT="05:45"), \
+                patch.dict(os.environ, {"NTFY_URL": "", "NTFY_TOPIC": ""}), \
+                patch.dict(sys.modules, {"fcntl": fcntl}), \
+                patch.object(app.signal, "signal"), \
+                patch.object(app, "run", side_effect=[RuntimeError("Lidarr restarting"), [], KeyboardInterrupt]), \
+                patch.object(app.time, "time", return_value=now), \
+                patch.object(app.time, "sleep") as sleep, \
+                patch.object(app, "save_state", wraps=app.save_state) as save, \
+                self.assertLogs(app.LOG, level="WARNING") as logs:
+            with self.assertRaises(KeyboardInterrupt):
+                app.main()
+        # No success yet, so it runs at once; then the retry, then tomorrow's 05:45.
+        self.assertEqual([call.args[0] for call in sleep.call_args_list],
+                         [900, datetime(2026, 12, 4, 5, 45).timestamp() - now])
+        self.assertTrue(any("retrying failed" in line for line in logs.output))
+        self.assertEqual(save.call_count, 1)
+        self.assertEqual(save.call_args.args[0], "last_ok.json")
+        with patch.object(app, "ENABLED", True), patch.object(app.time, "time", return_value=now):
+            self.assertEqual(app.healthcheck(), 0)
+        self.notify.assert_not_called()
+
+    def test_repeated_failures_retry_and_alert_once_without_recording_success(self):
         fcntl = SimpleNamespace(flock=Mock(side_effect=lambda file, flags: self.addCleanup(file.close)),
                                 LOCK_EX=2, LOCK_NB=4)
         with patch.multiple(app, ENABLED=True, ONCE=False), \
                 patch.dict(os.environ, {"NTFY_URL": "", "NTFY_TOPIC": ""}), \
                 patch.dict(sys.modules, {"fcntl": fcntl}), \
                 patch.object(app.signal, "signal"), \
-                patch.object(app, "run", side_effect=[RuntimeError("Lidarr restarting"), [], KeyboardInterrupt]), \
-                patch.object(app.time, "sleep") as sleep, \
-                patch.object(app, "save_state", wraps=app.save_state) as save, \
-                self.assertLogs(app.LOG, level="WARNING") as logs:
-            with self.assertRaises(KeyboardInterrupt):
-                app.main()
-        self.assertEqual([call.args[0] for call in sleep.call_args_list], [900, app.INTERVAL])
-        self.assertTrue(any("retrying failed" in line for line in logs.output))
-        self.assertEqual(save.call_count, 1)
-        self.assertEqual(save.call_args.args[0], "last_ok.json")
-        with patch.object(app, "ENABLED", True):
-            self.assertEqual(app.healthcheck(), 0)
-        self.notify.assert_called_once()
-
-    def test_repeated_failures_retry_without_recording_success(self):
-        fcntl = SimpleNamespace(flock=Mock(side_effect=lambda file, flags: self.addCleanup(file.close)),
-                                LOCK_EX=2, LOCK_NB=4)
-        with patch.multiple(app, ENABLED=True, ONCE=False, INTERVAL=60), \
-                patch.dict(os.environ, {"NTFY_URL": "", "NTFY_TOPIC": ""}), \
-                patch.dict(sys.modules, {"fcntl": fcntl}), \
-                patch.object(app.signal, "signal"), \
-                patch.object(app, "run", side_effect=[RuntimeError("offline"), RuntimeError("offline"),
-                                                     KeyboardInterrupt]), \
+                patch.object(app, "run", side_effect=[RuntimeError("offline")] * 3 + [KeyboardInterrupt]), \
                 patch.object(app.time, "sleep") as sleep, \
                 self.assertLogs(app.LOG, level="WARNING"):
             with self.assertRaises(KeyboardInterrupt):
                 app.main()
-        self.assertEqual([call.args[0] for call in sleep.call_args_list], [60, 60])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [900, 900, 900])
         self.assertFalse((self.state / "last_ok.json").exists())
+        self.notify.assert_called_once()
 
     def test_once_failure_exits_without_retry_or_writing_success(self):
         with patch.multiple(app, ENABLED=True, ONCE=True, DRY=True), \
