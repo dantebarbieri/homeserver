@@ -63,6 +63,7 @@ test("the installed shell opens offline but private APIs, SSO and other origins 
   assert.match(await response.text(), /<h1>.*<span class="brand-name">ChasEx<\/span><\/h1>/);
   assert.match(await (await sw.request("/app.mjs")).text(), /setupPwa/);
   assert.equal((await sw.request("/airflow.mjs")).status, 200);
+  assert.equal((await sw.request("/thermal.mjs")).status, 200);
 });
 
 test("authentication errors and redirected or same-origin login HTML never replace the cached application", async () => {

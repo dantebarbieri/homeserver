@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { acrossFace, driveFace, proxyField } from "./airflow.mjs";
+import { acrossFace, driveFace, flowField, heatGrid, plumeWeights, samplePath } from "./airflow.mjs";
+import { nvmeFace, thermalField, thermalRange } from "./thermal.mjs";
 import { LiveData } from "./live-data.mjs";
 
 test("the drive face follows confirmed slots, leaving unlocated and unread bays blank", () => {
@@ -32,12 +33,67 @@ test("the cross-face difference compares only matched heights, not two partial c
   assert.deepEqual(delta([30, null], [null, 35]), { value: null, count: 0, total: 2 });
 });
 
-test("proxy influence blends locally and fades to direction-only outside reporting regions", () => {
-  const a = { x: 0, y: 0, rx: 100, ry: 60, value: 30 }, b = { ...a, x: 100, value: 50 };
-  assert.deepEqual(proxyField(0, 0, [a, b]), { value: 30, strength: 1 });
-  assert.equal(proxyField(50, 0, [a, b]).value, 40);
-  const edge = proxyField(80, 0, [a, { ...b, value: null }]);
-  assert.ok(edge.strength > 0 && edge.strength < .2);
-  assert.equal(edge.value, 30);
-  assert.deepEqual(proxyField(50, 70, [a, b]), { value: null, strength: 0 });
+test("paths resample to equal arc-length steps that end exactly on the path end", () => {
+  const points = samplePath("M0 0 C10 0 90 0 110 0", 20);
+  assert.deepEqual(points[0], { x: 0, y: 0 });
+  assert.deepEqual(points.at(-1), { x: 110, y: 0 });
+  const gaps = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+  assert.equal(gaps.length, 6);
+  gaps.slice(0, -1).forEach(gap => assert.ok(Math.abs(gap - 20) < .01));
+  assert.ok(Math.abs(gaps.at(-1) - 10) < .01);
+  assert.deepEqual(samplePath("M0 0 Q50 0 100 0 S150 0 200 0", 50).map(p => Math.round(p.x)), [0, 50, 100, 150, 200]);
+  assert.throws(() => samplePath("M0 0 L100 0"), /Unsupported path command L/);
+});
+
+const bounds = { x: 0, y: 0, width: 400, height: 200 };
+const field = flowField([samplePath("M0 100 C100 100 300 100 400 100")], bounds, 10);
+
+test("the flow field follows the drawn streams and its reach fades away from them", () => {
+  const on = field.sample(200, 100), off = field.sample(200, 0);
+  assert.ok(on.u > .99 && Math.abs(on.v) < .01);
+  assert.ok(off.u > .99);
+  assert.ok(on.reach > .99);
+  assert.ok(off.reach > .45 && off.reach < .6);
+});
+
+test("a reading colours only the air downstream of its part", () => {
+  const plume = plumeWeights(field, [{ x: 100, y: 90, width: 20, height: 20 }], { cell: 20, minimumX: 0 });
+  const at = (x, y) => Math.floor((y - bounds.y) / plume.cell) * plume.columns + Math.floor((x - bounds.x) / plume.cell);
+  assert.ok(plume.weights[0][at(310, 100)] > .3);
+  assert.equal(plume.weights[0][at(50, 100)], 0);
+  assert.ok(plume.weights[0][at(310, 10)] < .01);
+  const heat = heatGrid(plume, [40]);
+  assert.equal(heat.value[at(310, 100)], 40);
+  assert.ok(Number.isNaN(heat.value[at(50, 100)]) && heat.strength[at(50, 100)] === 0);
+  const unread = heatGrid(plume, [null]);
+  assert.ok(unread.value.every(Number.isNaN) && unread.strength.every(s => s === 0));
+});
+
+test("NVMe sockets read only from confirmed inventory, never by device order", () => {
+  const read = id => ({ "temp-nvme0": 61, "temp-nvme9": 43 })[id] ?? null;
+  const bindings = [
+    { id: "nvme0n1", kind: "nvme", slot: "M2_1", mapping: "provisional" },
+    { id: "nvme9n1", kind: "nvme", slot: "M2_2", mapping: "confirmed" },
+  ];
+  assert.deepEqual(nvmeFace(read, bindings), [
+    { id: "drive-M2_1", device: null, value: null },
+    { id: "drive-M2_2", device: "nvme9n1", value: 43 },
+  ]);
+  assert.ok(nvmeFace(read, []).every(item => item.value === null));
+});
+
+test("the thermal scale stretches to the readings in 5 °C steps with a 15 °C minimum span", () => {
+  assert.equal(thermalRange([null, NaN]), null);
+  assert.deepEqual(thermalRange([40, null, 71]), { low: 30, high: 75 });
+  assert.deepEqual(thermalRange([40, 42]), { low: 30, high: 45 });
+});
+
+test("each part glows at its own reading and fades to the low end, never below it", () => {
+  const range = { low: 30, high: 60 };
+  const image = thermalField([{ x: 100, y: 80, width: 40, height: 40, value: 60 }, { x: 300, y: 80, width: 40, height: 40, value: null }], range, bounds, 10);
+  const at = (x, y) => Math.floor(y / 10) * image.columns + Math.floor(x / 10);
+  assert.ok(Math.abs(image.value[at(120, 100)] - 60) < 1e-4);
+  assert.equal(image.value[at(320, 100)], 30);
+  assert.equal(image.value[at(5, 5)], 30);
+  assert.ok(image.value.every(t => t >= 30 && t <= 60));
 });

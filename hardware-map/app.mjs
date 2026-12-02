@@ -451,7 +451,7 @@ function renderCaseFanMotion() {
   $("fan-rotation-toggle").setAttribute("aria-pressed", String(fanRotationEnabled));
   $("fan-rotation-toggle").textContent = `Fan motion ${fanRotationEnabled ? "on" : "off"}`;
   $("fan-rotation-toggle").title = reducedMotion.matches && !fanRotationEnabled
-    ? "Reduced motion is enabled. Turn on to animate fans and airflow particles for this session."
+    ? "Reduced motion is enabled. Turn on to animate fans and airflow trails for this session."
     : "Toggle fan and airflow animation without changing fan speeds";
   for (const [index, fan] of [...$("board").querySelectorAll(".fan-face")].entries()) {
     const rpm = index < 6 ? metricFanFrame?.hubRpm : metricFanFrame?.rearRpm;
