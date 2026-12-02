@@ -45,7 +45,7 @@ const ironStops = ironbow.map(rgb);
 const parts = [
   ["cpu", "CPU", () => "Tctl · die"],
   ["gpu", "GPU", () => "Core · die"],
-  ["lan-controller", "X550", () => "Onboard LAN"],
+  ["lan-controller", "X550", () => "Die diode"],
   ["drive-M2_1", "M.2 1", device => device ? `${device} composite` : "Socket unconfirmed"],
   ["drive-M2_2", "M.2 2", device => device ? `${device} composite` : "Socket unconfirmed"],
 ];

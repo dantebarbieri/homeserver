@@ -258,7 +258,7 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
     onFanFrame?.({ hubRpm: value("fan-hub"), rearRpm: 2000, provenance: live ? "live" : "synthetic" });
     const inventory = live ? dataSource.snapshot?.inventory?.disks ?? [] : [];
     if (airflow && !$("airflow-key").hidden) {
-      airflow.update(driveFace(reading, inventory, !live), reading("temp-lan"), reading("temp-board"), provenance(), value("fan-hub"));
+      airflow.update(driveFace(reading, inventory, !live), reading("temp-lan"), reading("temp-board"), reading("temp-card"), provenance(), value("fan-hub"));
     }
     if (thermal && !$("thermal-key").hidden) {
       thermal.update({ cpu: reading("temp-cpu"), gpu: reading("temp-gpu"), lan: reading("temp-lan"),
@@ -697,7 +697,7 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
     } else if (activePanel === "network") {
       body.append(select(demoNics.map(id => [id, id]), nic, next => { nic = next; }, "Network interface"));
       add([`net-${nic}-rx`, `net-${nic}-tx`], "Receive / send · separate full-duplex directions");
-      add(["temp-lan"], "Onboard LAN sensor · shared context, not per-port temperature");
+      add(["temp-lan"], "X550 die temperature · shared controller, not per-port");
       body.append(el("p", { class: "metric-storage-context" }, `${nic}: ${metricTopology.nodes.get(nic).bondRole ?? metricTopology.nodes.get(nic).summary}`), grid);
     } else if (activePanel === "sensors") {
       const actions = el("div", { class: "toolbar" });

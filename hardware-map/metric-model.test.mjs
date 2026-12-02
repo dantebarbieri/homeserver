@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { metrics, demoProfiles, demoValue, demoMemory, demoSeries, metricPath, metricNumber, sharedMetricScale, windowMetricScale, chartNumber, temperatureLevel, temperatureProfile, temperatureStops, temperatureAverage, performanceContext, storageDetails, placeMetricCards, rayBoxEdge, projectBounds } from "./metric-model.mjs";
+import { metrics, demoProfiles, demoValue, demoMemory, demoSeries, demoSensors, metricBadges, metricPath, metricNumber, sharedMetricScale, windowMetricScale, chartNumber, temperatureLevel, temperatureProfile, temperatureStops, temperatureAverage, performanceContext, storageDetails, placeMetricCards, rayBoxEdge, projectBounds } from "./metric-model.mjs";
 
 test("portrait projection retains positive case bounds and correct component coordinates", () => {
   const portrait = (x, y) => ({ x: 840 - y, y: x });
@@ -209,7 +209,17 @@ test("component graph contexts preserve device bindings and never guess unbound 
   assert.equal(performanceContext("rear-fan-2").sensor, "fan-rear2");
   assert.equal(performanceContext("front-fan-1").sensor, "fan-hub");
   assert.equal(performanceContext("motherboard").sensor, "temp-board");
+  assert.ok(performanceContext("motherboard").series.flat().includes("temp-card"));
   assert.equal(performanceContext("psu"), null);
+});
+
+test("card-side SYSTIN reading has its own sensor, badge and demo trace", () => {
+  const card = demoSensors.find(sensor => sensor.id === "temp-card");
+  assert.equal(card.anchor, "motherboard");
+  assert.match(card.location, /SYSTIN/);
+  assert.notEqual(card.location, demoSensors.find(sensor => sensor.id === "temp-board").location);
+  assert.equal(metricBadges.find(badge => badge.id === "temp-card").anchor, "motherboard");
+  assert.ok(Number.isFinite(demoValue("temp-card", 30)));
 });
 
 test("adaptive axes include both traffic series, the selected window and the latest value", () => {

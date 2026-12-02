@@ -86,8 +86,9 @@ threshold**, and neither view is an infrared image or a fluid simulation.
 Both fields are translucent so the hardware stays visible.
 In live mode only confirmed inventory placements contribute, never
 provisional serial order or demo data; demo mode places no NVMe glow. The
-LAN reading is a controller proxy, not a sensor at each port; the board
-reading is listed but not placed because its sensor site is unknown. CPU,
+LAN reading is the X550's own on-die diode, not a sensor at each port; the
+two board thermistors (Board AUXTIN1 and Card side SYSTIN) are listed but not
+placed because their spots on the PCB are unknown. CPU,
 GPU and NVMe temperatures colour only the thermal camera, never the airflow
 field. **Fan motion** pauses the trails too, and reduced motion starts them
 stationary.
@@ -891,11 +892,20 @@ Sensor tooltips and detail notes distinguish component references from known
 probe sites. CPU Tctl comes from internal processor sensors, not cooler/air
 temperature, and is not automatically Tdie or the BMC CPU reading
 ([Linux k10temp documentation](https://docs.kernel.org/hwmon/k10temp.html)).
-The GPU core reading belongs to GPU silicon. The motherboard MB sensor's
-physical position is unknown; its badge explicitly marks an unknown-site board
-reference. LAN references an original X550 outline near PCIE5/PCIE6 following the
-official motherboard layout, not the RJ45 jacks; the exact BMC LAN sensor
-implementation remains unverified. Each NVMe exposes its own SMART temperature
+The GPU core reading belongs to GPU silicon. The BMC's three board
+temperatures were traced through ASRock Rack BMC firmware 02.02.00
+(`wolfpass_MB103` profile, matching this board's FRU part number 1.03) to the
+chip and input each one reads:
+
+| BMC sensor | ChasEx metric | Source | What it measures |
+|------------|---------------|--------|------------------|
+| MB Temp | `temp-board` | NCT6779D Super I/O, AUXTIN1 thermistor input | A board thermistor. Its PCB spot is unknown. Seven days of history follow intake air and warm about 1 °C after GPU load jumps but not after CPU load, so it probably sits near the GPU/PCIe slots |
+| Card Side Temp | `temp-card` | NCT6779D Super I/O, SYSTIN thermistor input | A second board thermistor; its PCB spot is unknown |
+| Onboard LAN Temp | `temp-lan` | W83773G remote-diode monitor (I2C 0x4C, channel 1) | The X550's own on-die thermal diode, so it runs far hotter than case air (Intel lists a 103 °C maximum case temperature) |
+
+The two board badges are reference markers on the motherboard, not located
+probes. LAN references an original X550 outline near PCIE5/PCIE6 following the
+official motherboard layout, not the RJ45 jacks. Each NVMe exposes its own SMART temperature
 information, but composite/secondary channels are not guaranteed located
 controller/NAND probes. Individual HDD SMART temperatures depend on
 drive/controller support. NVMe and HDD badges remain grouped until physical
@@ -922,7 +932,7 @@ hot and dangerous. Temperature traces change color at the same boundaries as
 badges, including historical threshold crossings, without bridging data gaps.
 Cold uses a downward arrow and warm uses a distinct heat symbol.
 Each detailed temperature graph has expandable numeric ranges for its sensor
-kind: HDD, CPU Tctl, GPU core, motherboard, LAN, NVMe composite or NVMe secondary.
+kind: HDD, CPU Tctl, GPU core, motherboard, X550 die, NVMe composite or NVMe secondary.
 Some kinds share default bands; these are not discovered per-model limits.
 The ranges live in `temperatureProfile()` and apply consistently to traces,
 badges and legends. These component-specific **illustrative UI bands are not
