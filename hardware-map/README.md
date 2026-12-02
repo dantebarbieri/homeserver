@@ -222,6 +222,9 @@ bays and both M.2 sockets. HDD serials (allowing Linux's `WD-` prefix) and the
 NVMe label EUIs were uniquely reconciled against live inventory after reassembly.
 M2_2 matches the root NVMe; M2_1 matches the cache/data NVMe. These observations
 do not establish individual SATA cable routing or change the observed storage topology.
+The NVMe/HDD group badges keep an asterisk in demo mode or until live inventory
+confirms all two NVMe and twelve HDD placements; partial confirmation never
+implies that the whole group is physically mapped.
 To install private confirmations, stop the collector, retain a private state backup,
 reconcile observations to its existing WWN-first identities, validate the entire
 replacement batch including absent reservations, atomically replace the state and
