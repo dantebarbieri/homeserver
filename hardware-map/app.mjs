@@ -493,8 +493,8 @@ function renderBoard() {
   });
   enclosure.append(svgElement("rect", { x: 35, y: 65, width: 1365, height: 725, rx: 9, class: "chassis-shell part-outline" }));
   for (const y of [81, 774]) enclosure.append(svgElement("path", { d: `M50 ${y} H1383`, class: "chassis-rail" }));
-  for (const x of [45, 1388]) {
-    for (const y of [105, 745]) enclosure.append(svgElement("circle", { cx: x, cy: y, r: 4, class: "chassis-screw" }));
+  for (const y of [73, 782]) {
+    for (const x of [380, 1055]) enclosure.append(svgElement("circle", { cx: x, cy: y, r: 4, class: "chassis-screw" }));
   }
   board.append(enclosure);
   board.append(svgElement("text", { x: 55, y: 38, class: "scene-heading" }, "ROSEWILL / RSV-L4500U"));
