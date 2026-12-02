@@ -472,7 +472,14 @@ slskd runs inside its own VPN stack in `compose.downloads.yml`:
 ProtonVPN forwards one port per tunnel and qBittorrent owns the first one, so
 slskd gets its own tunnel; `slskd-port-sync` pushes the forwarded port into
 slskd's listen port (re-applied after restarts) and alerts via ntfy if it
-disappears. `slskd-netns-watcher` recreates the stack if the pause container
+disappears. It also checks slskd's Soulseek login every minute and alerts
+(once, with a recovery note) after 15 minutes logged out
+(`MAX_SERVER_DOWN`). slskd only reconnects after a clean disconnect: when
+`gluetun-slskd` was recreated under it in November 2026, it sat in
+`Disconnecting` for days, failing every search. Compose now restarts `slskd`
+whenever `gluetun-slskd` is recreated (`depends_on: restart: true`); if the
+alert still fires, `docker compose restart slskd`.
+`slskd-netns-watcher` recreates the stack if the pause container
 is replaced. No host ports, firewall, or router changes.
 
 | Host path | slskd | Lidarr | Soularr |

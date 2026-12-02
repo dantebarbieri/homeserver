@@ -214,6 +214,9 @@ services:
     depends_on:
       gluetun-slskd:
         condition: service_healthy
+        # A recreated tunnel strands slskd's Soulseek session in "Disconnecting"
+        # (its reconnect never fires), so restart slskd along with it.
+        restart: true
       slskd-netns:
         condition: service_started
     restart: always
