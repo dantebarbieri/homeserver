@@ -562,7 +562,8 @@ Remaining operational checks, not claimed as tested by this rollout:
   refused at 19:14:03 but, with no `ConnectTimeout`, macOS held that connect
   "waiting" for 373 s; it exited at 19:20:15 and the next attempt connected
   immediately. `ConnectTimeout 10` was then added to
-  [`studio-transfer-ssh.conf`](../../macos/studio-transfer-ssh.conf).
+  [`studio-transfer-ssh.conf`](../../macos/studio-transfer-ssh.conf) and
+  installed on 2026-12-02.
   Meanwhile the node session failed its SMB mounts and respawned every ~30 s.
   The session launched at 19:19:54 mounted both shares once the tunnel was
   back and started the node at 19:20:26, with no manual step. Whether an
