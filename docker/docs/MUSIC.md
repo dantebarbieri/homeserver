@@ -689,7 +689,9 @@ run behave like the first one again, including copying play counts once more.
 
 ## Shared artwork fallback (`music-cover-fallback`)
 
-This opt-in Docker service checks downloaded Lidarr albums once a day. It adds
+This opt-in Docker service checks downloaded Lidarr albums once a day at
+`RUN_AT` (05:45 local), after the 03:00–05:10 backups and the 04:00 update. A
+restart waits for that time unless the day's scheduled run was missed. It adds
 `cover.jpg` beside the tracks so both Plex and Navidrome can use it; it does not
 need the Navidrome password or the ratings-sync service. Existing image files
 (even nonstandard names), embedded artwork and Lidarr-provided covers are left
@@ -719,10 +721,9 @@ Safety and limitations:
   unchanged cases remind weekly. A failed run alerts once `FAIL_ALERT_CYCLES`
   (default 2) runs in a row have failed, then at most every 6 hours for the same
   error; an overdue successful run makes the container unhealthy. Failed daemon
-  runs retry after 15 minutes (or the configured interval, if shorter), so a
-  Lidarr restart during the nightly update heals on the retry without an alert
-  or a full day's delay. Successful runs keep the daily interval; `ONCE=1` still
-  exits immediately on failure.
+  runs retry every 15 minutes, so a Lidarr restart heals on the retry without
+  an alert or a full day's delay. After a success the next run is the following
+  `RUN_AT`; `ONCE=1` still exits immediately on failure.
 - A Plex partial scan and missing-art metadata refresh follow each new cover.
   Existing/locked Plex posters are not replaced, including the six manual fixes.
   Failed refreshes are retried without downloading or rewriting the cover again.
@@ -792,7 +793,9 @@ search fallback. Confirmed instrumentals receive no lyric file. Existing sidecar
 and embedded lyrics are left alone, including manual edits. Symlinks and multiple
 audio files sharing a lyric basename are refused.
 
-The helper runs daily, with sequential requests limited to one per second,
+The helper runs daily at `RUN_AT` (05:45 local, outside the backup and update
+window; a restart waits for it unless that day's run was missed), with
+sequential requests limited to one per second,
 bounded responses, retries honoring `Retry-After`, and a 30-day cache for missing
 or instrumental results. First-library backfill can take hours. New tracks are
 checked on the next run. Source IDs, file hashes and publication/refresh state
@@ -804,8 +807,8 @@ of 50 lookups; failed refreshes retry. A track-only refresh does not discover
 local lyrics with the Plex Music agent.
 Navidrome reads sidecars on lyric requests. Provider/IO failures stop the run,
 which is retried after 15 minutes; ntfy is alerted once `FAIL_ALERT_CYCLES`
-(default 2) runs in a row have failed (then at most every 6 hours), so a Plex
-restart during the nightly update heals silently. Unavailable or unsafe matches
+(default 2) runs in a row have failed (then at most every 6 hours), so a brief
+Plex restart heals silently. Unavailable or unsafe matches
 are logged without per-song notifications. Disabled services remain idle and healthy.
 
 From the **main Compose entry point**, after the changes are deployed:

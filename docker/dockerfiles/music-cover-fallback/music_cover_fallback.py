@@ -1,4 +1,5 @@
 """Supply missing album artwork as shared cover.jpg files; never edit audio or replace artwork."""
+from datetime import datetime, timedelta
 import hashlib
 import io
 import json
@@ -24,7 +25,10 @@ LOG = logging.getLogger("music-cover-fallback")
 STATE = Path(os.environ.get("STATE_DIR", "/state"))
 MUSIC = Path(os.environ.get("MUSIC_ROOT", "/music"))
 LIDARR_ROOT = PurePosixPath(os.environ.get("LIDARR_MUSIC_ROOT", "/data/media/music"))
-INTERVAL = int(os.environ.get("INTERVAL", "86400"))
+# Local time of the daily run: after the 03:00-05:10 backups and the 04:00 auto-update, which
+# restarts Lidarr and Plex.
+RUN_AT = os.environ.get("RUN_AT", "05:45")
+DAY = 86400
 ENABLED = os.environ.get("ENABLED") == "1"
 DRY = os.environ.get("DRY") == "1"
 ONCE = os.environ.get("ONCE") == "1"
@@ -471,10 +475,30 @@ def healthcheck():
     try:
         with (STATE / "last_ok.json").open() as f:
             age = time.time() - json.load(f)["at"]
-        return 0 if 0 <= age < 2 * INTERVAL + 900 else 1
+        return 0 if 0 <= age < 2 * DAY + RETRY else 1
     except (OSError, ValueError, KeyError, TypeError) as e:
         print("no valid successful run:", e)
         return 1
+
+
+def next_run_delay(last_success):
+    """Seconds until the next RUN_AT, or 0 when the latest scheduled run hasn't succeeded since."""
+    hour, minute = (int(part) for part in RUN_AT.split(":"))
+    now = datetime.fromtimestamp(time.time())
+    slot = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if slot > now:
+        slot -= timedelta(days=1)
+    if last_success < slot.timestamp():
+        return 0
+    return max(0, (slot + timedelta(days=1)).timestamp() - time.time())
+
+
+def last_success():
+    try:
+        with (STATE / "last_ok.json").open() as f:
+            return float(json.load(f)["at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
 
 
 def main():
@@ -498,8 +522,13 @@ def main():
         lock = (STATE / "run.lock").open("a")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     failures = 0
+    # A restart (such as the nightly update) waits for RUN_AT unless that run was missed.
+    delay = 0 if ONCE or DRY else next_run_delay(last_success())
     while True:
-        delay = INTERVAL
+        if delay:
+            LOG.info("next cover fallback run at %s",
+                     time.strftime("%Y-%m-%d %H:%M %Z", time.localtime(time.time() + delay)))
+            time.sleep(delay)
         try:
             run()
             failures = 0
@@ -514,12 +543,12 @@ def main():
                 LOG.exception("failure notification could not be delivered")
             if ONCE:
                 return 1
-            delay = min(INTERVAL, RETRY)
+            delay = RETRY
             LOG.warning("retrying failed cover fallback run in %s seconds", delay)
         else:
             if ONCE:
                 return 0
-        time.sleep(delay)
+            delay = next_run_delay(time.time())
 
 
 if __name__ == "__main__":

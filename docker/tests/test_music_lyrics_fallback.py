@@ -1,4 +1,5 @@
 import copy
+from datetime import datetime
 import importlib.util
 import io
 import json
@@ -306,13 +307,16 @@ class HttpTests(unittest.TestCase):
 
 
 class DaemonTests(unittest.TestCase):
-    def test_failure_retries_soon_and_alerts_only_if_the_retry_fails(self):
+    def run_daemon(self, outcomes, now, report_at=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        state = Path(tmp.name) / "state"
+        if report_at is not None:
+            state.mkdir()
+            (state / "report.json").write_text(json.dumps({"at": report_at}))
         fcntl = SimpleNamespace(flock=Mock(side_effect=lambda file, flags: self.addCleanup(file.close)),
                                 LOCK_EX=2, LOCK_NB=4)
-        outcomes = [RuntimeError("Plex restarting"), {}, *[RuntimeError("offline")] * 3, KeyboardInterrupt]
-        with patch.object(app, "STATE", Path(tmp.name) / "state"), \
+        with patch.object(app, "STATE", state), patch.object(app, "RUN_AT", "05:45"), \
                 patch.object(app.sys, "argv", ["music_lyrics_fallback.py"]), \
                 patch.dict(app.os.environ, {"ENABLED": "1", "NTFY_URL": "", "NTFY_TOPIC": ""}), \
                 patch.dict("sys.modules", {"fcntl": fcntl}), \
@@ -320,13 +324,26 @@ class DaemonTests(unittest.TestCase):
                 patch.object(app, "Web"), patch.object(app, "Plex"), \
                 patch.object(app, "run", side_effect=outcomes), \
                 patch.object(app, "notify_failure") as notify, \
-                patch.object(app.time, "sleep") as sleep, \
-                self.assertLogs(app.LOG, level="WARNING"):
+                patch.object(app.time, "time", return_value=now), \
+                patch.object(app.time, "sleep") as sleep:
             with self.assertRaises(KeyboardInterrupt):
                 app.main()
-        self.assertEqual([c.args[0] for c in sleep.call_args_list],
-                         [app.RETRY, app.INTERVAL, app.RETRY, app.RETRY, app.RETRY])
+        return [c.args[0] for c in sleep.call_args_list], notify
+
+    def test_failure_retries_soon_and_alerts_only_if_the_retry_fails(self):
+        now = datetime(2026, 12, 3, 10).timestamp()
+        outcomes = [RuntimeError("Plex restarting"), {}, *[RuntimeError("offline")] * 3, KeyboardInterrupt]
+        with self.assertLogs(app.LOG, level="WARNING"):
+            sleeps, notify = self.run_daemon(outcomes, now)
+        next_day = datetime(2026, 12, 4, 5, 45).timestamp() - now
+        self.assertEqual(sleeps, [app.RETRY, next_day, app.RETRY, app.RETRY, app.RETRY])
         notify.assert_called_once_with(2)
+
+    def test_restart_during_the_nightly_update_waits_for_the_scheduled_run(self):
+        now = datetime(2026, 12, 3, 4, 5).timestamp()
+        sleeps, _ = self.run_daemon([KeyboardInterrupt], now,
+                                    report_at=datetime(2026, 12, 2, 5, 47).timestamp())
+        self.assertEqual(sleeps, [datetime(2026, 12, 3, 5, 45).timestamp() - now])
 
 
 if __name__ == "__main__":
