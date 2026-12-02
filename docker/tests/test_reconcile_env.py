@@ -79,6 +79,18 @@ class ParserTests(unittest.TestCase):
             migration.active_renames({"HOST_UID": "1", "HOST_GID": "2"}, migration.HOST_ID_RENAMES), {},
         )
 
+    def test_generic_rename_moves_literal_and_aliases_baseline(self):
+        original = "OLD_USER=me\nOLD_PASS='multi\nline # literal'  # private note\nA=kept"
+        renames = {"OLD_USER": "USER", "OLD_PASS": "PASS"}
+        result, added = migration.render("A=''\nUSER=danteb\nPASS=''\n", original, set(), renames)
+        self.assertEqual(result, "A=kept\nUSER=me\nPASS='multi\nline # literal'\n")
+        self.assertEqual(added, set())
+        alias = migration.aliased(original, renames)
+        self.assertTrue(alias.startswith(original + "\n"))
+        entries = migration.assignments(alias)
+        self.assertEqual(list(entries), ["OLD_USER", "OLD_PASS", "A", "USER", "PASS"])
+        self.assertEqual(alias[entries["PASS"].start:entries["PASS"].end], "'multi\nline # literal'")
+
     def test_unsupported_syntax_and_duplicates_fail_without_values(self):
         for text in ("A=private\nA=private\n", "INVALID private\n", "A='private\n", "A='private' trailing\n"):
             with self.subTest(case=text[:2]), self.assertRaises(migration.ReconcileError) as error:
@@ -152,7 +164,7 @@ class MigrationTests(unittest.TestCase):
         (self.directory / "sample.env").write_text("# canonical\nB=''\nA=''\n")
         self.args = argparse.Namespace(
             directory=self.directory, template=None, backup_dir=self.root / "backups",
-            inventory=False, apply=False, allow_new=[], rename_host_ids=False,
+            inventory=False, apply=False, allow_new=[], rename_host_ids=False, renames={},
         )
         self.model = {"services": {"probe": {"environment": {"A": "unchanged$value", "B": ""}}}}
 
@@ -278,7 +290,7 @@ class MigrationTests(unittest.TestCase):
         compose_file = self.directory / "docker-compose.yml"
         compose_file.write_text(json.dumps(configuration))
         before = migration.compose(self.directory, self.source)
-        self.args.rename_host_ids = True
+        self.args.renames = dict(migration.HOST_ID_RENAMES)
         self.args.apply = True
         self.run_migration()
         after = migration.compose(self.directory, self.source)
@@ -293,6 +305,36 @@ class MigrationTests(unittest.TestCase):
             .replace("${HOST_GID:-${GID}}", "${HOST_GID}")
         )
         self.assertEqual(migration.compose(self.directory, self.source), after)
+
+    @unittest.skipUnless(os.environ.get("RUN_COMPOSE_ENV_TESTS") == "1", "Opt-in real Compose integration")
+    def test_real_compose_rename_changes_only_new_name_references(self):
+        self.source.write_text("OLD_PASS='literal # token'\nA=kept\n")
+        (self.directory / "sample.env").write_text("# canonical\nA=''\nPASS=''\n")
+        configuration = {
+            "name": "env-reconcile-test",
+            "services": {
+                "whole": {"image": "busybox", "env_file": [".env"]},
+                "consumer": {"image": "busybox", "environment": {"PASS": "${PASS:-}", "A": "${A}"}},
+            },
+        }
+        compose_file = self.directory / "docker-compose.yml"
+        compose_file.write_text(json.dumps(configuration))
+        before = migration.compose(self.directory, self.source)
+        self.args.renames = {"OLD_PASS": "PASS"}
+        self.args.apply = True
+        self.run_migration()
+        after = migration.compose(self.directory, self.source)
+        self.assertEqual(after["services"]["consumer"]["environment"], {"PASS": "literal # token", "A": "kept"})
+        self.assertEqual(before["services"]["consumer"]["environment"]["PASS"], "")
+        self.assertEqual(after["services"]["whole"]["environment"], {"A": "kept", "PASS": "literal # token"})
+
+        # A Compose reference to the old name would silently lose its value: refuse it.
+        self.source.write_text("OLD_PASS=token\nA=kept\n")
+        configuration["services"]["consumer"]["environment"]["LEGACY"] = "${OLD_PASS:-}"
+        compose_file.write_text(json.dumps(configuration))
+        with self.assertRaisesRegex(migration.ReconcileError, "settings would change"):
+            self.run_migration()
+        self.assertEqual(self.source.read_text(), "OLD_PASS=token\nA=kept\n")
 
 
 if __name__ == "__main__":

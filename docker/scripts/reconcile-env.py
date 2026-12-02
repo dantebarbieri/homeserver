@@ -87,6 +87,15 @@ def active_renames(existing, requested):
     return result
 
 
+def aliased(original, renames):
+    """Original plus each new name bound to its old literal: the baseline a rename may resolve to."""
+    entries = assignments(original)
+    separator = "" if not original or original.endswith("\n") else "\n"
+    return original + separator + "".join(
+        f"{new}={original[entries[old].start:entries[old].end]}\n" for old, new in renames.items()
+    )
+
+
 def render(template, original, allowed_new, renames=None):
     renames = renames or {}
     desired = assignments(template)
@@ -246,7 +255,7 @@ def reconcile(args):
         print("Template-only: " + (", ".join(sorted(desired.keys() - existing.keys())) or "(none)"))
         if args.inventory:
             return
-        renames = active_renames(existing, HOST_ID_RENAMES if args.rename_host_ids else {})
+        renames = active_renames(existing, args.renames)
         if renames:
             print("Renaming: " + ", ".join(f"{old} -> {new}" for old, new in renames.items()))
         replacement, added = render(template, original_text, set(args.allow_new), renames)
@@ -257,14 +266,20 @@ def reconcile(args):
             new_values = compose(directory, candidate, probe=True)
             verify_values(old_values, new_values, added, renames)
             before = compose(directory, source)
+            baseline = before
+            if renames:
+                # References to a new name may resolve to the moved value; nothing else may change.
+                with candidate_file(directory, aliased(original_text, renames).encode("utf-8"), metadata) as alias:
+                    baseline = compose(directory, alias)
             preview = compose(directory, candidate)
-            if preview != before:
+            if preview != baseline:
                 raise ReconcileError("Resolved Compose settings would change; replacement refused")
-            expected = expected_model(before, old_values, new_values, added, renames)
+            expected = expected_model(baseline, old_values, new_values, added, renames)
             if not unchanged(source, original, metadata):
                 raise ReconcileError("Production .env changed concurrently; replacement refused")
+            scope = "unchanged apart from renamed references" if baseline != before else "unchanged"
             if not args.apply:
-                print("Verified: retained values and Compose settings unchanged; no replacement made")
+                print(f"Verified: retained values preserved; Compose settings {scope}; no replacement made")
                 return
             saved = backup(original, backup_dir)
             print(f"Verified private backup: {saved}")
@@ -287,7 +302,8 @@ def reconcile(args):
                 os.fsync(parent)
             finally:
                 os.close(parent)
-            print("Applied: template layout matches; all existing values preserved; no services restarted")
+            print(f"Applied: template layout matches; all existing values preserved; Compose settings {scope}; "
+                  "no services restarted")
 
 
 def main():
@@ -302,9 +318,19 @@ def main():
                         help="Explicitly accept this missing key's template value")
     parser.add_argument("--rename-host-ids", action="store_true",
                         help="Preserve UID/GID values as HOST_UID/HOST_GID; reject collisions")
+    parser.add_argument("--rename", action="append", default=[], metavar="OLD=NEW",
+                        help="Move OLD's literal value to template key NEW; reject collisions")
     args = parser.parse_args()
     if any(not KEY.fullmatch(key) for key in args.allow_new):
         parser.error("--allow-new accepts variable names, never values")
+    args.renames = dict(HOST_ID_RENAMES) if args.rename_host_ids else {}
+    for pair in args.rename:
+        old, _, new = pair.partition("=")
+        if not (KEY.fullmatch(old) and KEY.fullmatch(new)) or old == new:
+            parser.error("--rename accepts OLD=NEW variable names, never values")
+        if old in args.renames or new in args.renames.values() or old in args.renames.values() or new in args.renames:
+            parser.error(f"--rename {old}={new} overlaps another rename")
+        args.renames[old] = new
     try:
         reconcile(args)
     except ReconcileError as error:
