@@ -57,6 +57,20 @@ Use the same explicit additions with `--apply` to back up and atomically replace
 the file. `--template /path/to/reviewed/sample.env` allows a reviewed candidate
 template to be checked before updating the server checkout's tracked template.
 
+### Renaming a production key
+
+When production uses a name the template doesn't, and the template's name is
+the correct one, `--rename OLD=NEW` (repeatable) moves `OLD`'s literal value to
+`NEW` without displaying it. `NEW` must be in the template and `OLD` must not.
+Collisions and missing values are refused, as for host IDs below.
+
+A rename can change what Compose resolves, so the candidate is compared with a
+private baseline: the original file plus `NEW` bound to `OLD`'s literal. Only
+references to `NEW` may change; any remaining reference to `OLD` blocks the
+replacement. Changed services pick up the value on their next recreation,
+including the nightly update, so prepare anything that must happen first
+(for example a dry run) before applying.
+
 ### Renaming an existing UID/GID installation
 
 `--rename-host-ids` transfers each legacy `UID`/`GID` literal value to
@@ -81,9 +95,10 @@ Compose output, even on error. Run it during a quiet deployment window:
 its lock serializes other reconciliations, not unrelated deploy commands.
 
 The existing Immich services import the whole `.env`. Newly accepted keys and
-the renamed host settings therefore also change environment entries for those
-two services on their next recreation. The helper permits only these explicit
-whole-file import changes, not changes to other existing settings. Removing
+renamed keys therefore also change environment entries for those
+two services on their next recreation. Apart from references to a renamed key,
+the helper permits only these explicit whole-file import changes, not changes
+to other existing settings. Removing
 these broad imports is a separate architecture change.
 
 ## Backups, permissions and rollback
