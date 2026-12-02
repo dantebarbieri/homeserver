@@ -277,7 +277,7 @@ validation kept the original, which is exactly what the 5% rule is for.
 | Job cache, the only Mac-writable path | `/temp/studio-native` (host `/tmp/tdarr_transcode_cache/studio-native`) | `/private/var/lib/studio-worker/mounts/cache` (SMB, read-write) |
 | Worker modules | `/app/server/Tdarr/Custom/` | `/var/lib/studio-worker/tdarr/Custom/`: `hevc-offload-v2.cjs`, `hevc-safe-v1.cjs`, `dv5-sidecar.cjs` |
 | Private state | `Custom/state/offload-v1` (0700, Linux only) | none |
-| FFmpeg | Tdarr's `tdarr-ffmpeg` | `/opt/homebrew/bin/ffmpeg` and `ffprobe` (checked: FFmpeg 9.0.2, x265 4.3) |
+| FFmpeg | Tdarr's `tdarr-ffmpeg` | `/opt/homebrew/bin/ffmpeg` and `ffprobe` (checked 2026-12-02: FFmpeg 9.1, x265 4.3) |
 | Tdarr node socket | `tdarr:8266` | `http://127.0.0.1:8266` |
 
 - The Studio node's path translators map the two Linux roots to the two Mac roots
