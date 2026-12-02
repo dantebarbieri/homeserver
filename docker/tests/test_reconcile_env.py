@@ -149,6 +149,43 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(references & migration.HOST_ID_RENAMES.keys(), set())
 
 
+class BackupPruningTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+
+    def backup(self, name, *extra):
+        path = self.directory / name
+        path.mkdir()
+        for entry in (".env", *extra):
+            (path / entry).write_text("private")
+        return path
+
+    def test_prunes_only_own_expired_backups(self):
+        now = migration.datetime(2026, 12, 20, tzinfo=migration.timezone.utc)
+        expired = self.backup("20261205T235959Z.abc_1234")
+        recent = self.backup("20261206T000000Z.def_5678")
+        newest = self.backup("20261101T000000Z.newest00")
+        unexpected = self.backup("20261101T000000Z.extra000", "notes")
+        foreign = [self.backup("arr-ai-20261101T000000Z.abcd1234"), self.backup("20261101T000000Z.manual")]
+        (self.directory / "reconcile.lock").write_text("")
+        if os.name == "posix":
+            (expired / ".env").chmod(0)  # Pruning must never need to read a backup.
+            target = self.backup("outside")
+            (self.directory / "20261101T000000Z.symlink0").symlink_to(target)
+        with patch("sys.stderr", new_callable=io.StringIO) as errors:
+            pruned = migration.prune_backups(self.directory, newest, now)
+        self.assertEqual(pruned, ["20261205T235959Z.abc_1234"])
+        self.assertFalse(expired.exists())
+        for path in (recent, newest, unexpected, *foreign, self.directory / "reconcile.lock"):
+            self.assertTrue(path.exists(), path.name)
+        self.assertIn("20261101T000000Z.extra000", errors.getvalue())
+        self.assertNotIn("private", errors.getvalue())
+        if os.name == "posix":
+            self.assertTrue((target / ".env").exists())
+
+
 @unittest.skipUnless(os.name == "posix", "Server file ownership and permission semantics")
 class MigrationTests(unittest.TestCase):
     def setUp(self):
@@ -186,8 +223,12 @@ class MigrationTests(unittest.TestCase):
     def test_apply_makes_private_exact_backup_and_preserves_owner(self):
         self.args.apply = True
         metadata = self.source.stat()
+        expired = self.args.backup_dir / "20200101T000000Z.expired0"
+        expired.mkdir(parents=True)
+        (expired / ".env").write_bytes(self.original)
         with patch.object(migration, "compose", side_effect=self.fake_compose):
             self.run_migration()
+        self.assertFalse(expired.exists())
         self.assertEqual(self.source.read_text(), "# canonical\nB=\nA='unchanged$value'\n")
         backups = list(self.args.backup_dir.glob("*/.env"))
         self.assertEqual(len(backups), 1)
@@ -200,6 +241,9 @@ class MigrationTests(unittest.TestCase):
 
     def test_post_apply_failure_restores_original(self):
         self.args.apply = True
+        expired = self.args.backup_dir / "20200101T000000Z.expired0"
+        expired.mkdir(parents=True)
+        (expired / ".env").write_bytes(self.original)
         calls = 0
 
         def failing_compose(directory, path, probe=False):
@@ -213,7 +257,8 @@ class MigrationTests(unittest.TestCase):
                 self.assertRaisesRegex(migration.ReconcileError, "original .env restored"):
             self.run_migration()
         self.assertEqual(self.source.read_bytes(), self.original)
-        self.assertEqual(len(list(self.args.backup_dir.glob("*/.env"))), 1)
+        self.assertEqual(len(list(self.args.backup_dir.glob("*/.env"))), 2)
+        self.assertTrue(expired.exists())
         self.assertEqual(list(self.directory.glob(".env.reconcile-*")), [])
 
     def test_changed_preview_never_replaces(self):

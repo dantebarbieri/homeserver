@@ -114,9 +114,16 @@ group/other access and must not be a symlink.
 
 These backups are **plaintext**, not encrypted. Treat them like the live file:
 do not attach, commit, sync to an untrusted destination or leave additional
-unprotected copies. Keep the verified pre-migration backup until satisfied;
-include it only in encrypted backups. Choose retention deliberately rather
-than accumulating copies forever. The script does not delete backups.
+unprotected copies. Include them only in encrypted backups.
+
+After a successful `--apply`, the script prunes its own backups: it always
+keeps the one it just made and deletes any other `<UTC timestamp>.<random>`
+directory whose timestamp is more than 14 days old. It goes by the directory
+name, never reads a backup, and leaves everything else alone: `reconcile.lock`,
+other tools' files, symlinks and any backup directory holding more than its
+`.env` (it warns about those). Dry runs, inventories and failed or rolled-back
+runs prune nothing, so the backup from a failed run stays. To keep a backup
+longer, copy it elsewhere privately before the next apply.
 
 For a same-key-layout rollback, stop overlapping updates and restore the private backup
 to a mode-`600` temporary file alongside `docker/.env`, preserving ownership,
