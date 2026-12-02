@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
 
 
-STATIC = frozenset(("index.html", "styles.css", "favicon.svg", "app.mjs", "board.mjs",
+STATIC = frozenset(("index.html", "styles.css", "favicon.svg", "app.mjs", "airflow.mjs", "board.mjs",
                     "model.mjs", "metric-model.mjs", "metrics.mjs", "live-data.mjs", "linux-snapshot.mjs",
                     "mobile-ui.mjs", "pwa.mjs", "relations.mjs", "reorder.mjs", "services.mjs", "service-model.mjs", "status.mjs", "popover.mjs", "sw.js", "manifest.webmanifest",
                     "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"))

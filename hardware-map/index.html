@@ -40,6 +40,18 @@
         <button id="connector-button" class="menu-button" type="button" hidden>List</button>
         <button id="layers-button" class="menu-button" type="button">Layers <span id="layers-count" class="menu-count"></span></button>
       </section>
+      <details id="airflow-key" class="airflow-key panel" hidden>
+        <summary><strong>Airflow <span class="airflow-source metric-provenance"></span></strong>
+          <span>Component heat, not air temperature</span><span class="airflow-scale">≤25 °C <i></i> ≥55 °C</span>
+          <span>Cage means <b class="airflow-means"></b> · Drive detail</span></summary>
+        <div class="airflow-detail">
+          <table><caption>Drive face · internal SMART °C</caption>
+            <thead><tr><th scope="col">Position</th><th scope="col">Cage 1</th><th scope="col">Cage 2</th><th scope="col">Cage 3</th></tr></thead><tbody></tbody></table>
+          <div><p class="airflow-delta"></p><p class="airflow-coverage"></p><p class="airflow-refs"></p>
+            <p>Blue is cooler; red is hotter. Faster particles highlight warmer components, not measured airspeed. Grey shows direction only. Only confirmed live bays contribute; a dash means no reading. Use Fan motion to pause.</p>
+            <p>Case fans blow front to rear. The CPU cooler blows from the PSU toward the GPU; the GPU intake faces the HBA. CPU, GPU and NVMe temperatures do not colour the flow.</p></div>
+        </div>
+      </details>
       <div class="map-panel panel">
         <div class="map-stage">
           <div class="map-scroll"><svg id="board" viewBox="0 0 1440 840" role="group" aria-label="Server chassis and installed hardware"></svg></div>
@@ -56,7 +68,8 @@
   <div id="metric-controls" class="layers-menu" role="group" aria-label="Metric map layers">
     <p class="menu-title">Charts shown on the map <strong class="metric-provenance">DEMO</strong></p>
     <div id="metric-group-controls" role="group" aria-label="Show or hide metric families"></div>
-    <div class="menu-actions"><button id="metric-show-all" type="button">Show all</button><button id="metric-hide-all" type="button">Hide all</button></div>
+    <div class="menu-actions"><button id="metric-show-all" type="button">Show all charts</button><button id="metric-hide-all" type="button">Hide all charts</button></div>
+    <label class="airflow-option"><input id="airflow-toggle" type="checkbox" aria-controls="airflow-key"> Airflow &amp; temperature gradient</label>
   </div>
   <div id="status-panel" class="status-panel" role="group" aria-label="Status details"></div>
   <div id="toasts" class="toasts" role="region" aria-label="Notifications"></div>
@@ -154,7 +167,7 @@
         <div><span class="summary-label"><i class="legend-dot unverified"></i>UNKNOWN</span><strong id="unverified-count">0</strong></div>
       </section>
       <div id="inventory-grid" class="inventory-grid"></div>
-      <p class="compact muted">Disk bay/socket assignments are display mappings, not verified physical locations. Rear fans use an assumed 2000 RPM; other missing readings stay unavailable.</p>
+      <p class="compact muted">Only confirmed live disk placements identify a physical bay or socket. Provisional and demo placements do not. Rear fans use an assumed 2000 RPM; other missing readings stay unavailable.</p>
       <div class="reference"><a href="https://download.asrock.com/Manual/ROMED8-2T.pdf" target="_blank" rel="noopener noreferrer">Motherboard manual ↗</a></div>
     </div>
   </dialog>

@@ -447,11 +447,12 @@ function applyFanMotion(fan, fraction) {
 
 function renderCaseFanMotion() {
   document.documentElement.classList.toggle("fan-rotation-enabled", fanRotationEnabled);
+  metricUI?.setAirflowMotion(fanRotationEnabled);
   $("fan-rotation-toggle").setAttribute("aria-pressed", String(fanRotationEnabled));
   $("fan-rotation-toggle").textContent = `Fan motion ${fanRotationEnabled ? "on" : "off"}`;
   $("fan-rotation-toggle").title = reducedMotion.matches && !fanRotationEnabled
-    ? "Reduced motion is enabled. Turn on to animate fans for this session."
-    : "Toggle animation without changing fan speeds";
+    ? "Reduced motion is enabled. Turn on to animate fans and airflow particles for this session."
+    : "Toggle fan and airflow animation without changing fan speeds";
   for (const [index, fan] of [...$("board").querySelectorAll(".fan-face")].entries()) {
     const rpm = index < 6 ? metricFanFrame?.hubRpm : metricFanFrame?.rearRpm;
     const stage = fanMotionForSpeed(Number.isFinite(rpm) ? rpm / (index < 6 ? 1700 : 2000) : null);

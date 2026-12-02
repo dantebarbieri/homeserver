@@ -506,6 +506,26 @@ body { background: #0b1016; }
 .menu-actions button { flex: 1; min-height: 32px; padding: 0 10px; font-size: 12px; }
 .metric-provenance { color: var(--amber); font-size: 10px; font-weight: 600; letter-spacing: 1px; white-space: nowrap; }
 .layers-menu { width: 268px; }
+.airflow-option { display: flex; align-items: center; gap: 8px; padding: 12px 0 0; margin-top: 12px; border-top: 1px solid var(--line); cursor: pointer; }
+.airflow-option input { width: auto; accent-color: var(--accent); }
+.airflow-layer { pointer-events: none; }
+.airflow-track { fill: none; stroke: #344854; stroke-width: 1.6; stroke-opacity: .6; }
+.airflow-particle { stroke: #22323d; stroke-width: 1; }
+.airflow-bay-reading { text-anchor: middle; dominant-baseline: central; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.airflow-key { flex: none; max-height: 36vh; overflow: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.airflow-key summary { padding: 8px 12px; color: var(--muted); line-height: 1.8; cursor: pointer; }
+.airflow-key summary > * { display: inline-block; margin-right: 12px; }
+.airflow-key summary strong, .airflow-means { color: #dce5eb; }
+.airflow-key summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.airflow-source, .airflow-means { margin-left: 4px; }
+.airflow-scale i { display: inline-block; width: 65px; height: 6px; border-radius: 3px; vertical-align: middle; background: var(--airflow-scale); }
+.airflow-detail { display: flex; gap: 10px 24px; flex-wrap: wrap; align-items: start; padding: 6px 12px 12px; }
+.airflow-detail table { width: auto; margin: 0; font-variant-numeric: tabular-nums; }
+.airflow-detail caption { text-align: left; font-weight: 600; }
+.airflow-detail td, .airflow-detail th { padding: 2px 8px; text-align: right; }
+.airflow-detail th:first-child { text-align: left; }
+.airflow-detail > div { flex: 1 1 240px; max-width: 64ch; color: var(--muted); line-height: 1.5; }
+.airflow-detail p + p { margin-top: 4px; }
 #metric-group-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #metric-group-controls button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; text-align: left; background: transparent; border-color: var(--line); color: var(--muted); }
 #metric-group-controls button::before { content: ""; width: 9px; height: 9px; border-radius: 3px; border: 1.5px solid var(--metric-color); flex-shrink: 0; }
