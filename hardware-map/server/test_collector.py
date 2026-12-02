@@ -438,7 +438,8 @@ class AssignmentTests(WorkspaceTest):
             if source == "gpu-engines" and not missing[0]:
                 return "N/A, 20"
             if source == "bmc" and not missing[0]:
-                return "FAN1 | 900 | RPM | ok\nFAN2 | 850 | RPM | ok\nFAN3 | 800 | RPM | ok\nMB Temp | 40 | degrees C | ok\nOnboard LAN Temp | 60 | degrees C | ok"
+                return ("FAN1 | 900 | RPM | ok\nFAN2 | 850 | RPM | ok\nFAN3 | 800 | RPM | ok\nMB Temp | 40 | degrees C | ok\n"
+                        "Card Side Temp | 51.000 | degrees C | ok\nOnboard LAN Temp | 60 | degrees C | ok")
             raise OSError("synthetic missing device")
 
         instance = collector.Collector(self.root / "state", self.root / "proc", self.root / "sys",
@@ -448,6 +449,7 @@ class AssignmentTests(WorkspaceTest):
         self.assertEqual(first["metrics"]["gpu-dedicated"], 1)
         self.assertEqual(first["capacities"]["gpu-dedicated"], 8)
         self.assertEqual(first["metrics"]["fan-hub"], 800)
+        self.assertEqual(first["metrics"]["temp-card"], 51)
         self.assertIsNone(first["metrics"]["gpu-encode"])
         self.assertEqual(first["sources"]["gpu"]["capturedAt"], collector.utc(1000))
         missing[0] = True
@@ -455,6 +457,8 @@ class AssignmentTests(WorkspaceTest):
         second = instance.collect()
         self.assertIsNone(second["metrics"]["gpu-util"])
         self.assertIsNone(second["metrics"]["fan-hub"])
+        self.assertIsNone(second["metrics"]["temp-card"])
+        self.assertIn("temp-card: exact BMC sensor unavailable", second["issues"])
         self.assertEqual(second["sources"]["gpu"]["status"], "unavailable")
         self.assertIsNone(second["capacities"]["gpu-dedicated"])
         instance.write(second)

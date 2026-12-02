@@ -120,7 +120,7 @@ export function temperatureLevel(id, value) {
 export function temperatureProfile(id) {
   if (id.startsWith("temp-sd") || id === "temp-hdd-average") return { label: "HDD", boundaries: [20, 30, 40, 45, 55] };
   if (id.includes("secondary")) return { label: "NVMe secondary · vendor meaning unverified", boundaries: [30, 50, 70, 85, 100] };
-  if (id === "temp-lan") return { label: "LAN controller", boundaries: [30, 45, 65, 80, 95] };
+  if (id === "temp-lan") return { label: "X550 die", boundaries: [30, 45, 65, 80, 95] };
   const label = id === "temp-cpu" ? "CPU Tctl" : id === "temp-gpu" ? "GPU core" : id.startsWith("temp-nvme") ? "NVMe composite" : "Motherboard";
   return { label, boundaries: [25, 40, 55, 70, 85] };
 }
@@ -159,7 +159,7 @@ export function performanceContext(part, binding) {
     return { panel: "sensors", sensor, series: [[sensor]] };
   }
   if (part.includes("fan")) return { panel: "sensors", sensor: "fan-hub", series: [["fan-hub"]] };
-  if (part === "motherboard") return { panel: "sensors", sensor: "temp-board", series: [["temp-board"], ["temp-lan"]] };
+  if (part === "motherboard") return { panel: "sensors", sensor: "temp-board", series: [["temp-board"], ["temp-card"], ["temp-lan"]] };
   return null;
 }
 export function sharedMetricScale(ids) {
@@ -249,23 +249,25 @@ for (const id of demoNics) {
 const sensorLocations = {
   cpu: "CPU: internal processor sensors beneath the cooler, not an air probe. Tctl is a cooling-control reading and must not automatically be equated with Tdie or the BMC CPU channel.",
   gpu: "GPU: core temperature belongs to the GPU silicon beneath its cooler, not case air.",
-  motherboard: "Motherboard: the physical location of the BMC MB Temp sensor is unknown. This badge is a board reference marker, not a located probe.",
-  "lan-controller": "LAN: the badge references the onboard Intel X550 controller, schematically placed using the official motherboard layout. The BMC Onboard LAN Temp sensor's exact implementation/location is unverified; this is not an RJ45 or per-port temperature.",
+  motherboard: "Motherboard: the BMC reads MB Temp from the NCT6779D Super I/O's AUXTIN1 thermistor input (from BMC firmware 02.02.00). Its spot on the PCB is unknown. Seven days of history follow intake air and warm with GPU load but not CPU load, so it probably sits near the GPU/PCIe slots. This badge is a board reference marker, not a located probe.",
+  "card-side": "Card side: the BMC reads Card Side Temp from the NCT6779D Super I/O's SYSTIN thermistor input (from BMC firmware 02.02.00). Its spot on the PCB is unknown; the badge is a board reference marker, not a located probe.",
+  "lan-controller": "LAN: the BMC reads Onboard LAN Temp from the Intel X550's own on-die thermal diode, through a W83773G remote-diode monitor (I2C 0x4C, channel 1; from BMC firmware 02.02.00). It is the chip's die temperature, not case air, an RJ45 or a per-port temperature. The controller outline is placed schematically using the official motherboard layout.",
   "nvme-group": "NVMe: each SSD has its own SMART temperature information. Composite temperature need not identify one physical probe; optional secondary channels need vendor interpretation. These secondary channels are illustrative. Linux-device-to-M.2-socket bindings remain unknown, so the badge stays with the two-drive group.",
   "disk-bays": "HDDs: individual drives can expose internal SMART temperatures where the drive/controller supports them. Exact internal probe positions and Linux-device-to-bay bindings remain unknown; the badge shows a group range rather than assigning temperatures to bays.",
 };
 export const demoSensors = [
   ["temp-cpu", "CPU Tctl", "cpu"],
   ["temp-gpu", "GPU core", "gpu"],
-  ["temp-board", "Motherboard", "motherboard"],
-  ["temp-lan", "LAN controller", "lan-controller"],
+  ["temp-board", "Board · Super I/O AUXTIN1", "motherboard"],
+  ["temp-card", "Card side · Super I/O SYSTIN", "motherboard", "card-side"],
+  ["temp-lan", "X550 die", "lan-controller"],
   ["temp-hdd-average", "HDD mean temperature", "disk-bays"],
   ["temp-nvme0", "nvme0n1 composite · socket unbound", "nvme-group"],
   ["temp-nvme0-secondary", "nvme0n1 secondary · illustrative", "nvme-group"],
   ["temp-nvme1", "nvme1n1 composite · socket unbound", "nvme-group"],
   ["temp-nvme1-secondary", "nvme1n1 secondary · illustrative", "nvme-group"],
   ...demoDisks.filter(disk => disk.kind === "Physical HDD").map(disk => [`temp-${disk.id}`, `${disk.label} · bay unbound`, "disk-bays"]),
-].map(([id, label, anchor]) => ({ id, label, anchor, location: id === "temp-hdd-average" ? "Derived arithmetic mean of reporting HDD SMART temperatures, not an additional physical sensor. Missing sensors are excluded; a mean can hide a hot member." : sensorLocations[anchor] }));
+].map(([id, label, anchor, location = anchor]) => ({ id, label, anchor, location: id === "temp-hdd-average" ? "Derived arithmetic mean of reporting HDD SMART temperatures, not an additional physical sensor. Missing sensors are excluded; a mean can hide a hot member." : sensorLocations[location] }));
 for (const sensor of demoSensors) metric(sensor.id, sensor.label, "°C", 110, "temperatures", { minimum: 20 });
 export const demoFans = [
   ["fan-cpu1", "CPU FAN1 · PSU side", "cpu"],
@@ -342,6 +344,7 @@ export function demoValue(id, second, profile = "mixed") {
     if (id === "temp-cpu") return 41 + base * 43 + 2 * wave(38);
     if (id === "temp-gpu") return 39 + { idle: 2, mixed: 19, transcode: 33, transfer: 7 }[profile] + 2 * wave(40);
     if (id === "temp-board") return 35 + base * 8 + wave(50);
+    if (id === "temp-card") return 47 + base * 8 + wave(55);
     if (id === "temp-lan") return 57 + 6 * wave(60);
     if (id.includes("nvme")) return (id.endsWith("secondary") ? 66 : 42) + base * 12 + 3 * wave(47);
     return 32 + base * 8 + 5 * wave(60);
@@ -403,8 +406,9 @@ export const metricCards = [
 export const metricBadges = [
   { id: "temp-cpu", group: "temperatures", label: "CPU Tctl", anchor: "cpu", x: 991, y: 480, align: "end" },
   { id: "temp-gpu", group: "temperatures", label: "GPU", anchor: "gpu", x: 1100, y: 195 },
-  { id: "temp-board", group: "temperatures", label: "Board · site?", anchor: "motherboard", x: 820, y: 610 },
-  { id: "temp-lan", group: "temperatures", label: "X550", anchor: "lan-controller", x: 1310, y: 338, align: "end" },
+  { id: "temp-board", group: "temperatures", label: "Board · AUXTIN1", anchor: "motherboard", x: 820, y: 610 },
+  { id: "temp-card", group: "temperatures", label: "Card side · SYSTIN", anchor: "motherboard", x: 860, y: 570 },
+  { id: "temp-lan", group: "temperatures", label: "X550 die", anchor: "lan-controller", x: 1310, y: 338, align: "end" },
   { id: "temp-nvme-range", ids: ["temp-nvme0", "temp-nvme1"], group: "temperatures", label: "NVMe group*", anchor: "nvme-group", x: 958, y: 332 },
   { id: "temp-hdd-range", ids: demoDisks.filter(disk => disk.kind === "Physical HDD").map(disk => `temp-${disk.id}`), group: "temperatures", label: "HDD group*", anchor: "disk-bays", x: 185, y: 105 },
   { id: "fan-cpu1", group: "fans", label: "FAN1 · PSU", anchor: "cpu", x: 1089.4, y: 536, align: "center" },

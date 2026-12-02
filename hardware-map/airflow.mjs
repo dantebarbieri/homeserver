@@ -393,14 +393,14 @@ export function createAirflowLayer(scene, panel) {
       resized.disconnect(); turned.disconnect();
       canvas.remove(); layer.remove();
     },
-    update(cages, lan, board, provenance, hubRpm) {
+    update(cages, lan, board, card, provenance, hubRpm) {
       rate = trailRate(hubRpm);
       syncMotion();
       panel.querySelector(".airflow-rate").textContent = rate === null
         ? "Trail speed: fixed, because the case-fan hub speed is unavailable."
         : rate === 0 ? "Trails stopped: the shared FAN3 case-fan hub reports 0 RPM."
           : `Trail speed follows the shared FAN3 case-fan hub: ${Math.round(hubRpm).toLocaleString()} RPM.`;
-      const signature = JSON.stringify([cages, lan, board, provenance]);
+      const signature = JSON.stringify([cages, lan, board, card, provenance]);
       if (lastReadings === signature) return;
       lastReadings = signature;
       const grid = heatGrid(plume, [...cages.flatMap(cage => cage.bays), lan]);
@@ -417,7 +417,7 @@ export function createAirflowLayer(scene, panel) {
       });
       panel.querySelector(".airflow-means").textContent = cages.map((cage, i) => `C${i + 1} ${degrees(cage.value)}`).join("  /  ");
       panel.querySelector(".airflow-source").textContent = provenance;
-      panel.querySelector(".airflow-refs").textContent = `X550: ${degrees(lan)} · Board: ${degrees(board)} (site unknown)`;
+      panel.querySelector(".airflow-refs").textContent = `X550 die: ${degrees(lan)} · Board AUXTIN1: ${degrees(board)} · Card side SYSTIN: ${degrees(card)} (board spots unknown)`;
       panel.querySelector(".airflow-coverage").textContent = `${cages.reduce((n, c) => n + c.count, 0)}/12 located HDDs reporting${provenance === "DEMO" ? " · synthetic placements" : ""}`;
       const delta = acrossFace(cages);
       panel.querySelector(".airflow-delta").textContent = `Across the drive face (C3 − C1): ${delta.value > 0 ? "+" : ""}${degrees(delta.value)} · ${delta.count}/4 bay heights paired`;

@@ -551,9 +551,9 @@ function renderBoard() {
     network.append(svgElement("text", { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 + 3, class: "hardware-label centered" }, id === "IPMI_LAN1" ? "BMC" : id));
   }
   hardware.append(network);
-  const lan = hardwarePart("lan-controller", "rear-io", "Intel X550 / onboard LAN controller", "Original chip outline near PCIE5/PCIE6 follows the official motherboard layout; position and size are schematic. This is a controller reference, not a verified location for the BMC Onboard LAN Temp sensor package.", [], {
+  const lan = hardwarePart("lan-controller", "rear-io", "Intel X550 / onboard LAN controller", "Original chip outline near PCIE5/PCIE6 follows the official motherboard layout; position and size are schematic. The BMC Onboard LAN Temp reading is this chip's own on-die thermal diode.", [], {
     model: "Intel X550 · onboard dual-port 10GbE controller", capacity: "Shared controller context, not per-port temperature",
-    status: "Controller identified in official ROMED8-2T manual; exact thermal sensor implementation unverified",
+    status: "Controller identified in official ROMED8-2T manual; BMC firmware 02.02.00 reads its on-die diode through a W83773G remote-diode monitor",
     note: "The temperature badge references this controller rather than the RJ45 jacks. Physical LAN1/LAN2-to-Linux-interface pairing remains unassigned.",
   });
   lan.append(svgElement("rect", { x: 1260, y: 275, width: 42, height: 43, rx: 2, class: "lan-chip part-outline" }));
