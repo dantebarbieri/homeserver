@@ -715,7 +715,7 @@ Alternatively the owner can paste the file into that host's Advanced tab.
 
 `nginx/mirklurk-map.conf` follows the exact source nginx contract and adds only
 real-IP trust plus API error-log suppression. It trusts NPM's observed
-`compose_proxy` addresses **192.168.128.46** and **fd2b:92df:1a5b:1::2e**, not
+`compose_proxy` addresses **192.168.128.23** and **fd2b:92df:1a5b:1::17**, not
 the shared Docker subnet. Confirm these addresses before each deploy; if NPM
 is recreated with different addresses, update/review this file before enabling
 uploads. The 2026-10-21 daily update recreated NPM, moving it from
@@ -818,6 +818,31 @@ and one separate sharing/identity lifecycle with independent acceptance.
 Capture the updater's new successful invocation as current preservation evidence,
 not a claim that this repair fixed the historical Homepage failure. After
 release, artwork maintenance still needs a fresh paired preimport snapshot.
+At 2026-12-02 15:19 UTC, fresh read-only checks found NPM exclusively owning
+.23 / ::17; CouchDB owns stale .35 / ::23. The reviewed prerequisite replaces
+only those two exact trust entries, retaining X-Forwarded-For recursion,
+upload identity overwriting and all auth/quota protections. This is separate
+from the pending 1.0.1.8 source/artwork rollout: retain accepted application
+source `a02c7474115801b89315513eb95f777bde997aba` and both actual current images,
+web `sha256:6380e1ead1bef751a8df9f71a6e571a280f0148f19857689fb4bc9f857274deb`
+and uploads `sha256:b14beddc3000361d72f54ea7c30e8ddd0b3fe2d903396dd56321b892aafc2ca4`.
+Merge and activation remain held until a separately released sole window.
+After exact-source review/CI, recheck current ownership, clean canonical/main
+state, current image IDs, jobs/writers and all 128 current container contracts;
+attribute legitimate baseline changes rather than assuming the earlier 126.
+Under the existing lock use the same-current-image, private-override web-only
+procedure above, verifying `nginx -t` and the effective trust after recreation.
+No application build, uploads restart, NPM API change or other service recreation
+belongs to this correction. Require all 418 current distribution files plus
+unchanged `50x.html` over IPv4/IPv6, independent acceptance, one new sharing/
+actual-client identity and spoof-resistance lifecycle, and final no-collateral
+guards. Never restore the stale CouchDB peers on rollback.
+The separate two-new-File artwork import remains held: the documented operator
+workflow requires immediate validated paired snapshots before and after writes.
+The existing snapshot-start permission query required interactive authentication;
+the successful scheduled backup is not a substitute. Report that missing
+capability without retrying authentication, choosing another trigger, changing
+permissions or weakening backup/freeze safeguards.
 Web nginx always overwrites `X-Upload-IP` with its validated client IP.
 Backend `TRUST_UPLOAD_PROXY=true` is safe only on the two-service private network.
 Verify distinct real external IPs form distinct quota buckets and spoofed
