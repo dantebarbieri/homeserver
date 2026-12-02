@@ -291,6 +291,7 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
         const ids = badge.ids ?? [badge.id];
         const hottest = ids.reduce((a, b) => temperatureLevels.indexOf(temperatureLevel(a, value(a))) >= temperatureLevels.indexOf(temperatureLevel(b, value(b))) ? a : b, ids[0] ?? badge.id);
         decorateTemperature(node, hottest, value(hottest), node.textContent);
+        if (badge.label.endsWith("*")) node.title += " * means physical binding is unverified.";
       }
     }
   }
