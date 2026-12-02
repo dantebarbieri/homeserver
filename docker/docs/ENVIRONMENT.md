@@ -66,10 +66,12 @@ Collisions and missing values are refused, as for host IDs below.
 
 A rename can change what Compose resolves, so the candidate is compared with a
 private baseline: the original file plus `NEW` bound to `OLD`'s literal. Only
-references to `NEW` may change; any remaining reference to `OLD` blocks the
-replacement. Changed services pick up the value on their next recreation,
-including the nightly update, so prepare anything that must happen first
-(for example a dry run) before applying.
+references to `NEW` may change. A remaining reference to `OLD` is refused too,
+though possibly only after replacement: `include:`d files fall back to
+`docker/.env` for names missing from `--env-file`, so the post-replacement
+check catches it and restores the original. Changed services pick up the value
+on their next recreation, including the nightly update, so prepare anything
+that must happen first (for example a dry run) before applying.
 
 ### Renaming an existing UID/GID installation
 
