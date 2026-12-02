@@ -178,6 +178,7 @@ services:
       file: compose.common.yml
       service: common-service
     container_name: anime-relations
+    init: true
     build: https://github.com/BeeeQueue/arm-server.git
     image: anime-relations:latest
     hostname: arm-server

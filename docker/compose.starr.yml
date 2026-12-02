@@ -172,6 +172,7 @@ services:
     build:
       context: dockerfiles/soularr-fallback
     container_name: soularr-fallback
+    init: true
     user: ${HOST_UID}:${HOST_GID}
     environment:
       TZ: ${TZ}
@@ -203,6 +204,7 @@ services:
     build:
       context: dockerfiles/arr-maint
     container_name: lidarr-maint
+    init: true
     user: ${HOST_UID}:${HOST_GID}
     environment: &arr-maint-env
       APP: lidarr

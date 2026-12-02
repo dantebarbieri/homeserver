@@ -47,6 +47,10 @@ services:
     networks:
       - nextcloud
     entrypoint: /cron.sh
+    # The image's SIGWINCH stops Apache gracefully, but busybox crond ignores
+    # it, so every shutdown waited out the full stop timeout.
+    init: true
+    stop_signal: SIGTERM
     environment:
       POSTGRES_HOST: nextcloud_postgres
       POSTGRES_DB: nextcloud

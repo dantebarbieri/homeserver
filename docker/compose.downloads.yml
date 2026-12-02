@@ -90,6 +90,7 @@ services:
     image: qbit-port-sync
     build:
       context: dockerfiles/port-sync
+    init: true
     network_mode: "container:vpn-netns"
     environment:
       QUSER: ${QUSER}
@@ -124,6 +125,7 @@ services:
     build:
       context: dockerfiles/media-upload-guard
     container_name: media-upload-guard
+    init: true
     network_mode: "container:vpn-netns"
     user: "${HOST_UID}:${HOST_GID}"
     environment:
@@ -224,6 +226,7 @@ services:
     build:
       context: dockerfiles/slskd-port-sync
     container_name: slskd-port-sync
+    init: true
     network_mode: "container:slskd-netns"
     environment:
       SLSKD_API_KEY: ${SLSKD_API_KEY}
