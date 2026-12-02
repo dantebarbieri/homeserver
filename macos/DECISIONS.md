@@ -136,8 +136,8 @@ requirement.
 - `~/.ssh/authorized_keys` is a one-time copy of the server's keys from
   `nixos/modules/users.nix` (*Dante* wanted the same set). Nothing syncs them.
   The `WorkPC` and retired `DESKTOP-DD5K2PO` keys are no longer on the Studio
-  (checked 2026-12-02). They remain in `users.nix` and on the server; prune them
-  there too if they are retired.
+  (checked 2026-12-02). Commit `effca18` removes them from `users.nix`, which
+  applies on the server at its next NixOS rebuild after merging.
 - Host-to-host: each host has its own key, so private keys never move between
   machines. They have no passphrase (automation) and are limited by
   `from="192.168.50.0/24"`. The Studio's key is in the server's live
@@ -769,8 +769,9 @@ is not a leftover model download.
    Ollama, Whisper and `tailscaled` come back on their own. The unplanned
    2026-11-14 power loss was the first real one; record the unlock procedure
    (see [Headless](#headless-and-back-on-its-own-after-power-loss)).
-2. Prune the retired `WorkPC` and `DESKTOP-DD5K2PO` SSH keys from the server's
-   `users.nix` if they are retired (the Studio's copy is already pruned).
+2. Retired `WorkPC` and `DESKTOP-DD5K2PO` SSH keys: gone from the Studio and
+   removed from `users.nix` in `effca18`. After it merges and the server
+   rebuilds, check the server's `~/.ssh/authorized_keys` holds no copies.
 3. Use `home.arpa` for future service integrations. Admin SSH migration is
    complete on the reachable hosts; the MacBook is intentionally unchanged.
 4. Speech: Bazarr's cutover is complete
