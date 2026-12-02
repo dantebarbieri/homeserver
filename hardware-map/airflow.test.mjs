@@ -69,6 +69,14 @@ test("a reading colours only the air downstream of its part", () => {
   assert.ok(unread.value.every(Number.isNaN) && unread.strength.every(s => s === 0));
 });
 
+test("a probe's weight scales its share, so a half-weight guess pulls the blend half as hard", () => {
+  const spot = { x: 100, y: 90, width: 20, height: 20 };
+  const plume = plumeWeights(field, [spot, { ...spot, weight: .5 }], { cell: 20, minimumX: 0 });
+  const at = Math.floor((100 - bounds.y) / plume.cell) * plume.columns + Math.floor((310 - bounds.x) / plume.cell);
+  assert.ok(Math.abs(plume.weights[1][at] - plume.weights[0][at] / 2) < 1e-6);
+  assert.ok(Math.abs(heatGrid(plume, [30, 60]).value[at] - 40) < 1e-4);
+});
+
 test("trails stop at a reported 0 RPM and use the fixed speed only when the hub reading is unavailable", () => {
   assert.equal(trailRate(0), 0);
   for (const missing of [null, undefined, NaN, -1]) assert.equal(trailRate(missing), null);

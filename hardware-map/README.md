@@ -62,8 +62,11 @@ appears or disappears on its own, so the map never jumps.
 views (default **Off**):
 
 - **Airflow over a heat field** is a wind map. A translucent heat field
-  spreads each drive and the onboard X550 reading downstream along the
-  assumed flow, fading with distance; clear areas have no upstream reading.
+  spreads each drive reading and the two board thermistors downstream along
+  the assumed flow, fading with distance; clear areas have no upstream
+  reading. The board thermistors sit at spots estimated by a heat test (see
+  the sensor table below), labelled **MB\*** and **Card\***; Card side is a
+  weaker guess and counts half.
   Thin white trails follow the assumed directions: case fans front to rear,
   the CPU cooler from the PSU side toward the GPU, and the GPU intake facing
   the HBA. Trail speed scales with the shared FAN3 case-fan hub tach, stops
@@ -75,7 +78,8 @@ views (default **Off**):
   (cage 3 minus cage 1) compares the same bay heights, so a missing disk
   cannot skew it by changing the mix of heights. The bottom bays are empty.
 - **Thermal camera** gives each reporting part an ironbow glow at its own
-  reading: CPU and GPU dies, the X550, confirmed NVMe sockets and each HDD.
+  reading: CPU and GPU dies, the X550, confirmed NVMe sockets, the two board
+  thermistors at their estimated spots and each HDD.
   The glow between parts is drawn, not measured, and the scale stretches to
   the current readings, so compare colours within one view only. A crosshair
   marks the hottest reading. **Sensor detail** lists every source.
@@ -86,12 +90,10 @@ threshold**, and neither view is an infrared image or a fluid simulation.
 Both fields are translucent so the hardware stays visible.
 In live mode only confirmed inventory placements contribute, never
 provisional serial order or demo data; demo mode places no NVMe glow. The
-LAN reading is the X550's own on-die diode, not a sensor at each port; the
-two board thermistors (Board AUXTIN1 and Card side SYSTIN) are listed but not
-placed because their spots on the PCB are unknown. CPU,
-GPU and NVMe temperatures colour only the thermal camera, never the airflow
-field. **Fan motion** pauses the trails too, and reduced motion starts them
-stationary.
+LAN reading is the X550's own on-die diode, not a sensor at each port. CPU,
+GPU, NVMe and X550 temperatures are chip temperatures, so they colour only
+the thermal camera, never the airflow field. **Fan motion** pauses the
+trails too, and reduced motion starts them stationary.
 
 | Viewport | Views | Inspector | Chart cards |
 |----------|-------|-----------|-------------|
@@ -899,12 +901,29 @@ chip and input each one reads:
 
 | BMC sensor | ChasEx metric | Source | What it measures |
 |------------|---------------|--------|------------------|
-| MB Temp | `temp-board` | NCT6779D Super I/O, AUXTIN1 thermistor input | A board thermistor. Its PCB spot is unknown. Seven days of history follow intake air and warm about 1 °C after GPU load jumps but not after CPU load, so it probably sits near the GPU/PCIe slots |
-| Card Side Temp | `temp-card` | NCT6779D Super I/O, SYSTIN thermistor input | A second board thermistor; its PCB spot is unknown |
+| MB Temp | `temp-board` | NCT6779D Super I/O, AUXTIN1 thermistor input | A board thermistor. The heat test puts it between the two M.2 sockets, under the GPU |
+| Card Side Temp | `temp-card` | NCT6779D Super I/O, SYSTIN thermistor input | A second board thermistor in open airflow downstream of the GPU and CPU; best guess is the rear of the PCIe slots |
 | Onboard LAN Temp | `temp-lan` | W83773G remote-diode monitor (I2C 0x4C, channel 1) | The X550's own on-die thermal diode, so it runs far hotter than case air (Intel lists a 103 °C maximum case temperature) |
 
-The two board badges are reference markers on the motherboard, not located
-probes. LAN references an original X550 outline near PCIE5/PCIE6 following the
+Neither board manual nor firmware gives the thermistors' PCB spots, so a heat
+test on 2026-12-02 loaded the GPU (about 180 W), the CPU and both NVMe drives
+(about 10 W of reads) one at a time and fitted each sensor's steady-state
+response, lagged by its time constant:
+
+| Sensor | GPU | CPU | NVMe | +100 RPM case fans | Time constant |
+|--------|-----|-----|------|--------------------|---------------|
+| MB (AUXTIN1) | +7.5 °C | +3.2 °C | +3.8 °C | −0.7 °C | about 400 s |
+| Card side (SYSTIN) | +1.4 °C | +0.9 °C | +0.1 °C | −1.0 °C | about 90 s |
+
+MB warms about ten times more per watt from the NVMe drives than from the GPU
+or CPU, and responds slowly and weakly to fan speed, like a sheltered spot on
+the PCB; between the M.2 sockets under the GPU fits all of that. Card side
+ignores the NVMe drives, follows GPU and CPU exhaust quickly and cools
+strongly with fan speed, so it sits in open airflow; it idles near 50 °C, so
+something warm is close by. Its badge at the rear of the PCIe slots, beside
+the X550, is a low-confidence guess. Both badges sit at these estimated spots
+and keep their `*` until someone sees the parts on the PCB.
+LAN references an original X550 outline near PCIE5/PCIE6 following the
 official motherboard layout, not the RJ45 jacks. Each NVMe exposes its own SMART temperature
 information, but composite/secondary channels are not guaranteed located
 controller/NAND probes. Individual HDD SMART temperatures depend on

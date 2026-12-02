@@ -304,6 +304,10 @@ html.reordering, html.reordering * { user-select: none; -webkit-user-select: non
 .metric-badge[data-align="end"] { transform: translate(-100%, -50%); }
 .portrait-map .metric-badge[data-badge="fan-cpu1"] { transform: translate(-50%, calc(-100% - 3px)); }
 .portrait-map .metric-badge[data-badge="fan-cpu2"] { transform: translate(-50%, 3px); }
+.portrait-map .metric-badge[data-badge="temp-board"] { transform: translate(-50%, 3px); }
+.portrait-map .metric-badge[data-badge="temp-card"] { transform: translate(-50%, calc(-100% - 3px)); }
+.portrait-map .metric-badge[data-badge="fan-gpu"] { transform: translate(-100%, 6px); }
+.portrait-map .metric-badge[data-badge="temp-lan"] { transform: translate(-100%, 3px); }
 .metric-sensor-locations { margin: 12px 0; padding: 12px; border: 1px solid #3b4a50; border-radius: 6px; color: #b6cad8; font-size: 12px; line-height: 1.6; }
 .metric-sensor-locations summary { cursor: pointer; color: #dce5eb; }
 .metric-sensor-locations p { margin-top: 10px; }

@@ -1,4 +1,4 @@
-import { demoDisks, temperatureAverage } from "./metric-model.mjs";
+import { boardThermistors, demoDisks, temperatureAverage } from "./metric-model.mjs";
 import { driveIds } from "./relations.mjs";
 
 // Keep display-only synthetic placements out of the live inventory path.
@@ -134,6 +134,7 @@ export function flowField(streams, bounds = caseBounds, cell = 16) {
 }
 
 // For each cell, walk upstream and keep the strongest pass by each probe; plumes widen and fade with travel.
+// A probe's optional weight (default 1) scales its whole plume, so a less certain probe counts for less.
 export function plumeWeights(field, probes, { cell = 12, step = 10, reach = 1000, decay = 500, minimumX = 60 } = {}) {
   const bounds = field.bounds, columns = Math.ceil(bounds.width / cell), rows = Math.ceil(bounds.height / cell);
   const right = bounds.x + bounds.width, bottom = bounds.y + bounds.height;
@@ -147,7 +148,7 @@ export function plumeWeights(field, probes, { cell = 12, step = 10, reach = 1000
           const p = probes[k], dx = Math.max(p.x - x, 0, x - p.x - p.width), dy = Math.max(p.y - y, 0, y - p.y - p.height);
           const radius = (p.spread ?? 10) + .1 * s, ratio = (dx * dx + dy * dy) / (radius * radius);
           if (ratio > 20) continue;
-          const w = Math.exp(-ratio - s / decay);
+          const w = (p.weight ?? 1) * Math.exp(-ratio - s / decay);
           if (w > weights[k][index]) weights[k][index] = w;
         }
         const { u, v } = field.sample(x, y), norm = Math.hypot(u, v) || 1;
@@ -211,17 +212,44 @@ export function bayStickers(scene, parent, tint = color) {
     const { x, y, width, height } = scene.querySelector(`[data-id="${id}"] .drive-label`).getBBox();
     return { x: x - 3, y: y - 3, width: width + 6, height: height + 6 };
   });
-  const labels = boxes.map(box => {
-    const badge = svgNode("g", {}, parent);
-    svgNode("rect", { ...box, rx: 3, fill: "#14202a" }, badge);
-    return svgNode("text", { x: box.x + box.width / 2, y: box.y + box.height / 2, class: "airflow-bay-reading" }, badge);
-  });
+  const labels = boxes.map(box => sticker(parent, box));
   return {
     boxes,
     set(values) {
       values.forEach((value, i) => {
         labels[i].textContent = Number.isFinite(value) ? `${Math.round(value)}°` : "—";
         labels[i].setAttribute("fill", tint(value));
+      });
+    },
+  };
+}
+
+function sticker(parent, box) {
+  const badge = svgNode("g", {}, parent);
+  svgNode("rect", { ...box, rx: 3, fill: "#14202a" }, badge);
+  return svgNode("text", { x: box.x + box.width / 2, y: box.y + box.height / 2, class: "airflow-bay-reading" }, badge);
+}
+
+// Sized for the widest reading so the box never changes; * marks an estimated spot.
+function boardStickers(parent) {
+  const boxes = [], labels = boardThermistors.map(({ short, x, y }) => {
+    const label = sticker(parent, { x, y, width: 0, height: 0 });
+    label.textContent = `${short}* 00°`;
+    const { x: left, y: top, width, height } = label.getBBox();
+    const box = { x: left - 3, y: top - 3, width: width + 6, height: height + 6 };
+    for (const [key, value] of Object.entries(box)) label.previousSibling.setAttribute(key, value);
+    boxes.push(box);
+    return label;
+  });
+  return {
+    boxes,
+    show(flags) {
+      flags.forEach((on, i) => labels[i].parentNode.setAttribute("display", on ? "inline" : "none"));
+    },
+    set(values) {
+      values.forEach((value, i) => {
+        labels[i].textContent = `${boardThermistors[i].short}* ${Number.isFinite(value) ? `${Math.round(value)}°` : "—"}`;
+        labels[i].setAttribute("fill", color(value));
       });
     },
   };
@@ -242,14 +270,16 @@ export function createAirflowLayer(scene, panel) {
   svgNode("rect", { ...caseBounds, rx: 9 }, svgNode("clipPath", { id: "flow-bounds" }, defs));
   const clipped = svgNode("g", { "clip-path": "url(#flow-bounds)" }, layer);
   const heatImage = svgNode("image", { class: "airflow-heat", preserveAspectRatio: "none" }, clipped);
-  const stickers = bayStickers(scene, clipped);
+  const stickers = bayStickers(scene, clipped), boardLabels = boardStickers(clipped);
 
   const field = flowField(flowPaths.map(d => samplePath(d)));
   const probe = (id, spread) => {
     const { x, y, width, height } = scene.querySelector(`.hardware-part[data-id="${id}"]`).getBBox();
     return { x, y, width, height, spread };
   };
-  const plume = plumeWeights(field, [...driveIds.map(id => probe(id)), probe("lan-controller", 6)]);
+  // Chip die temperatures (CPU, GPU, NVMe, X550) are not air, so only drives and board thermistors seed the field.
+  const plume = plumeWeights(field, [...driveIds.map(id => probe(id)),
+    ...boardThermistors.map(({ x, y, weight }) => ({ x: x - 12, y: y - 12, width: 24, height: 24, spread: 12, weight }))]);
 
   const canvas = document.createElement("canvas");
   canvas.className = "airflow-trails";
@@ -259,7 +289,7 @@ export function createAirflowLayer(scene, panel) {
   const mask = new Path2D();
   if (mask.roundRect) mask.roundRect(caseBounds.x, caseBounds.y, caseBounds.width, caseBounds.height, 9);
   else mask.rect(caseBounds.x, caseBounds.y, caseBounds.width, caseBounds.height);
-  for (const { x, y, width, height } of stickers.boxes) mask.rect(x, y, width, height);
+  for (const { x, y, width, height } of [...stickers.boxes, ...boardLabels.boxes]) mask.rect(x, y, width, height);
 
   const count = 360, length = 14, buckets = 6;
   const xs = new Float32Array(count * length), ys = new Float32Array(count * length);
@@ -386,6 +416,8 @@ export function createAirflowLayer(scene, panel) {
       render();
     },
     motion(on) { moving = on; syncMotion(); },
+    // Where a board badge already shows the reading at its spot, the in-field sticker would only duplicate it.
+    boardLabels(flags) { boardLabels.show(flags); },
     destroy() {
       cancelAnimationFrame(frame); cancelAnimationFrame(pending);
       document.removeEventListener("visibilitychange", syncMotion);
@@ -393,22 +425,23 @@ export function createAirflowLayer(scene, panel) {
       resized.disconnect(); turned.disconnect();
       canvas.remove(); layer.remove();
     },
-    update(cages, lan, board, card, provenance, hubRpm) {
+    update(cages, board, card, provenance, hubRpm) {
       rate = trailRate(hubRpm);
       syncMotion();
       panel.querySelector(".airflow-rate").textContent = rate === null
         ? "Trail speed: fixed, because the case-fan hub speed is unavailable."
         : rate === 0 ? "Trails stopped: the shared FAN3 case-fan hub reports 0 RPM."
           : `Trail speed follows the shared FAN3 case-fan hub: ${Math.round(hubRpm).toLocaleString()} RPM.`;
-      const signature = JSON.stringify([cages, lan, board, card, provenance]);
+      const signature = JSON.stringify([cages, board, card, provenance]);
       if (lastReadings === signature) return;
       lastReadings = signature;
-      const grid = heatGrid(plume, [...cages.flatMap(cage => cage.bays), lan]);
+      const grid = heatGrid(plume, [...cages.flatMap(cage => cage.bays), board, card]);
       paintGrid(heatImage, grid, i => {
         if (!grid.strength[i]) return [0, 0, 0, 0];
         return [...ramp(heatStops, heat(grid.value[i])), .5 * grid.strength[i]];
       });
       stickers.set(cages.flatMap(cage => cage.bays));
+      boardLabels.set([board, card]);
       cages.forEach((cage, i) => {
         [...cage.bays, cage.value].forEach((value, j) => {
           rows[j][i].textContent = degrees(value);
@@ -417,7 +450,7 @@ export function createAirflowLayer(scene, panel) {
       });
       panel.querySelector(".airflow-means").textContent = cages.map((cage, i) => `C${i + 1} ${degrees(cage.value)}`).join("  /  ");
       panel.querySelector(".airflow-source").textContent = provenance;
-      panel.querySelector(".airflow-refs").textContent = `X550 die: ${degrees(lan)} · Board AUXTIN1: ${degrees(board)} · Card side SYSTIN: ${degrees(card)} (board spots unknown)`;
+      panel.querySelector(".airflow-refs").textContent = `Board AUXTIN1* ${degrees(board)} · Card side SYSTIN* ${degrees(card)} (* spots estimated from a heat test)`;
       panel.querySelector(".airflow-coverage").textContent = `${cages.reduce((n, c) => n + c.count, 0)}/12 located HDDs reporting${provenance === "DEMO" ? " · synthetic placements" : ""}`;
       const delta = acrossFace(cages);
       panel.querySelector(".airflow-delta").textContent = `Across the drive face (C3 − C1): ${delta.value > 0 ? "+" : ""}${degrees(delta.value)} · ${delta.count}/4 bay heights paired`;

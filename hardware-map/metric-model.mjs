@@ -249,12 +249,17 @@ for (const id of demoNics) {
 const sensorLocations = {
   cpu: "CPU: internal processor sensors beneath the cooler, not an air probe. Tctl is a cooling-control reading and must not automatically be equated with Tdie or the BMC CPU channel.",
   gpu: "GPU: core temperature belongs to the GPU silicon beneath its cooler, not case air.",
-  motherboard: "Motherboard: the BMC reads MB Temp from the NCT6779D Super I/O's AUXTIN1 thermistor input (from BMC firmware 02.02.00). Its spot on the PCB is unknown. Seven days of history follow intake air and warm with GPU load but not CPU load, so it probably sits near the GPU/PCIe slots. This badge is a board reference marker, not a located probe.",
-  "card-side": "Card side: the BMC reads Card Side Temp from the NCT6779D Super I/O's SYSTIN thermistor input (from BMC firmware 02.02.00). Its spot on the PCB is unknown; the badge is a board reference marker, not a located probe.",
+  motherboard: "Motherboard: the BMC reads MB Temp from the NCT6779D Super I/O's AUXTIN1 thermistor input (from BMC firmware 02.02.00). A heat test that loaded the GPU, CPU and NVMe drives one at a time puts it on the PCB between the two M.2 sockets, under the GPU: about 10 W of NVMe reads warmed it 3.8 °C, roughly ten times more per watt than GPU or CPU load, and it changed slowly (about 400 s) and barely with fan speed, like a sheltered spot on the board. The badge marks that estimated spot (*), which has not been seen on the PCB.",
+  "card-side": "Card side: the BMC reads Card Side Temp from the NCT6779D Super I/O's SYSTIN thermistor input (from BMC firmware 02.02.00). In the heat test NVMe load left it unchanged, GPU or CPU load warmed it by about 1 °C within about 90 s, and faster case fans cooled it about 1 °C per 100 RPM, so it reads like a spot in open airflow downstream of the GPU and CPU. It idles near 50 °C, so something warm sits close by. The badge's spot at the rear end of the PCIe slots, beside the X550, is a low-confidence guess (*).",
   "lan-controller": "LAN: the BMC reads Onboard LAN Temp from the Intel X550's own on-die thermal diode, through a W83773G remote-diode monitor (I2C 0x4C, channel 1; from BMC firmware 02.02.00). It is the chip's die temperature, not case air, an RJ45 or a per-port temperature. The controller outline is placed schematically using the official motherboard layout.",
   "nvme-group": "NVMe: each SSD has its own SMART temperature information. Composite temperature need not identify one physical probe; optional secondary channels need vendor interpretation. These secondary channels are illustrative. Linux-device-to-M.2-socket bindings remain unknown, so the badge stays with the two-drive group.",
   "disk-bays": "HDDs: individual drives can expose internal SMART temperatures where the drive/controller supports them. Exact internal probe positions and Linux-device-to-bay bindings remain unknown; the badge shows a group range rather than assigning temperatures to bays.",
 };
+// Estimated from the 2026-12-02 heat test, not seen on the PCB; landscape scene units. Card is a weak guess, so it counts half in the airflow field.
+export const boardThermistors = [
+  { id: "temp-board", label: "Board · AUXTIN1", short: "MB", x: 975, y: 250, weight: 1 },
+  { id: "temp-card", label: "Card side · SYSTIN", short: "Card", x: 1250, y: 362, weight: .5 },
+];
 export const demoSensors = [
   ["temp-cpu", "CPU Tctl", "cpu"],
   ["temp-gpu", "GPU core", "gpu"],
@@ -406,8 +411,7 @@ export const metricCards = [
 export const metricBadges = [
   { id: "temp-cpu", group: "temperatures", label: "CPU Tctl", anchor: "cpu", x: 991, y: 480, align: "end" },
   { id: "temp-gpu", group: "temperatures", label: "GPU", anchor: "gpu", x: 1100, y: 195 },
-  { id: "temp-board", group: "temperatures", label: "Board · AUXTIN1*", anchor: "motherboard", x: 820, y: 610 },
-  { id: "temp-card", group: "temperatures", label: "Card side · SYSTIN*", anchor: "motherboard", x: 860, y: 570 },
+  ...boardThermistors.map(({ id, label, x, y }) => ({ id, group: "temperatures", label: `${label}*`, anchor: "motherboard", x, y, align: "center" })),
   { id: "temp-lan", group: "temperatures", label: "X550 die", anchor: "lan-controller", x: 1310, y: 338, align: "end" },
   { id: "temp-nvme-range", ids: ["temp-nvme0", "temp-nvme1"], group: "temperatures", label: "NVMe group*", anchor: "nvme-group", x: 958, y: 332 },
   { id: "temp-hdd-range", ids: demoDisks.filter(disk => disk.kind === "Physical HDD").map(disk => `temp-${disk.id}`), group: "temperatures", label: "HDD group*", anchor: "disk-bays", x: 185, y: 105 },

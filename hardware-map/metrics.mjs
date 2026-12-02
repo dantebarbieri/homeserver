@@ -1,4 +1,4 @@
-import { metricGroups, memoryColors, metricCards, metricBadges, metrics, demoProfiles, demoDisks, demoNics, demoSensors, demoFans, demoValue, demoSeries, demoMemory, metricPath, metricNumber, historyWindows, defaultHistoryWindows, historyLabel, sharedMetricScale, windowMetricScale, chartNumber, temperatureLevel, temperatureLevels, temperatureProfile, temperatureStops, temperatureAverage, performanceContext, storageDetails, metricTopology, cpuClockSpecification, placeMetricCards, rayBoxEdge, projectBounds } from "./metric-model.mjs";
+import { metricGroups, memoryColors, metricCards, metricBadges, boardThermistors, metrics, demoProfiles, demoDisks, demoNics, demoSensors, demoFans, demoValue, demoSeries, demoMemory, metricPath, metricNumber, historyWindows, defaultHistoryWindows, historyLabel, sharedMetricScale, windowMetricScale, chartNumber, temperatureLevel, temperatureLevels, temperatureProfile, temperatureStops, temperatureAverage, performanceContext, storageDetails, metricTopology, cpuClockSpecification, placeMetricCards, rayBoxEdge, projectBounds } from "./metric-model.mjs";
 import { createAirflowLayer, driveFace } from "./airflow.mjs";
 import { createThermalLayer, nvmeFace } from "./thermal.mjs";
 
@@ -258,11 +258,12 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
     onFanFrame?.({ hubRpm: value("fan-hub"), rearRpm: 2000, provenance: live ? "live" : "synthetic" });
     const inventory = live ? dataSource.snapshot?.inventory?.disks ?? [] : [];
     if (airflow && !$("airflow-key").hidden) {
-      airflow.update(driveFace(reading, inventory, !live), reading("temp-lan"), reading("temp-board"), reading("temp-card"), provenance(), value("fan-hub"));
+      syncBoardLabels();
+      airflow.update(driveFace(reading, inventory, !live), reading("temp-board"), reading("temp-card"), provenance(), value("fan-hub"));
     }
     if (thermal && !$("thermal-key").hidden) {
       thermal.update({ cpu: reading("temp-cpu"), gpu: reading("temp-gpu"), lan: reading("temp-lan"),
-        nvme: nvmeFace(reading, inventory), cages: driveFace(reading, inventory, !live) }, provenance());
+        nvme: nvmeFace(reading, inventory), board: reading("temp-board"), card: reading("temp-card"), cages: driveFace(reading, inventory, !live) }, provenance());
     }
     $("metric-clock").textContent = live ? dataSource.snapshot ? `Updated ${new Date(dataSource.snapshot.capturedAt).toLocaleTimeString()}` : "Waiting for collector" : `${Math.floor(second / 60)}:${String(second % 60).padStart(2, "0")} simulated`;
     if (live) {
@@ -468,6 +469,10 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
     }
     return document.querySelector(`.hardware-part[data-id="${id}"]`)?.getBBox();
   }
+  // A board badge sits on its thermistor spot, so the airflow sticker there shows only while that badge is not rendered.
+  function syncBoardLabels() {
+    airflow?.boardLabels(boardThermistors.map(({ id }) => !badges.get(id).offsetParent));
+  }
   function updateVisibility() {
     const view = isVisible(null) ? heatView() : "off";
     if (view === "airflow" && !airflow) airflow = createAirflowLayer($("server-scene"), $("airflow-key"));
@@ -478,6 +483,7 @@ export function createMetricUI({ openPopup, closePopup, onError, isVisible, onFa
     for (const definition of metricCards) cards.get(definition.id).hidden = !settings.groups[definition.group] || settings.hidden.includes(definition.id) || !isVisible(definition.anchor);
     for (const definition of metricBadges) badges.get(definition.id).hidden = !settings.groups[definition.group] || !isVisible(definition.anchor);
     $("metric-layer").hidden = !isVisible(null) || ![...cards.values(), ...badges.values()].some(node => !node.hidden && getComputedStyle(node).display !== "none");
+    syncBoardLabels();
     $("metric-controls").classList.toggle("metrics-context-hidden", !isVisible(null));
     updateCharts();
   }
