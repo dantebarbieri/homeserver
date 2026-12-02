@@ -655,9 +655,12 @@ and data-preservation goals more simply.
   writable) and two loopback-only socat relays.
 - The Mac LaunchDaemon `com.danteb.studio-transfer` keeps the tunnel up; a
   NetFS helper mounts the share. Its worker SSH config comes from
-  [`studio-transfer-ssh.conf`](studio-transfer-ssh.conf). On 2026-12-02 it
-  gained `ConnectTimeout 10`, so a refused connect fails fast and launchd
-  retries. **Not yet installed on the Studio** (open item 8).
+  [`studio-transfer-ssh.conf`](studio-transfer-ssh.conf). Its `ConnectTimeout 10`
+  makes a refused connect fail fast so launchd retries. Without it, one connect
+  waited 373 s during calcifer's 2026-11-29 restart. It was added and installed
+  on 2026-12-02, when the live file otherwise matched the repo. ssh rereads the
+  file at each launch, so an update needs no restart: as `_studio`, replace
+  `~/.ssh/config` atomically (`cat > config.new && mv -f config.new config`).
   The Tdarr LaunchDaemon `com.danteb.studio-tdarr`
   runs a small root-only launcher that takes only the path of a root-owned
   session script directly in `/Library/PrivilegedHelperTools` and runs nothing
@@ -793,15 +796,3 @@ is not a leftover model download.
    symlink and reconcile the private transfer Compose overlay with
    `compose.studio.yml`. The Bazarr migration does not rebuild NixOS or
    change the Tdarr transfer setup.
-8. Install the tunnel's new `ConnectTimeout`. During calcifer's 2026-11-29
-   restart, a refused tunnel connect waited 373 s before launchd could retry
-   ([details](../docker/docs/TDARR-STUDIO.md#open-checks-before-cutover)).
-   ssh reads the file at each launch, so no restart is needed. From a
-   checkout, `scp macos/studio-transfer-ssh.conf no-face:`, then on No-Face:
-
-   ```sh
-   sudo diff /var/lib/studio-worker/.ssh/config ~/studio-transfer-ssh.conf   # only the ConnectTimeout lines
-   sudo -H -u _studio sh -c 'umask 077; cd ~/.ssh && cat > config.new && test -s config.new && mv -f config.new config' < ~/studio-transfer-ssh.conf
-   sudo -H -u _studio ssh -G -F /var/lib/studio-worker/.ssh/config studio-transfer | grep -i '^connecttimeout'   # 10
-   rm ~/studio-transfer-ssh.conf
-   ```
