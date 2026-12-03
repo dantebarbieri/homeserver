@@ -61,7 +61,7 @@ Dante bought this Mac Studio as a compute companion for the homeserver.
 
 | From | How | Key |
 |---|---|---|
-| Windows PC | `ssh no-face` (or `ssh ai-studio`) -> MagicDNS `no-face.<tailnet>.ts.net`, or `no-face.local` while the PC's Tailscale is stopped; `HostKeyAlias no-face` | `~/.ssh/id_ed25519` |
+| Windows PC | `ssh no-face` (or `ssh ai-studio`) -> MagicDNS `no-face.tail6bd558.ts.net`, or `no-face.local` while the PC's Tailscale is stopped; `HostKeyAlias no-face` | `~/.ssh/id_ed25519` |
 | MacBook Pro | Not yet updated for the reinstall | The MacBook's own key |
 | Homeserver (`danteb`) | `ssh studio` (or `ssh no-face`) -> `no-face.home.arpa`, `HostKeyAlias no-face` | `~/.ssh/id_ed25519_studio` |
 | Studio | `ssh homeserver` -> `homeserver.home.arpa` (port 28) | `~/.ssh/id_ed25519` (`dantebarbieri@no-face`) |
@@ -339,7 +339,7 @@ operator account for No-Face's power-on, and the same sleep targets as the
   It listens on `127.0.0.1:8787` only. Installed and updated by rerunning
   [`install/install-wake-web.sh`](install/install-wake-web.sh); there is no
   auto-update yet.
-- Tailscale Serve publishes it at `https://no-face.<tailnet>.ts.net`
+- Tailscale Serve publishes it at `https://no-face.tail6bd558.ts.net`
   (tailnet only, never Funnel). This is No-Face's only Serve config; the
   modem decision above is unaffected. Serve adds `Tailscale-User-Login`, which
   wake-web requires (`--require-remote-user`), and wake-web's CORS allows

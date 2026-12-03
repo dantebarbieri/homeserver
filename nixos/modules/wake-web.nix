@@ -35,6 +35,8 @@ in
       # reaches the port without it is refused.
       WAKE_WEB_REQUIRE_REMOTE_USER = "true";
       WAKE_WEB_SSH_IDENTITY = "${stateDir}/id_ed25519";
+      # No-Face's tailnet-only copy, which the PWA uses while calcifer is down.
+      WAKE_WEB_FALLBACK_URL = "https://no-face.tail6bd558.ts.net";
     };
     serviceConfig = {
       Type = "simple";
@@ -48,7 +50,7 @@ in
           -C "wake-web@calcifer" -f ${stateDir}/id_ed25519
       '';
       ExecStart = "${inputs.wake-web.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/wake-web";
-      # Optional, not secret: WAKE_WEB_FALLBACK_URL=https://no-face.<tailnet>.ts.net
+      # Optional local overrides (WAKE_WEB_*), e.g. while testing.
       EnvironmentFile = "-${stateDir}/env";
       Restart = "on-failure";
       RestartSec = 5;

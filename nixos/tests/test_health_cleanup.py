@@ -219,6 +219,8 @@ class HealthCleanupTests(unittest.TestCase):
         self.assertEqual(wake["bridgeTcp"], [8787])
         self.assertEqual(wake["environment"]["WAKE_WEB_REQUIRE_REMOTE_USER"], "true")
         self.assertEqual(wake["environment"]["WAKE_WEB_INSTANCE"], "calcifer")
+        self.assertEqual(wake["environment"]["WAKE_WEB_FALLBACK_URL"],
+                         "https://no-face.tail6bd558.ts.net")
         self.assertEqual(wake["User"], "wake-web")
         self.assertEqual(wake["CapabilityBoundingSet"], "")
 

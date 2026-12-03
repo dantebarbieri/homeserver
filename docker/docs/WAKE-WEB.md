@@ -10,7 +10,7 @@ deployed from this monorepo.
 | | Primary | Fallback |
 |---|---|---|
 | Host | calcifer | No-Face (Mac Studio) |
-| URL | `https://wake.danteb.com` (public, Authelia) | `https://no-face.<tailnet>.ts.net` (tailnet only) |
+| URL | `https://wake.danteb.com` (public, Authelia) | `https://no-face.tail6bd558.ts.net` (tailnet only) |
 | Runs as | NixOS unit `wake-web`, user `wake-web` ([module](../../nixos/modules/wake-web.nix)) | LaunchDaemon `com.danteb.wake-web`, account `_wakeweb` ([installer](../../macos/install/install-wake-web.sh)) |
 | Listens | `0.0.0.0:8787`, firewall-open only on `br-wake-web` | `127.0.0.1:8787` |
 | Identity | Authelia `Remote-User` (admins, two-factor) | Tailscale Serve `Tailscale-User-Login` |
@@ -92,15 +92,7 @@ After merging, `sudo nixos-rebuild switch` starts `wake-web` and creates
 
 1. Recreate NPM once so it joins the new bridge:
    `z /srv/homeserver/docker && docker compose up -d nginxproxymanager`.
-2. Optional: write the fallback URL (not secret), then restart:
-
-   ```bash
-   echo 'WAKE_WEB_FALLBACK_URL=https://no-face.<tailnet>.ts.net' |
-     sudo -u wake-web tee /var/lib/wake-web/env >/dev/null
-   sudo systemctl restart wake-web
-   ```
-
-3. Print the public key for the targets: `sudo cat /var/lib/wake-web/id_ed25519.pub`.
+2. Print the public key for the targets: `sudo cat /var/lib/wake-web/id_ed25519.pub`.
 
 ### 2. Authelia rule
 
@@ -155,9 +147,11 @@ users. It's used only by No-Face.
 
 ### 5. No-Face: fallback
 
-These steps assume Tailscale is installed (see `install-tailscale.sh`). In the
-Tailscale admin console → DNS, enable **MagicDNS** and **HTTPS
-Certificates** (Serve needs both). Then, on No-Face, from the repo checkout:
+Tailscale is already running on No-Face (`100.94.21.37`, see
+`install-tailscale.sh`), so only Serve and its certificate are new. In the
+Tailscale admin console → DNS, make sure **MagicDNS** is on and enable
+**HTTPS Certificates** (Serve needs both). Then, on No-Face, from the repo
+checkout:
 
 ```bash
 sudo bash macos/install/install-wake-web.sh
@@ -200,12 +194,13 @@ Notes:
 
 ### 7. iPhone
 
-1. Install **Tailscale** from the App Store and sign in to the same tailnet.
-2. In Tailscale's settings, turn on **VPN On Demand**. Keeping it connected is
+The iPhone (`iphone171`) is already on the tailnet.
+
+1. In Tailscale's settings, turn on **VPN On Demand**. Keeping it connected is
    simplest, since only tailnet traffic uses it (split tunnel, no exit node).
-3. In Safari, open `https://wake.danteb.com` and sign in with Authelia. Then
+2. In Safari, open `https://wake.danteb.com` and sign in with Authelia. Then
    Share → **Add to Home Screen**.
-4. Test the fallback once: open `https://no-face.<tailnet>.ts.net` in Safari.
+3. Test the fallback once: open `https://no-face.tail6bd558.ts.net` in Safari.
    It should load without an Authelia prompt, and only while Tailscale is
    connected.
 
@@ -216,7 +211,7 @@ Notes:
 - From the LAN, `curl -m 3 http://192.168.50.100:8787` should time out
   (firewalled).
 - On calcifer: `systemctl status wake-web`, and `journalctl -u wake-web`.
-- Off the tailnet, `https://no-face.<tailnet>.ts.net` should not resolve.
+- Off the tailnet, `https://no-face.tail6bd558.ts.net` should not resolve.
   On it, the PWA lists the machines.
 
 ## Rollback
