@@ -69,19 +69,19 @@ Independence Day, Labor Day, Thanksgiving and the day after, Christmas Eve and
 Christmas Day. There is no Juneteenth and no December shutdown.
 
 - A Saturday holiday moves to Friday and a Sunday holiday to Monday. When next
-  January 1 is a Saturday, New Year's is observed on Dec 31 of `year`.
-- Christmas Eve and Christmas move as a pair so both stay workdays:
+  January 1 is a Saturday, New Year's is observed on Dec 31 of `year`, so a
+  calendar year has 9, 10 or 11 holidays (2027 has 11, 2028 has 9).
+- The Christmas pair, as Microsoft observed it in 2022 (Sunday), 2023 (Monday)
+  and 2027 (Saturday):
 
-  | Dec 25 is | Christmas Eve | Christmas |
+  | Dec 25 is | Second day | Christmas |
   |---|---|---|
-  | Saturday | Thu Dec 23 | Fri Dec 24 |
-  | Sunday | Fri Dec 23 | Mon Dec 26 |
-  | Monday | Fri Dec 22 | Mon Dec 25 |
-  | otherwise | Dec 24 | Dec 25 |
+  | Saturday | Christmas Eve, Fri Dec 24 | Mon Dec 27 |
+  | Sunday | Christmas Eve, Fri Dec 23 | Mon Dec 26 |
+  | Monday | Day after Christmas, Tue Dec 26 | Mon Dec 25 |
+  | otherwise | Christmas Eve, Dec 24 | Dec 25 |
 
-The weekend rules are inferred from the 2026 calendar (Sat Jul 4 → Fri Jul 3)
-and unverified for other years. Stored and estimated years work as in
-`CONTRACT.md`.
+Stored and estimated years work as in `CONTRACT.md`.
 
 ## Policy periods and the old-policy yardstick
 

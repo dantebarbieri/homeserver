@@ -22,7 +22,8 @@ couldn't be read (search snippets only).
 | WBD | [Bizwomen, 2021-02](https://www.bizjournals.com/triangle/bizwomen/news/latest-news/2021/02/microsoft-giving-employees-extra-time-off.html): 2021 "Wellbeing Days" | Press, quoting Microsoft's email |
 | DTO | [Microsoft US benefits: Vacation / DTO](https://usbenefits.microsoft.com/us/en/vacation-dto.html) | Primary |
 | HHTO | [Microsoft US benefits: Sick / HHTO](https://usbenefits.microsoft.com/us/en/sick-hhto.html) | Primary |
-| HOL | holidays.microsoft.com, US 2026 list (internal; from the user's screenshot) | Primary |
+| HOL | holidays.microsoft.com, US 2026 and 2027 lists (internal; from the user's screenshots) | Primary |
+| HOL22 | Microsoft US holiday lists for 2022-2025 (internal SharePoint copies, found by the user's work Copilot) | Primary (copies) |
 | CBS | [CBS News, 2023-01-12](https://www.cbsnews.com/news/microsoft-giving-workers-unlimited-time-off/): Microsoft spokesperson statement | Press, quoting Microsoft |
 | VRG | [The Verge, 2023-01-11](https://www.theverge.com/2023/1/11/23550470/microsoft-employees-unlimited-time-off-2023): Kathleen Hogan's memo | Press, quoting Microsoft |
 | FOR | [Fortune, 2023-01-11](https://fortune.com/2023/01/11/microsoft-is-giving-us-employees-unlimited-paid-time-off/) | Press |
@@ -55,8 +56,8 @@ couldn't be read (search snippets only).
 | Later additions, old policy | None permanent from 2016 to DTO: the CAR line reads the same in Oct 2019 and Jul 2022. The one-off was 5 "Wellbeing Days" in 2021 ("not permanent", use by Dec 31) | CAR, WBD | confirmed | Not modeled: before the hire date. A colleague's memory of "2 extra days plus MLK and one other around 2019/2020" matches the 2016 holiday change below |
 | Personal days under DTO | The DTO page mentions floating holidays only for hourly staff | DTO | unverified | Counted only in the old-policy yardstick |
 | Corporate holidays | "10 corporate holidays", kept under DTO | VRG, FOR | confirmed | Holidays cost no DTO |
-| Holiday list | New Year's, MLK, Presidents', Memorial, Independence, Labor, Thanksgiving and the day after, Christmas Eve, Christmas. MLK and Presidents' Day were added in 2016. No Juneteenth ("Our approach is not to offer a vacation day") | HOL, BLOG, SMET | confirmed (2026 list) | `dtoHolidayTemplate` |
-| Weekend observance | 2026: Sat Jul 4 observed Fri Jul 3. Other years not seen | HOL | unverified (inferred rule) | Saturday → Friday, Sunday → Monday; Christmas Eve and Christmas shift as a pair (see `DTO.md`). Stored years are `source: "template"`; replace them from holidays.microsoft.com |
+| Holiday list | New Year's, MLK, Presidents', Memorial, Independence, Labor, Thanksgiving and the day after, Christmas Eve, Christmas. MLK and Presidents' Day were added in 2016. No Juneteenth ("Our approach is not to offer a vacation day") | HOL, HOL22, BLOG, SMET | confirmed (2022-2027 lists) | `dtoHolidayTemplate` |
+| Weekend observance | Saturday → Friday, Sunday → Monday: Jul 3, 2026; Jan 2, 2023; Jul 5, 2027; New Year's 2022 and 2028 observed Dec 31 of the year before. Christmas pair: 2022 (Sunday) Fri Dec 23 + Mon Dec 26; 2023 (Monday) Mon Dec 25 + Tue Dec 26 "Day after Christmas"; 2027 (Saturday) Fri Dec 24 + Mon Dec 27 | HOL, HOL22 | confirmed (each case seen at least once) | `dtoHolidayTemplate`; a calendar year has 9-11 holidays. 2022-2025 and 2027 are stored as `source: "user"` |
 | Sick and mental health | 80 h of HHTO per calendar year (was 10 sick days) | HHTO, CAR | confirmed | Not modeled (separate) |
 | Leaves, jury duty, bereavement | Kept alongside DTO | VRG | confirmed | Not modeled (separate) |
 | Manager approval | No formal rule found; varies by team ("send out a DTO invite, no approval process"; long absences went to a VP) | RMS | unverified | Not modeled |

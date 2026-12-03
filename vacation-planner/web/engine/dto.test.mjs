@@ -28,10 +28,15 @@ test("the 2026 template matches holidays.microsoft.com, with Christmas Eve and n
   assert.equal(dtoHolidayTemplate(2026).find((h) => h.date === "2026-12-24").name, "Christmas Eve");
 });
 
-test("weekend Christmas and New Year's move the pair to the nearest workdays", () => {
+test("weekend Christmas and New Year's follow Microsoft's 2022, 2023 and 2027 calendars", () => {
   assert.deepEqual(dates(2022).slice(-2), ["2022-12-23", "2022-12-26"]); // Christmas on Sunday
-  assert.deepEqual(dates(2023).slice(-2), ["2023-12-22", "2023-12-25"]); // Christmas Eve on Sunday
-  assert.deepEqual(dates(2027).slice(-3), ["2027-12-23", "2027-12-24", "2027-12-31"]); // Saturday Christmas and New Year's
+  assert.deepEqual(dtoHolidayTemplate(2028).slice(-2).map((h) => `${h.date} ${h.name}`),
+    ["2028-12-25 Christmas Day", "2028-12-26 Day after Christmas"]); // Monday, as in 2023
+  assert.deepEqual(dates(2027), [ // the official 2027 list: Saturday Christmas and New Year's
+    "2027-01-01", "2027-01-18", "2027-02-15", "2027-05-31", "2027-07-05", "2027-09-06",
+    "2027-11-25", "2027-11-26", "2027-12-24", "2027-12-27", "2027-12-31",
+  ]);
+  assert.equal(dates(2028).length, 9); // Jan 1, 2028 is observed in 2027
   assert.equal(dates(2022)[0], "2022-01-17"); // Jan 1, 2022 was observed in 2021
 });
 
