@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Vacation Planner state + static server. Standard library only.
 
-One shared JSON document, saved atomically with an integer revision for
-optimistic concurrency and rolling backups. The forecast runs in the browser.
+One JSON document per plan (PwC at /api/state, Microsoft DTO at
+/api/microsoft/state), each saved atomically with an integer revision for
+optimistic concurrency and rolling backups. The forecasts run in the browser.
 """
 
 import argparse
@@ -12,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import socketserver
 import sys
 import tempfile
@@ -21,7 +23,11 @@ from urllib.parse import unquote, urlsplit
 
 MAX_BODY = 1024 * 1024
 MAX_FILE = 8 * 1024 * 1024
-SCHEMA_VERSION = 1  # Newest state schema this build's engine understands.
+MAX_DEPTH = 64  # State nests ~5 deep; deep input can overflow small (musl) thread stacks in json.
+SCHEMA_VERSION = 1  # Newest PwC state schema this build's engine understands.
+DTO_SCHEMA_VERSION = 1  # Newest Microsoft DTO state schema (web/engine/dto.mjs).
+PWC_API = "/api/state"
+DTO_API = "/api/microsoft/state"
 KEEP_REVISIONS = 200
 KEEP_DAILY = 120
 STATIC_TYPES = {
@@ -34,6 +40,8 @@ SEGMENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}\Z")
 USER = re.compile(r"[A-Za-z0-9._@+-]{1,100}\Z")
 BACKUP = re.compile(r"rev-(\d{8,})\.json\Z")
 DAILY = re.compile(r"\d{4}-\d{2}-\d{2}\.json\Z")
+JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+BRACKET = re.compile(r"[\[\]{}]")
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
@@ -51,6 +59,14 @@ def utc(timestamp):
 def strict_json(raw):
     def reject(value):
         raise ValueError("Non-finite JSON number")
+    # Checked without recursion before json parses (and later encodes) anything.
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8")
+    depth = 0
+    for match in BRACKET.finditer(JSON_STRING.sub("", raw)):
+        depth += 1 if match.group() in "[{" else -1
+        if depth > MAX_DEPTH:
+            raise ValueError("JSON nested too deeply")
     return json.loads(raw, parse_constant=reject)
 
 
@@ -117,8 +133,9 @@ def read_limited(path):
 class Store:
     """state.json plus backups/rev-NNNNNNNN.json and daily/YYYY-MM-DD.json."""
 
-    def __init__(self, state_dir, clock=time.time, log=None):
+    def __init__(self, state_dir, clock=time.time, log=None, schema_version=None):
         self.dir = Path(state_dir)
+        self.schema_version = SCHEMA_VERSION if schema_version is None else schema_version
         self.file = self.dir / "state.json"
         self.backups = self.dir / "backups"
         self.daily = self.dir / "daily"
@@ -185,8 +202,8 @@ class Store:
 
     def put(self, base_revision, state, user=None):
         version = check_state(state)
-        if version > SCHEMA_VERSION:
-            raise APIError(422, f"State schema {version} is newer than this server supports ({SCHEMA_VERSION})")
+        if version > self.schema_version:
+            raise APIError(422, f"State schema {version} is newer than this server supports ({self.schema_version})")
         with self.lock:
             doc = self._load()
             current = doc["revision"] if doc else 0
@@ -242,10 +259,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # Never log URLs or bodies.
 
-    def respond(self, status, body, content_type="application/json; charset=utf-8", cache="no-store"):
+    def respond(self, status, body, content_type="application/json; charset=utf-8", cache="no-store", location=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, allow_nan=False, ensure_ascii=False, separators=(",", ":")).encode()
         self.send_response(status)
+        if location:
+            self.send_header("Location", location)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
@@ -257,7 +276,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()")
         self.send_header("Content-Security-Policy", CSP)
         if status == 405:
-            self.send_header("Allow", "GET, HEAD, PUT" if urlsplit(self.path).path == "/api/state" else "GET, HEAD")
+            self.send_header("Allow", "GET, HEAD, PUT" if urlsplit(self.path).path in self.server.stores else "GET, HEAD")
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
@@ -271,7 +290,7 @@ class Handler(BaseHTTPRequestHandler):
             action()
         except APIError as error:
             self.respond(error.status, {"error": error.message, **error.extra})
-        except (ValueError, UnicodeError, RecursionError):  # RecursionError: nesting json.dumps cannot encode.
+        except (ValueError, UnicodeError, RecursionError):
             self.respond(400, {"error": "Invalid request"})
         except (ConnectionError, TimeoutError):  # Client went away (reset, aborted, broken pipe).
             self.close_connection = True
@@ -297,11 +316,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self):
         path = urlsplit(self.path).path
-        store = self.server.store
-        if path == "/api/state":
-            self.respond(200, store.get())
+        stores = self.server.stores
+        if path in stores:
+            self.respond(200, stores[path].get())
         elif path == "/healthz":
-            store.healthy()
+            for store in stores.values():
+                store.healthy()
             self.respond(200, {"ok": True})
         elif path.startswith("/api/"):
             raise APIError(404, "Not found")
@@ -318,9 +338,12 @@ class Handler(BaseHTTPRequestHandler):
                 or parts[-1].endswith(".test.mjs")):
             raise APIError(404, "Not found")
         suffix = os.path.splitext(parts[-1])[1].lower()
+        root = self.server.web_root
+        if not suffix and root.joinpath(*parts, "index.html").is_file():
+            self.respond(308, b"", "text/plain; charset=utf-8", location=f"{name}/")
+            return
         if suffix not in STATIC_TYPES:
             raise APIError(404, "Not found")
-        root = self.server.web_root
         target = root.joinpath(*parts)
         try:
             resolved = target.resolve(strict=True)
@@ -332,10 +355,11 @@ class Handler(BaseHTTPRequestHandler):
             raw = read_limited(resolved)
         except (OSError, ValueError):
             raise APIError(404, "Not found") from None
-        self.respond(200, raw, STATIC_TYPES[suffix], cache="no-cache")
+        self.respond(200, raw, STATIC_TYPES[suffix], cache="no-store" if suffix == ".html" else "no-cache")  # Authenticated pages are never stored.
 
     def _put(self):
-        if urlsplit(self.path).path != "/api/state":
+        store = self.server.stores.get(urlsplit(self.path).path)
+        if store is None:
             raise APIError(405, "Method not allowed")
         origin = self.headers.get("Origin")
         host = self.headers.get("Host", "")
@@ -371,17 +395,26 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError(400, str(error)) from None
         user = self.headers.get("Remote-User")
         user = user if user and USER.fullmatch(user) else None
-        self.respond(200, self.server.store.put(body["baseRevision"], body["state"], user))
+        self.respond(200, store.put(body["baseRevision"], body["state"], user))
 
 
 class PlannerServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
     request_queue_size = 16
 
-    def __init__(self, address, store, web_root):
+    def __init__(self, address, store, web_root, extra_stores=None):
+        """store serves /api/state; extra_stores maps other API paths to their stores."""
         self.store, self.web_root = store, Path(web_root).resolve()
+        self.stores = {PWC_API: store, **(extra_stores or {})}
         self.workers = threading.BoundedSemaphore(16)
+        if ":" in address[0]:
+            self.address_family = socket.AF_INET6
         super().__init__(address, Handler)
+
+    def server_bind(self):
+        if self.address_family == socket.AF_INET6:  # "::" also accepts IPv4, as NPM may try either.
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
 
     def process_request(self, request, client_address):
         if not self.workers.acquire(blocking=False):
@@ -408,11 +441,13 @@ def main():
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
     store = Store(args.state_dir)
-    try:
-        store.get()
-    except APIError as error:
-        store.log(error.message)  # Keep serving so /healthz reports it.
-    with PlannerServer((args.host, args.port), store, args.web_root) as server:
+    dto = Store(Path(args.state_dir) / "microsoft", schema_version=DTO_SCHEMA_VERSION)
+    for plan in (store, dto):
+        try:
+            plan.get()
+        except APIError as error:
+            plan.log(f"{plan.dir}: {error.message}")  # Keep serving so /healthz reports it.
+    with PlannerServer((args.host, args.port), store, args.web_root, {DTO_API: dto}) as server:
         server.serve_forever()
 
 

@@ -1,17 +1,22 @@
 import { addDays, addMonths, diffDays } from "./engine/index.mjs";
 import { dateLabel, escape, hours } from "./ui.mjs";
 
-export function scale(series, reserve, width) {
+// Plot area and round-numbered axes for `count` daily points spanning low..high.
+export function frame(count, low, high, width) {
   const left = 42, right = width - 12, top = 21, bottom = 179;
-  let low = 0, high = reserve;
-  for (const d of series) { low = Math.min(low, d.balance); high = Math.max(high, d.balance, d.cap ?? 0); }
   const raw = Math.max(1, (high - low) / 4), power = 10 ** Math.floor(Math.log10(raw));
   const step = ([1, 2, 2.5, 5, 10].find(v => v * power >= raw) ?? 10) * power;
   const min = Math.floor(low / step) * step, max = Math.max(min + step, Math.ceil(high / step) * step);
   return { left, right, top, bottom, min, max, step,
-    x: i => left + i / Math.max(1, series.length - 1) * (right - left),
+    x: i => left + i / Math.max(1, count - 1) * (right - left),
     y: v => bottom - (v - min) / (max - min) * (bottom - top),
   };
+}
+
+export function scale(series, reserve, width) {
+  let low = 0, high = reserve;
+  for (const d of series) { low = Math.min(low, d.balance); high = Math.max(high, d.balance, d.cap ?? 0); }
+  return frame(series.length, low, high, width);
 }
 
 export function stepPath(series, key, { x, y }) {

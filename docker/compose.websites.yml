@@ -13,6 +13,7 @@ services:
       service: common-service
     image: ghcr.io/dantebarbieri/starr-installer:latest
     container_name: starr
+    init: true
     user: "65534:65534"
     environment:
       PUBLIC_URL: https://starr.danteb.com
@@ -45,6 +46,7 @@ services:
     build:
       context: ../vacation-planner
     container_name: vacation-planner
+    init: true
     user: "65534:65534"
     read_only: true
     cap_drop: [ALL]
@@ -204,13 +206,13 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: mirklurk-map:a02c747
+    image: mirklurk-map:b4b933f
     build:
-      context: "https://github.com/dantebarbieri/mirklurk-map.git#a02c7474115801b89315513eb95f777bde997aba"
+      context: "https://github.com/dantebarbieri/mirklurk-map.git#b4b933f7901a1ee45b35b6b9c65920445572afe5"
       target: web
       labels:
         org.opencontainers.image.source: https://github.com/dantebarbieri/mirklurk-map
-        org.opencontainers.image.revision: a02c7474115801b89315513eb95f777bde997aba
+        org.opencontainers.image.revision: b4b933f7901a1ee45b35b6b9c65920445572afe5
     container_name: mirklurk-map
     read_only: true
     cap_drop: [ALL]
@@ -244,13 +246,13 @@ services:
   mirklurk-map-uploads:
     # No common-service logging: filesystem exceptions can contain capability
     # filenames. Health and HTTP errors remain observable without retaining keys.
-    image: mirklurk-map-uploads:a02c747
+    image: mirklurk-map-uploads:b4b933f
     build:
-      context: "https://github.com/dantebarbieri/mirklurk-map.git#a02c7474115801b89315513eb95f777bde997aba"
+      context: "https://github.com/dantebarbieri/mirklurk-map.git#b4b933f7901a1ee45b35b6b9c65920445572afe5"
       target: uploads
       labels:
         org.opencontainers.image.source: https://github.com/dantebarbieri/mirklurk-map
-        org.opencontainers.image.revision: a02c7474115801b89315513eb95f777bde997aba
+        org.opencontainers.image.revision: b4b933f7901a1ee45b35b6b9c65920445572afe5
     container_name: mirklurk-map-uploads
     restart: unless-stopped
     logging:
@@ -442,6 +444,7 @@ services:
       context: ${SORRY_PATH:?Set SORRY_PATH in .env}
       dockerfile: docker/backend.Dockerfile
     container_name: sorry_server
+    init: true
     networks:
       sorry:
         aliases:

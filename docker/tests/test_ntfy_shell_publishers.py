@@ -109,6 +109,33 @@ class ShellPublisherTests(unittest.TestCase):
                 result = subprocess.run([SH, "-c", program], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_slskd_login_watchdog_alerts_once_after_threshold_and_on_recovery(self):
+        script = SCRIPTS["slskd"][0].read_text()
+        start = script.index("check_login() {")
+        func = script[start:script.index("\n}\n", start) + 3]
+        stuck = '{"state":"Disconnecting","isConnected":false,"isLoggedIn":false}'
+        program = (
+            'log() { :; }\n'
+            'api() { printf "%s" "$SERVER_JSON"; }\n'
+            'ntfy() { [ "$QUEUE_STATUS" = 0 ] || return 1; printf "%s|%s\\n" "$1" "$2"; }\n'
+            'SLSKD_HOST=slskd; CHECK_INTERVAL=60; MAX_SERVER_DOWN=3\n'
+            'SERVER_DOWN_COUNT=0; SERVER_ALERTED=0; QUEUE_STATUS=0\n' + func +
+            f"SERVER_JSON='{stuck}'\n"
+            'check_login; check_login\n'
+            'QUEUE_STATUS=1; check_login; [ "$SERVER_ALERTED" -eq 0 ] || exit 1\n'
+            'QUEUE_STATUS=0; check_login; check_login\n'
+            'SERVER_JSON=\'{"state":"Connected, LoggedIn","isLoggedIn":true}\'\n'
+            'check_login; check_login\n'
+            '[ "$SERVER_ALERTED" -eq 0 ] && [ "$SERVER_DOWN_COUNT" -eq 0 ] || exit 2\n'
+        )
+        result = subprocess.run([SH, "-c", program], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        alerts = result.stdout.splitlines()
+        self.assertEqual(len(alerts), 2, alerts)
+        self.assertTrue(alerts[0].startswith("slskd: Not Logged In to Soulseek|"))
+        self.assertIn("for 4 min (state: Disconnecting)", alerts[0])
+        self.assertTrue(alerts[1].startswith("slskd: Soulseek Reconnected|"))
+
     def test_bmc_ip_changes_retry_after_queue_failure(self):
         path, boundary = SCRIPTS["bmc"]
         prefix = path.read_text().split(boundary, 1)[0]

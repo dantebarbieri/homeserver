@@ -75,6 +75,10 @@ class HealthCleanupTests(unittest.TestCase):
                     inherit (c.systemd.timers.mirklurk-auto-update) wantedBy timerConfig unitConfig;
                   };
                   tmpfiles = c.systemd.tmpfiles.rules;
+                  offsite = map (name: {
+                    inherit (c.systemd.services.${name}) script;
+                    path = map system.pkgs.lib.getName c.systemd.services.${name}.path;
+                  }) [ "rclone-offsite-daily" "rclone-offsite-weekly" ];
                   scrubFailure = c.systemd.services.mdadm-scrub.unitConfig.OnFailure;
                   upgradeFailure = c.systemd.services.nixos-upgrade.unitConfig.OnFailure;
                   scrubRestart = c.systemd.services.mdadm-scrub.restartIfChanged;
@@ -146,6 +150,15 @@ class HealthCleanupTests(unittest.TestCase):
         for ini in cls.config["systemGit"]:
             for section, values in ini.items():
                 cls.systemGit.setdefault(section, {}).update(values)
+
+    def test_offsite_uploads_use_playback_aware_wrapper(self):
+        self.assertIn("d /run/media-upload-guard 0750 danteb users - -",
+                      self.config["tmpfiles"])
+        for unit in self.config["offsite"]:
+            self.assertIn("rclone-stream-guard", unit["path"])
+            self.assertNotRegex(unit["script"], r"\brclone (sync|copy)\b")
+            commands = re.findall(r"rclone-stream-guard (sync|copy) ", unit["script"])
+            self.assertEqual(len(commands), 4)
 
     def test_nixos_settings(self):
         self.assertEqual(self.config["failedAssertions"], [])

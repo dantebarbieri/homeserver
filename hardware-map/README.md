@@ -19,6 +19,7 @@ Tests require Node.js and no packages:
 ```powershell
 node --test hardware-map\model.test.mjs hardware-map\metric-model.test.mjs
 node --test hardware-map\live-data.test.mjs
+node --test hardware-map\airflow.test.mjs
 node --test hardware-map\mobile-ui.test.mjs
 node --test hardware-map\pwa.test.mjs
 node --test hardware-map\status.test.mjs
@@ -56,6 +57,43 @@ The page has two rows of controls above the map at every size: an app bar
 button: **Layers** in hardware mode, **List** in connector mode). Zoom and
 **Fan motion** float in the map's bottom-left corner. Nothing above the map
 appears or disappears on its own, so the map never jumps.
+
+**Hardware → Layers → Heat overlay** picks one of two mutually exclusive
+views (default **Off**):
+
+- **Airflow over a heat field** is a wind map. A translucent heat field
+  spreads each drive reading and the two board thermistors downstream along
+  the assumed flow, fading with distance; clear areas have no upstream
+  reading. The board thermistors sit at spots estimated by a heat test (see
+  the sensor table below), labelled **MB\*** and **Card\***; Card side is a
+  weaker guess and counts half.
+  Thin white trails follow the assumed directions: case fans front to rear,
+  the CPU cooler from the PSU side toward the GPU, and the GPU intake facing
+  the HBA. Trail speed scales with the shared FAN3 case-fan hub tach, stops
+  when it reports 0 RPM and is fixed when that reading is missing; it is not
+  measured airspeed or CFM.
+  Expand **Drive detail** to compare the four occupied bay heights across all
+  three cages side by side. Each drive also gets a temperature label; each
+  cage mean includes only reporting drives. The cross-face difference
+  (cage 3 minus cage 1) compares the same bay heights, so a missing disk
+  cannot skew it by changing the mix of heights. The bottom bays are empty.
+- **Thermal camera** gives each reporting part an ironbow glow at its own
+  reading: CPU and GPU dies, the X550, confirmed NVMe sockets, the two board
+  thermistors at their estimated spots and each HDD.
+  The glow between parts is drawn, not measured, and the scale stretches to
+  the current readings, so compare colours within one view only. A crosshair
+  marks the hottest reading. **Sensor detail** lists every source.
+
+Both scales show component temperature (airflow fixed at 25–55 °C, thermal
+stretched to the readings), **not measured air temperature or a safety
+threshold**, and neither view is an infrared image or a fluid simulation.
+Both fields are translucent so the hardware stays visible.
+In live mode only confirmed inventory placements contribute, never
+provisional serial order or demo data; demo mode places no NVMe glow. The
+LAN reading is the X550's own on-die diode, not a sensor at each port. CPU,
+GPU, NVMe and X550 temperatures are chip temperatures, so they colour only
+the thermal camera, never the airflow field. **Fan motion** pauses the
+trails too, and reduced motion starts them stationary.
 
 | Viewport | Views | Inspector | Chart cards |
 |----------|-------|-----------|-------------|
@@ -184,6 +222,9 @@ bays and both M.2 sockets. HDD serials (allowing Linux's `WD-` prefix) and the
 NVMe label EUIs were uniquely reconciled against live inventory after reassembly.
 M2_2 matches the root NVMe; M2_1 matches the cache/data NVMe. These observations
 do not establish individual SATA cable routing or change the observed storage topology.
+The NVMe/HDD group badges keep an asterisk in demo mode or until live inventory
+confirms all two NVMe and twelve HDD placements; partial confirmation never
+implies that the whole group is physically mapped.
 To install private confirmations, stop the collector, retain a private state backup,
 reconcile observations to its existing WWN-first identities, validate the entire
 replacement batch including absent reservations, atomically replace the state and
@@ -621,11 +662,12 @@ per-header versus combined limits. Cable/splitter ratings and startup current
 still need checking. Do not use this ambiguous maximum as a shopping budget.
 An extra tach input is not a second independently controlled fan output.
 
-## Temperature estimates
+## Temperature estimates (historical air-probe demo)
 
 The observed snapshot has **no verified, located air probes**. CPU, NVMe,
 motherboard and LAN component temperatures are not air-temperature readings,
-so no observed air overlay is produced.
+so they cannot supply the inlet/outlet air estimate below. The current
+heat overlays visualize component proxies instead.
 
 Synthetic mode uses invented inlet/outlet air temperatures of 24/39 degrees C.
 The sample slider performs piecewise linear interpolation along a normalized
@@ -855,11 +897,37 @@ Sensor tooltips and detail notes distinguish component references from known
 probe sites. CPU Tctl comes from internal processor sensors, not cooler/air
 temperature, and is not automatically Tdie or the BMC CPU reading
 ([Linux k10temp documentation](https://docs.kernel.org/hwmon/k10temp.html)).
-The GPU core reading belongs to GPU silicon. The motherboard MB sensor's
-physical position is unknown; its badge explicitly marks an unknown-site board
-reference. LAN references an original X550 outline near PCIE5/PCIE6 following the
-official motherboard layout, not the RJ45 jacks; the exact BMC LAN sensor
-implementation remains unverified. Each NVMe exposes its own SMART temperature
+The GPU core reading belongs to GPU silicon. The BMC's three board
+temperatures were traced through ASRock Rack BMC firmware 02.02.00
+(`wolfpass_MB103` profile, matching this board's FRU part number 1.03) to the
+chip and input each one reads:
+
+| BMC sensor | ChasEx metric | Source | What it measures |
+|------------|---------------|--------|------------------|
+| MB Temp | `temp-board` | NCT6779D Super I/O, AUXTIN1 thermistor input | A board thermistor. The heat test puts it between the two M.2 sockets, under the GPU |
+| Card Side Temp | `temp-card` | NCT6779D Super I/O, SYSTIN thermistor input | A second board thermistor in open airflow downstream of the GPU and CPU; best guess is the rear of the PCIe slots |
+| Onboard LAN Temp | `temp-lan` | W83773G remote-diode monitor (I2C 0x4C, channel 1) | The X550's own on-die thermal diode, so it runs far hotter than case air (Intel lists a 103 °C maximum case temperature) |
+
+Neither board manual nor firmware gives the thermistors' PCB spots, so a heat
+test on 2026-12-02 loaded the GPU (about 180 W), the CPU and both NVMe drives
+(about 10 W of reads) one at a time and fitted each sensor's steady-state
+response, lagged by its time constant:
+
+| Sensor | GPU | CPU | NVMe | +100 RPM case fans | Time constant |
+|--------|-----|-----|------|--------------------|---------------|
+| MB (AUXTIN1) | +7.5 °C | +3.2 °C | +3.8 °C | −0.7 °C | about 400 s |
+| Card side (SYSTIN) | +1.4 °C | +0.9 °C | +0.1 °C | −1.0 °C | about 90 s |
+
+MB warms about ten times more per watt from the NVMe drives than from the GPU
+or CPU, and responds slowly and weakly to fan speed, like a sheltered spot on
+the PCB; between the M.2 sockets under the GPU fits all of that. Card side
+ignores the NVMe drives, follows GPU and CPU exhaust quickly and cools
+strongly with fan speed, so it sits in open airflow; it idles near 50 °C, so
+something warm is close by. Its badge at the rear of the PCIe slots, beside
+the X550, is a low-confidence guess. Both badges sit at these estimated spots
+and keep their `*` until someone sees the parts on the PCB.
+LAN references an original X550 outline near PCIE5/PCIE6 following the
+official motherboard layout, not the RJ45 jacks. Each NVMe exposes its own SMART temperature
 information, but composite/secondary channels are not guaranteed located
 controller/NAND probes. Individual HDD SMART temperatures depend on
 drive/controller support. NVMe and HDD badges remain grouped until physical
@@ -886,7 +954,7 @@ hot and dangerous. Temperature traces change color at the same boundaries as
 badges, including historical threshold crossings, without bridging data gaps.
 Cold uses a downward arrow and warm uses a distinct heat symbol.
 Each detailed temperature graph has expandable numeric ranges for its sensor
-kind: HDD, CPU Tctl, GPU core, motherboard, LAN, NVMe composite or NVMe secondary.
+kind: HDD, CPU Tctl, GPU core, motherboard, X550 die, NVMe composite or NVMe secondary.
 Some kinds share default bands; these are not discovered per-model limits.
 The ranges live in `temperatureProfile()` and apply consistently to traces,
 badges and legends. These component-specific **illustrative UI bands are not

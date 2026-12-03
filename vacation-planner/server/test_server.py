@@ -2,6 +2,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import unittest
@@ -115,9 +116,12 @@ class HTTPTests(unittest.TestCase):
         (self.web / "engine" / "index.mjs").write_text("export {};")
         (self.web / "engine" / "engine.test.mjs").write_text("test")
         (self.web / "engine" / "CONTRACT.md").write_text("doc")
+        (self.web / "microsoft").mkdir()
+        (self.web / "microsoft" / "index.html").write_text("<!doctype html><title>dto</title>")
         (base / "secret.html").write_text("secret")
         self.store = server.Store(base / "state", log=lambda message: None)
-        self.httpd = server.PlannerServer(("127.0.0.1", 0), self.store, self.web)
+        self.dto = server.Store(base / "state" / "microsoft", log=lambda message: None, schema_version=1)
+        self.httpd = server.PlannerServer(("127.0.0.1", 0), self.store, self.web, {server.DTO_API: self.dto})
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
 
@@ -132,11 +136,26 @@ class HTTPTests(unittest.TestCase):
             body = json.dumps(body).encode()
         all_headers = {"Content-Type": "application/json"} if body is not None else {}
         all_headers.update(headers or {})
-        connection.request(method, path, body=body, headers=all_headers)
-        response = connection.getresponse()
-        data = response.read()
-        connection.close()
-        return response, data
+        try:
+            connection.request(method, path, body=body, headers=all_headers)
+            response = connection.getresponse()
+            return response, response.read()
+        finally:
+            connection.close()
+
+    def test_oversized_body_is_rejected_from_headers(self):
+        # Only headers are sent: the server must answer before reading (or needing) the body.
+        connection = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=5)
+        try:
+            connection.putrequest("PUT", "/api/state")
+            connection.putheader("Content-Type", "application/json")
+            connection.putheader("Content-Length", str(server.MAX_BODY + 1))
+            connection.endheaders()
+            response = connection.getresponse()
+            self.assertEqual(response.status, 413, response.read())
+        finally:
+            connection.close()
+        self.assertEqual(self.store.get()["revision"], 0)
 
     def test_get_put_conflict_round_trip(self):
         response, data = self.request("GET", "/api/state")
@@ -158,6 +177,12 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(response.status, 400, data)
         self.assertEqual(self.request("GET", "/api/state")[0].status, 200)
 
+    def test_json_depth_limit_ignores_brackets_in_strings(self):
+        ok = '{"a":' * server.MAX_DEPTH + '"[[{{\\"[" ' + "}" * server.MAX_DEPTH
+        self.assertEqual(len(json.dumps(server.strict_json(ok))) > 0, True)
+        with self.assertRaises(ValueError):
+            server.strict_json("[" * (server.MAX_DEPTH + 1) + "]" * (server.MAX_DEPTH + 1))
+
     def test_security_headers(self):
         response, _ = self.request("GET", "/api/state")
         self.assertIn("default-src 'self'", response.getheader("Content-Security-Policy"))
@@ -168,7 +193,6 @@ class HTTPTests(unittest.TestCase):
     def test_put_rejections(self):
         good = {"baseRevision": 0, "state": state()}
         cases = [
-            (b"x" * (server.MAX_BODY + 1), {}, 413),
             (b"{bad", {}, 400),
             (b'{"baseRevision":0,"state":{"schemaVersion":1},"x":1}', {}, 400),
             (b'{"baseRevision":-1,"state":{"schemaVersion":1}}', {}, 400),
@@ -190,14 +214,44 @@ class HTTPTests(unittest.TestCase):
                                    {"Origin": f"http://127.0.0.1:{port}", "Sec-Fetch-Site": "same-origin"})
         self.assertEqual(response.status, 200)
 
+    def test_microsoft_plan_is_stored_separately(self):
+        response, data = self.request("PUT", server.DTO_API, {"baseRevision": 0, "state": {"schemaVersion": 1, "owner": "dante"}})
+        self.assertEqual(response.status, 200, data)
+        self.assertEqual(json.loads(self.request("GET", server.DTO_API)[1])["state"]["owner"], "dante")
+        self.assertEqual(json.loads(self.request("GET", "/api/state")[1])["revision"], 0)
+        self.assertTrue((self.store.dir / "microsoft" / "state.json").exists())
+        self.assertFalse((self.store.dir / "state.json").exists())
+        response, data = self.request("PUT", "/api/state", {"baseRevision": 0, "state": state()})
+        self.assertEqual(response.status, 200, data)
+        self.assertEqual(self.dto.get()["revision"], 1)
+        response, _ = self.request("PUT", server.DTO_API, {"baseRevision": 1, "state": {"schemaVersion": 2}})
+        self.assertEqual(response.status, 422)
+        response, _ = self.request("POST", server.DTO_API, {})
+        self.assertEqual((response.status, response.getheader("Allow")), (405, "GET, HEAD, PUT"))
+        response, _ = self.request("PUT", "/api/microsoft/other", {"baseRevision": 0, "state": state()})
+        self.assertEqual((response.status, response.getheader("Allow")), (405, "GET, HEAD"))
+
+    def test_healthz_checks_every_plan(self):
+        self.dto.get()
+        (self.dto.dir / "state.json").write_text("{broken")
+        self.dto.loaded = False
+        response, _ = self.request("GET", "/healthz")
+        self.assertEqual(response.status, 503)
+
     def test_static_files_and_traversal(self):
         response, data = self.request("GET", "/")
         self.assertEqual((response.status, response.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
+        self.assertEqual(response.getheader("Cache-Control"), "no-store")
         response, _ = self.request("GET", "/engine/index.mjs")
         self.assertEqual(response.getheader("Content-Type"), "text/javascript; charset=utf-8")
+        self.assertEqual(response.getheader("Cache-Control"), "no-cache")
+        response, data = self.request("GET", "/microsoft/")
+        self.assertEqual((response.status, data), (200, b"<!doctype html><title>dto</title>"))
+        response, data = self.request("GET", "/microsoft")
+        self.assertEqual((response.status, response.getheader("Location"), data), (308, "/microsoft/", b""))
         for path in ("/../secret.html", "/%2e%2e/secret.html", "/engine/..%2f..%2fsecret.html", "/.hidden.html",
                      "/engine/engine.test.mjs", "/engine/CONTRACT.md", "/engine%5c..%5c..%5csecret.html",
-                     "/missing.html", "/api/other"):
+                     "/missing.html", "/api/other", "/engine", "/nowhere"):
             response, _ = self.request("GET", path)
             self.assertEqual(response.status, 404, path)
 
@@ -225,6 +279,26 @@ class HTTPTests(unittest.TestCase):
 
         handler.handle_errors(abort)
         self.assertEqual((sent, handler.close_connection), ([], True))
+
+    def test_ipv6_host_also_accepts_ipv4(self):
+        try:
+            with socket.socket(socket.AF_INET6) as probe:
+                probe.bind(("::1", 0))
+        except OSError as error:
+            self.skipTest(f"No IPv6 loopback: {error}")
+        httpd = server.PlannerServer(("::", 0), self.store, self.web)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            for host in ("127.0.0.1", "::1"):
+                connection = http.client.HTTPConnection(host, httpd.server_address[1], timeout=5)
+                try:
+                    connection.request("GET", "/healthz")
+                    self.assertEqual(connection.getresponse().status, 200, host)
+                finally:
+                    connection.close()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
 
 if __name__ == "__main__":

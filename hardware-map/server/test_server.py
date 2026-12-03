@@ -80,7 +80,7 @@ class APITests(unittest.TestCase):
             self.assertEqual(self.request("/index.html")[0], 404)
 
     def test_pwa_assets_are_served_with_installable_types_and_revalidation(self):
-        types = {"pwa.mjs": "text/javascript", "sw.js": "text/javascript",
+        types = {"pwa.mjs": "text/javascript", "airflow.mjs": "text/javascript", "thermal.mjs": "text/javascript", "sw.js": "text/javascript",
                  "manifest.webmanifest": "application/manifest+json",
                  "icon-192.png": "image/png", "icon-512.png": "image/png",
                  "icon-maskable-512.png": "image/png", "apple-touch-icon.png": "image/png"}

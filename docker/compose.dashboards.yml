@@ -134,6 +134,7 @@ services:
       context: ./dockerfiles/homepage-inventory
       pull: true
     container_name: homepage-inventory
+    init: true
     environment:
       WIDGET_DB_PASSWORD: ${HOMEPAGE_WIDGET_DB_PASSWORD:?Run scripts/setup-homepage-widgets.sh first}
       SEARXNG_METRICS_PASSWORD: ${HOMEPAGE_SEARXNG_METRICS_PASSWORD:?Run scripts/setup-homepage-widgets.sh first}
@@ -170,6 +171,7 @@ services:
     image: homepage-inventory:latest
     pull_policy: never
     container_name: snapotter-widget
+    init: true
     command: ["node", "postgres.cjs"]
     network_mode: "service:snapotter"
     depends_on:
@@ -198,6 +200,7 @@ services:
       context: ./dockerfiles/suwayomi-widget
       pull: true
     container_name: suwayomi-widget
+    init: true
     environment:
       SUWAYOMI_URL: http://suwayomi:4567
       SUWAYOMI_USERNAME: ${HOMEPAGE_VAR_SUWAYOMI_USER}
@@ -226,6 +229,7 @@ services:
       context: dockerfiles
       dockerfile: Dockerfile.dashdot
     container_name: dashdot
+    init: true
     restart: unless-stopped
     privileged: true
     networks:

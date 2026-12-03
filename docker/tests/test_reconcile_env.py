@@ -79,6 +79,18 @@ class ParserTests(unittest.TestCase):
             migration.active_renames({"HOST_UID": "1", "HOST_GID": "2"}, migration.HOST_ID_RENAMES), {},
         )
 
+    def test_generic_rename_moves_literal_and_aliases_baseline(self):
+        original = "OLD_USER=me\nOLD_PASS='multi\nline # literal'  # private note\nA=kept"
+        renames = {"OLD_USER": "USER", "OLD_PASS": "PASS"}
+        result, added = migration.render("A=''\nUSER=danteb\nPASS=''\n", original, set(), renames)
+        self.assertEqual(result, "A=kept\nUSER=me\nPASS='multi\nline # literal'\n")
+        self.assertEqual(added, set())
+        alias = migration.aliased(original, renames)
+        self.assertTrue(alias.startswith(original + "\n"))
+        entries = migration.assignments(alias)
+        self.assertEqual(list(entries), ["OLD_USER", "OLD_PASS", "A", "USER", "PASS"])
+        self.assertEqual(alias[entries["PASS"].start:entries["PASS"].end], "'multi\nline # literal'")
+
     def test_unsupported_syntax_and_duplicates_fail_without_values(self):
         for text in ("A=private\nA=private\n", "INVALID private\n", "A='private\n", "A='private' trailing\n"):
             with self.subTest(case=text[:2]), self.assertRaises(migration.ReconcileError) as error:
@@ -137,6 +149,43 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(references & migration.HOST_ID_RENAMES.keys(), set())
 
 
+class BackupPruningTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+
+    def backup(self, name, *extra):
+        path = self.directory / name
+        path.mkdir()
+        for entry in (".env", *extra):
+            (path / entry).write_text("private")
+        return path
+
+    def test_prunes_only_own_expired_backups(self):
+        now = migration.datetime(2026, 12, 20, tzinfo=migration.timezone.utc)
+        expired = self.backup("20261205T235959Z.abc_1234")
+        recent = self.backup("20261206T000000Z.def_5678")
+        newest = self.backup("20261101T000000Z.newest00")
+        unexpected = self.backup("20261101T000000Z.extra000", "notes")
+        foreign = [self.backup("arr-ai-20261101T000000Z.abcd1234"), self.backup("20261101T000000Z.manual")]
+        (self.directory / "reconcile.lock").write_text("")
+        if os.name == "posix":
+            (expired / ".env").chmod(0)  # Pruning must never need to read a backup.
+            target = self.backup("outside")
+            (self.directory / "20261101T000000Z.symlink0").symlink_to(target)
+        with patch("sys.stderr", new_callable=io.StringIO) as errors:
+            pruned = migration.prune_backups(self.directory, newest, now)
+        self.assertEqual(pruned, ["20261205T235959Z.abc_1234"])
+        self.assertFalse(expired.exists())
+        for path in (recent, newest, unexpected, *foreign, self.directory / "reconcile.lock"):
+            self.assertTrue(path.exists(), path.name)
+        self.assertIn("20261101T000000Z.extra000", errors.getvalue())
+        self.assertNotIn("private", errors.getvalue())
+        if os.name == "posix":
+            self.assertTrue((target / ".env").exists())
+
+
 @unittest.skipUnless(os.name == "posix", "Server file ownership and permission semantics")
 class MigrationTests(unittest.TestCase):
     def setUp(self):
@@ -152,7 +201,7 @@ class MigrationTests(unittest.TestCase):
         (self.directory / "sample.env").write_text("# canonical\nB=''\nA=''\n")
         self.args = argparse.Namespace(
             directory=self.directory, template=None, backup_dir=self.root / "backups",
-            inventory=False, apply=False, allow_new=[], rename_host_ids=False,
+            inventory=False, apply=False, allow_new=[], rename_host_ids=False, renames={},
         )
         self.model = {"services": {"probe": {"environment": {"A": "unchanged$value", "B": ""}}}}
 
@@ -174,8 +223,12 @@ class MigrationTests(unittest.TestCase):
     def test_apply_makes_private_exact_backup_and_preserves_owner(self):
         self.args.apply = True
         metadata = self.source.stat()
+        expired = self.args.backup_dir / "20200101T000000Z.expired0"
+        expired.mkdir(parents=True)
+        (expired / ".env").write_bytes(self.original)
         with patch.object(migration, "compose", side_effect=self.fake_compose):
             self.run_migration()
+        self.assertFalse(expired.exists())
         self.assertEqual(self.source.read_text(), "# canonical\nB=\nA='unchanged$value'\n")
         backups = list(self.args.backup_dir.glob("*/.env"))
         self.assertEqual(len(backups), 1)
@@ -188,6 +241,9 @@ class MigrationTests(unittest.TestCase):
 
     def test_post_apply_failure_restores_original(self):
         self.args.apply = True
+        expired = self.args.backup_dir / "20200101T000000Z.expired0"
+        expired.mkdir(parents=True)
+        (expired / ".env").write_bytes(self.original)
         calls = 0
 
         def failing_compose(directory, path, probe=False):
@@ -201,7 +257,8 @@ class MigrationTests(unittest.TestCase):
                 self.assertRaisesRegex(migration.ReconcileError, "original .env restored"):
             self.run_migration()
         self.assertEqual(self.source.read_bytes(), self.original)
-        self.assertEqual(len(list(self.args.backup_dir.glob("*/.env"))), 1)
+        self.assertEqual(len(list(self.args.backup_dir.glob("*/.env"))), 2)
+        self.assertTrue(expired.exists())
         self.assertEqual(list(self.directory.glob(".env.reconcile-*")), [])
 
     def test_changed_preview_never_replaces(self):
@@ -278,7 +335,7 @@ class MigrationTests(unittest.TestCase):
         compose_file = self.directory / "docker-compose.yml"
         compose_file.write_text(json.dumps(configuration))
         before = migration.compose(self.directory, self.source)
-        self.args.rename_host_ids = True
+        self.args.renames = dict(migration.HOST_ID_RENAMES)
         self.args.apply = True
         self.run_migration()
         after = migration.compose(self.directory, self.source)
@@ -293,6 +350,36 @@ class MigrationTests(unittest.TestCase):
             .replace("${HOST_GID:-${GID}}", "${HOST_GID}")
         )
         self.assertEqual(migration.compose(self.directory, self.source), after)
+
+    @unittest.skipUnless(os.environ.get("RUN_COMPOSE_ENV_TESTS") == "1", "Opt-in real Compose integration")
+    def test_real_compose_rename_changes_only_new_name_references(self):
+        self.source.write_text("OLD_PASS='literal # token'\nA=kept\n")
+        (self.directory / "sample.env").write_text("# canonical\nA=''\nPASS=''\n")
+        configuration = {
+            "name": "env-reconcile-test",
+            "services": {
+                "whole": {"image": "busybox", "env_file": [".env"]},
+                "consumer": {"image": "busybox", "environment": {"PASS": "${PASS:-}", "A": "${A}"}},
+            },
+        }
+        compose_file = self.directory / "docker-compose.yml"
+        compose_file.write_text(json.dumps(configuration))
+        before = migration.compose(self.directory, self.source)
+        self.args.renames = {"OLD_PASS": "PASS"}
+        self.args.apply = True
+        self.run_migration()
+        after = migration.compose(self.directory, self.source)
+        self.assertEqual(after["services"]["consumer"]["environment"], {"PASS": "literal # token", "A": "kept"})
+        self.assertEqual(before["services"]["consumer"]["environment"]["PASS"], "")
+        self.assertEqual(after["services"]["whole"]["environment"], {"A": "kept", "PASS": "literal # token"})
+
+        # A Compose reference to the old name would silently lose its value: refuse it.
+        self.source.write_text("OLD_PASS=token\nA=kept\n")
+        configuration["services"]["consumer"]["environment"]["LEGACY"] = "${OLD_PASS:-}"
+        compose_file.write_text(json.dumps(configuration))
+        with self.assertRaisesRegex(migration.ReconcileError, "settings would change"):
+            self.run_migration()
+        self.assertEqual(self.source.read_text(), "OLD_PASS=token\nA=kept\n")
 
 
 if __name__ == "__main__":

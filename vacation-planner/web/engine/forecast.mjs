@@ -60,14 +60,15 @@ export function accrualSchedule(settings, after, through) {
 }
 
 // Date -> name, filled one year at a time (stored, or estimated from the template).
-function holidayMap(settings) {
+// `forYear` lets another calendar (Microsoft) supply its own holidays.
+export function holidayMap(settings, forYear = (year) => holidaysFor(settings, year)) {
   const names = new Map();
   const loaded = new Set();
   const load = (date) => {
     const year = Number(date.slice(0, 4));
     if (loaded.has(year)) return;
     loaded.add(year);
-    for (const holiday of holidaysFor(settings, year)) names.set(holiday.date, holiday);
+    for (const holiday of forYear(year)) names.set(holiday.date, holiday);
   };
   return {
     get: (date) => { load(date); return names.get(date)?.name; },
@@ -501,4 +502,38 @@ export function forecast(state, options = {}) {
       keyDates,
     },
   };
+}
+
+// Calendar-year totals of a forecast. See CONTRACT.md "Year totals".
+export function yearTotals(result) {
+  const rows = new Map();
+  const row = (year) => {
+    if (!rows.has(year)) rows.set(year, { year, taken: 0, planned: 0, tentative: 0,
+      from: null, to: null, earned: null, accrued: null, adjusted: null, forfeited: null, endBalance: null });
+    return rows.get(year);
+  };
+  for (const vacation of result.vacations) {
+    for (const day of vacation.days) {
+      if (day.hours === 0 || day.date > result.through) continue;
+      const item = row(Number(day.date.slice(0, 4)));
+      if (day.date <= result.today) item.taken += day.hours;
+      else {
+        item.planned += day.hours;
+        if (vacation.status === "tentative") item.tentative += day.hours;
+      }
+    }
+  }
+  for (const day of result.series) {
+    const item = row(Number(day.date.slice(0, 4)));
+    if (item.from === null) Object.assign(item, { from: day.date, earned: 0, accrued: 0, adjusted: 0, forfeited: 0 });
+    item.to = day.date;
+    item.earned += day.accrued + day.forfeited;
+    item.accrued += day.accrued;
+    item.adjusted += day.adjusted;
+    item.forfeited += day.forfeited;
+    item.endBalance = day.balance;
+  }
+  const years = [...rows.values()].sort((a, b) => a.year - b.year);
+  for (const item of years) for (const key of ["taken", "planned", "tentative", "earned", "accrued", "adjusted", "forfeited"]) item[key] = r2(item[key]);
+  return years;
 }

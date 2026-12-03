@@ -33,5 +33,13 @@ jobs:
         run: uv run --no-project --python 3.13 python -B -m unittest discover -s vacation-planner/server
       - name: Test account and proxy setup
         run: bash docker/tests/test-vacation-deploy.sh
-      - name: Build the non-root runtime
-        run: docker build -q vacation-planner
+      - name: Test the non-root Alpine runtime
+        run: |
+          docker build -q -t vacation-planner:test vacation-planner
+          docker run --rm --network none --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=32m,mode=1777 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --memory 128m --pids-limit 64 \
+            -v "$PWD/vacation-planner/server:/tests:ro" \
+            --entrypoint python vacation-planner:test \
+            -B -m unittest discover -s /tests

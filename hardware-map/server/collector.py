@@ -710,7 +710,7 @@ class Collector:
         now = self.clock()
         metrics = dict.fromkeys(("cpu", "cpu-clock", "cpu-power", "cache-used", "cache-dirty", "gpu-util",
             "gpu-3d", "gpu-copy", "gpu-encode", "gpu-decode", "gpu-dedicated", "gpu-shared",
-            "gpu-power", "temp-cpu", "temp-gpu", "temp-board", "temp-lan", "fan-cpu1",
+            "gpu-power", "temp-cpu", "temp-gpu", "temp-board", "temp-card", "temp-lan", "fan-cpu1",
             "fan-cpu2", "fan-hub", "fan-gpu", "memory-used", "memory-apps", "memory-cache",
             "memory-kernel", "memory-free", "swap", "data-used", "root-used"))
         issues = ["memory-apps is residual other/anonymous memory, not per-process RSS.",
@@ -883,12 +883,12 @@ class Collector:
         bmc = self.refresh("bmc", 60, lambda: self.runner("bmc"))
         if bmc:
             expected = {"FAN1": "fan-cpu1", "FAN2": "fan-cpu2", "FAN3": "fan-hub",
-                        "MB Temp": "temp-board", "Onboard LAN Temp": "temp-lan"}
+                        "MB Temp": "temp-board", "Card Side Temp": "temp-card", "Onboard LAN Temp": "temp-lan"}
             for line in bmc.splitlines():
                 fields = [part.strip() for part in line.split("|")]
                 if len(fields) >= 4 and fields[0] in expected:
                     metrics[expected[fields[0]]] = number(fields[1]) if fields[3] not in ("ns", "na", "nr") else None
-        for key in ("fan-cpu1", "fan-cpu2", "fan-hub", "temp-board", "temp-lan"):
+        for key in ("fan-cpu1", "fan-cpu2", "fan-hub", "temp-board", "temp-card", "temp-lan"):
             if metrics[key] is None:
                 issues.append(f"{key}: exact BMC sensor unavailable")
         for key in ("gpu-util", "gpu-dedicated", "gpu-power", "fan-gpu", "temp-gpu", "gpu-encode", "gpu-decode"):

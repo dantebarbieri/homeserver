@@ -570,6 +570,59 @@ unchanged691 wiki revisions plus26 File metadata/served hashes before
 explicit release. Account scheduled read-only checks separately; no
 snapshot trigger, denied-auth retry or unrelated repair belongs here.
 
+### Final public 1.0.1.8 core and wiki catalog pin
+
+Both targets pin merged main `b4b933f7901a1ee45b35b6b9c65920445572afe5`
+from map PR79/80. Exact-source push CI47134092880 passed test and
+docker-smoke. This is the first 1.0.1.8 activation, combining the reviewed
+core and final catalog; it is not a claim to cover later game versions.
+Latest/default becomes1.0.1.8 without Beta. Flint Axe297 is version-gated
+(chopping2.2); selected/saved1.0.1.8 rain uses coefficient0.275/floor0.02,
+while historical rules keep0.25/0.01 and the conditional clear roll.
+The1.0.1.5 area13 advice/historical fallback,1.0.1.0 shield gate and
+selected spider geometry remain intact in both viewer and editor.
+
+Accepted wiki PR90 main `ff234c969bf07350cf14d864c133ba3a3d034148`
+published through successful main CI46932769380:693 managed texts,
+28 exact Files and preserved prior history. The catalog has558 titles,
+verified2026-12-02:557 accepted managed namespace0 titles and unchanged
+unmanaged lowercase Spider silk/revision8857. Only Flint Axe and
+Version1.0.1.8 are added to the earlier556 titles. The accepted75x220
+Flint Axe crop is `assets/wiki/item_297.46d9a39e08.png`, SHA-256
+`46d9a39e081cfa0309d8b5e3329deff6c81db87e59754e90e0c1d7b1942e185c`.
+All404 prior PNGs/mappings/attribution are unchanged;405 PNGs total.
+Both uploads and web rebuild because uploads copies `src`; API, schema,
+Docker/security/nginx contracts and current exact NPM trust do not change.
+
+Final regenerated `1018-final-bundle.json` SHA-256
+`49c09a81f5ba7e1972135ca69f4636f23258269134e80428be45e8efb001a72a`
+contains419 distribution files,418 precache entries and cacheb7e9193383.
+Contract SHA-256
+`53b964bd0717d6d22062b5be62496ff9bcc4716901c931af0b4ad9337d3c55de`
+pins the exact rain/version/advice/shield/spider/catalog/art assertions.
+Viewer `app.c5bf052e08.js` is332818 bytes; editor `edit.f5a8e4196d.js`
+is388612 bytes. Earlier candidate manifests are not final main artifacts.
+
+This source pin is not deployment acceptance or a guard waiver. Recheck
+normal exact-head review/CI, merged-main CI, canonical/actual-main
+whole-clean state including untracked files, current owners/locks/jobs/
+timers, exclusive NPM peers and full current runtime contracts. Dec3
+preflight attributed the scheduled frontend recreation to successful
+docker-compose-update invocation6113da1d4224448ca5e488eae0828f07;
+both actual rollback images remain web6380e1ea and uploadsb14beddc.
+Record and retain their full current image IDs before building under
+`rollback-a02c747-20261203-final1018`; never restore stale CouchDB trust.
+Activate uploads then web once in the sole guarded window, preserve the
+shares volume, and require420 physical files including unchanged50x,
+all public bytes over each IPv4/IPv6, independent final-rule acceptance,
+one new sharing/delete/no-readd/final404 and client-identity/spoof-resistance
+lifecycle, final no-collateral guards and explicit release. Preserve
+all693 wiki revisions,28 File originals/authors/history and the actual
+current cache tree. The completed artwork PRE/POST and two explicitly
+unbacked regenerable responsive-cache additions remain separate evidence:
+no wiki/File/import/snapshot trigger, privilege change or unrelated repair
+belongs to this rollout.
+
 ### Historical beta-wiki acceptance identifiers
 
 Expected predecessor beta-wiki Deno 2.9.7 build identifiers (compare the actual image and live bytes,
@@ -715,7 +768,7 @@ Alternatively the owner can paste the file into that host's Advanced tab.
 
 `nginx/mirklurk-map.conf` follows the exact source nginx contract and adds only
 real-IP trust plus API error-log suppression. It trusts NPM's observed
-`compose_proxy` addresses **192.168.128.46** and **fd2b:92df:1a5b:1::2e**, not
+`compose_proxy` addresses **192.168.128.23** and **fd2b:92df:1a5b:1::17**, not
 the shared Docker subnet. Confirm these addresses before each deploy; if NPM
 is recreated with different addresses, update/review this file before enabling
 uploads. The 2026-10-21 daily update recreated NPM, moving it from
@@ -818,6 +871,31 @@ and one separate sharing/identity lifecycle with independent acceptance.
 Capture the updater's new successful invocation as current preservation evidence,
 not a claim that this repair fixed the historical Homepage failure. After
 release, artwork maintenance still needs a fresh paired preimport snapshot.
+At 2026-12-02 15:19 UTC, fresh read-only checks found NPM exclusively owning
+.23 / ::17; CouchDB owns stale .35 / ::23. The reviewed prerequisite replaces
+only those two exact trust entries, retaining X-Forwarded-For recursion,
+upload identity overwriting and all auth/quota protections. This is separate
+from the pending 1.0.1.8 source/artwork rollout: retain accepted application
+source `a02c7474115801b89315513eb95f777bde997aba` and both actual current images,
+web `sha256:6380e1ead1bef751a8df9f71a6e571a280f0148f19857689fb4bc9f857274deb`
+and uploads `sha256:b14beddc3000361d72f54ea7c30e8ddd0b3fe2d903396dd56321b892aafc2ca4`.
+Merge and activation remain held until a separately released sole window.
+After exact-source review/CI, recheck current ownership, clean canonical/main
+state, current image IDs, jobs/writers and all 128 current container contracts;
+attribute legitimate baseline changes rather than assuming the earlier 126.
+Under the existing lock use the same-current-image, private-override web-only
+procedure above, verifying `nginx -t` and the effective trust after recreation.
+No application build, uploads restart, NPM API change or other service recreation
+belongs to this correction. Require all 418 current distribution files plus
+unchanged `50x.html` over IPv4/IPv6, independent acceptance, one new sharing/
+actual-client identity and spoof-resistance lifecycle, and final no-collateral
+guards. Never restore the stale CouchDB peers on rollback.
+The separate two-new-File artwork import remains held: the documented operator
+workflow requires immediate validated paired snapshots before and after writes.
+The existing snapshot-start permission query required interactive authentication;
+the successful scheduled backup is not a substitute. Report that missing
+capability without retrying authentication, choosing another trigger, changing
+permissions or weakening backup/freeze safeguards.
 Web nginx always overwrites `X-Upload-IP` with its validated client IP.
 Backend `TRUST_UPLOAD_PROXY=true` is safe only on the two-service private network.
 Verify distinct real external IPs form distinct quota buckets and spoofed

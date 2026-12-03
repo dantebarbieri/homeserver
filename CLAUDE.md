@@ -22,7 +22,7 @@ A monorepo for homeserver infrastructure (domain: `danteb.com`). The server runs
 | `homepage/` | Homepage dashboard YAML config |
 | `mail-config/` | Portable email/contacts setup (aerc, khard, vdirsyncer) — also used on macOS |
 | `recyclarr-configs/` | TRaSH Guides quality profiles for Sonarr/Radarr |
-| `vacation-planner/` | Shared PwC PTO forecast and vacation plan (`vacation.danteb.com`, Authelia one-factor) — browser rules engine in `web/engine/`, stdlib JSON-state server in `server/` |
+| `vacation-planner/` | Shared PwC PTO forecast and vacation plan (`vacation.danteb.com`, Authelia one-factor), plus a Microsoft DTO tracker at `/microsoft/` with trips linkable across both plans — browser rules engines in `web/engine/`, stdlib JSON-state server in `server/` |
 | `production-configs/` | Gitignored dir for production config copies (only `README.md` tracked) |
 
 The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` before changing it: it separates Dante's intents from agent-chosen implementations (which may be replaced with better solutions), and lists where every piece lives and how to remove it. Update it with any Studio change. Server cooling findings are in `docs/SERVER-COOLING.md`.

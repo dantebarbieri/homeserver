@@ -12,7 +12,7 @@ This is a monorepo for a NixOS-based homeserver running 50+ Docker containers. D
 - `homepage/` — Homepage dashboard YAML config
 - `mail-config/` — Portable email/contacts setup (aerc, khard, vdirsyncer)
 - `recyclarr-configs/` — TRaSH Guides quality profiles for Sonarr/Radarr
-- `vacation-planner/` — Shared PwC PTO forecast and vacation plan (`vacation.danteb.com`, Authelia one-factor)
+- `vacation-planner/` — Shared PwC PTO forecast and vacation plan (`vacation.danteb.com`, Authelia one-factor), plus a Microsoft DTO tracker at `/microsoft/`
 - `production-configs/` — Gitignored dir for production config copies (only `README.md` tracked)
 
 The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` before changing it: it separates Dante's intents from agent-chosen implementations (which may be replaced with better solutions), and lists where every piece lives and how to remove it. Update it with any Studio change. Server cooling findings are in `docs/SERVER-COOLING.md`.
