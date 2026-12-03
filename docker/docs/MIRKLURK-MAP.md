@@ -623,6 +623,47 @@ unbacked regenerable responsive-cache additions remain separate evidence:
 no wiki/File/import/snapshot trigger, privilege change or unrelated repair
 belongs to this rollout.
 
+### Final public 1.0.2.0 core and wiki catalog pin
+
+Both targets pin merged main `9e7c565eefa0bc7f9b4d420947007da6f9eab283`
+from map PR81/82; exact-source push CI47162866606 passed test and
+docker-smoke. Latest/default is1.0.2.0 without Beta. Saved rain cooldown
+is version-gated from1.0.2.0, decremented before the hourly forecast check;
+the forecast does not invent unsaved fade state or future random cooldowns.
+Optional menu/inventory-lock fields and undo are preserved. Earlier rain,
+Flint Axe, shield, selected spider geometry and cave-advice rules remain intact.
+Both uploads and web rebuild from the final source; API/schema, hardening,
+private storage and exact trusted-proxy policy do not change.
+
+Accepted wiki PR91 main `c8057b5785af59606900e5d6a4c3d8b9246bf8cd`
+published through successful main CI47150949946 attempt2, with694 managed
+texts and28 unchanged Files/authors/history. Catalog559 is verified2026-12-03:
+558 managed namespace0 titles plus unchanged legacy Spider silk/revision8857.
+Only Version1.0.2.0 is new since the accepted1.0.1.8 catalog; all405 prior
+entity/environment PNGs, five PWA icons and art mappings remain exact.
+
+Final `1020-final-bundle.json` SHA-256
+`a68a38dcaa0572658093f57a32cd5cb2824c9eb0f57c84daa2639feebdf63d14`
+pins419 distribution files,418 precache entries and cache87da84238e.
+Contract SHA-256
+`e713aa2ef8e1b6ed904b7377555cbd0987928503ae034f8daae6de0237c28ee6`
+pins both final bundles: `app.6d2a67ef98.js`333063 bytes and
+`edit.c82203cb60.js`388858 bytes.
+
+The pin is not activation acceptance. Use fresh whole-clean canonical/actual-main,
+exact-source review/CI, current runtime/rollback and exclusive proxy-peer proofs;
+attribute peer deployments precisely rather than reusing earlier container IDs.
+Parallel preparation/deployment is allowed, but serialize conflicting canonical
+checkout, Compose, NixOS and NPM transitions under existing safeguards.
+Never broaden trust or stop unrelated services. Preserve wiki uptime, all694
+accepted texts,28 File originals/authors/full history and the current cache tree;
+no wiki/File/snapshot writes belong here. Retain the actual predecessor images
+under `rollback-b4b933f-20261203-final1020`, activate uploads then web once,
+verify420 physical files including unchanged50x and all public bytes over each
+IPv4/IPv6, obtain independent final-rule acceptance, complete one sharing/delete/
+no-readd/final404 and real-client/spoof-resistance lifecycle, then record final
+no-collateral guards and explicit release.
+
 ### Historical beta-wiki acceptance identifiers
 
 Expected predecessor beta-wiki Deno 2.9.7 build identifiers (compare the actual image and live bytes,
