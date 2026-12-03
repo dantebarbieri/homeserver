@@ -5,8 +5,9 @@ const monthName = new Intl.DateTimeFormat(undefined, { month: "short", timeZone:
 const hours = v => rawHours(v == null ? v : Math.round(v * 10) / 10);
 
 // One calendar year of running totals from dtoYearSeries, with what the old
-// policy would have credited. `trips` are the summary's trips.
-export function renderDtoChart(svg, out, { series, today, trips }) {
+// policy would have made available: `carriedIn` hours from last year plus
+// this year's credits. `trips` are the summary's trips.
+export function renderDtoChart(svg, out, { series, today, trips, carriedIn = 0 }) {
   const n = series.length, first = series[0].date, last = series.at(-1).date;
   const width = Math.max(230, Math.round(svg.getBoundingClientRect().width));
   const high = Math.max(8, ...series.map(d => Math.max(d.taken ?? 0, d.planned ?? 0, d.possible ?? 0, d.legacy)));
@@ -57,7 +58,7 @@ export function renderDtoChart(svg, out, { series, today, trips }) {
     const totals = d.taken != null ? [`Taken ${hours(d.taken)}`]
       : [`Planned ${hours(d.planned)}`, d.possible !== d.planned ? `With tentative ${hours(d.possible)}` : ""];
     const holiday = d.holiday !== null && `${d.holiday || "Holiday"}${d.holidaySource === "estimate" ? " (estimated)" : ""}`;
-    out.textContent = [dateLabel(d.date), ...totals, `Old policy ${hours(d.legacy)}`, holiday,
+    out.textContent = [dateLabel(d.date), ...totals, `Old policy ${hours(d.legacy)}${carriedIn ? ` (incl. ${hours(carriedIn)} from ${+first.slice(0, 4) - 1})` : ""}`, holiday,
       ...d.trips.map(id => names.get(id))].filter(Boolean).join(" · ");
     svg.setAttribute("aria-valuenow", active);
     svg.setAttribute("aria-valuetext", out.textContent);

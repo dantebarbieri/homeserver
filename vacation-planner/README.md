@@ -65,7 +65,10 @@ vacation policy would have given you: 15 days, one more week after 6, 12 and
 
 "Time off overview" shows how much of that is left to take this year, counting
 taken, booked and tentative trips, and how much to plan before December 31. It
-also shows the last 12 months. Trips from past years are folded under their
+also shows the last 12 months. The running-total chart's old-policy line
+starts each year at the vacation you'd have carried over: unused hours roll
+over up to a year's accrual, and time off beyond the balance isn't carried as
+debt, since DTO covered it. Trips from past years are folded under their
 year; open one to review or edit it. "Year by year" compares every year since you
 were hired, and "If the old policy still applied" shows the vacation balance
 you would have carried. Edit the hire date and tiers on the Policy page. Every rule,

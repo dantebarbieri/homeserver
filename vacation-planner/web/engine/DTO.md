@@ -132,14 +132,17 @@ Each `YearRow`:
 | `leftHours`, `leftWithoutTentativeHours`, `overHours` | legacy − total (≥ 0), legacy − planned (≥ 0), total − legacy (≥ 0) |
 | `openWorkdays`, `openHours` | Workdays after today, on or after the hire date, not holidays and not in any trip; × `hoursPerDay` |
 | `forfeitedHours`, `balanceEnd`, `lowestBalance` | Old-policy balance results, below |
+| `carriedInHours`, `deficitHours` | Old-policy vacation carried into the year (the previous `balanceEnd`); hours charged beyond the balance by Dec 31, which aren't carried |
 
 **Old-policy balance.** A counterfactual: what the old balance would be if
 accrual had continued and every trip had been charged to it. It ignores the
 real April 2023 payout. Each day adds that day's credits, then trip hours
 (taken, booked and tentative) are charged to personal hours first, then to
 vacation. On Dec 31, unused personal hours lapse and vacation above the
-carryover limit is forfeited (`forfeitedHours`); `balanceEnd` is what carries
-into the next year. `lowestBalance` is `{ date, hours }`, the lowest
+carryover limit is forfeited (`forfeitedHours`). A negative balance is
+recorded as `deficitHours` and dropped: DTO covered that time, so it isn't
+charged to the next year. `balanceEnd` is what carries into the next year,
+between 0 and the limit. `lowestBalance` is `{ date, hours }`, the lowest
 end-of-day balance (vacation + personal) from the hire date; it can be
 negative, meaning the old policy wouldn't have covered the trips.
 
@@ -160,7 +163,7 @@ negative, meaning the old policy wouldn't have covered the trips.
   taken,      // cumulative hours taken this year through date; null after today
   planned,    // cumulative taken + booked; null before today
   possible,   // planned + tentative; null before today
-  legacy,     // cumulative old-policy credits (vacation + personal) this year
+  legacy,     // carriedInHours + cumulative old-policy credits (vacation + personal) this year
   holiday, holidaySource, // name and "template" | "user" | "estimate", or null
   trips,      // ids of trips covering the date
 }]

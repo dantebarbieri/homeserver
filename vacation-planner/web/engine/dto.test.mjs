@@ -92,6 +92,21 @@ test("the old-policy balance lapses personal days and caps carryover at a year's
   assert.equal(row(capped, 2023).balanceEnd, 40);
 });
 
+test("unused vacation starts next year's old-policy line, but time off beyond the balance isn't carried", () => {
+  const state = plan([trip("long", "2024-06-03", "2024-08-30")]);
+  const summary = dtoSummary(state, { today });
+  assert.equal(row(summary, 2023).carriedInHours, 50); // 2022's prorated vacation
+  const line = dtoYearSeries(state, 2023, { today });
+  assert.equal(line[0].legacy, 66); // 50 h carried over + 16 h personal on Jan 1
+  assert.equal(line.at(-1).legacy, 186);
+  const used = summary.trips[0].hours, y2024 = row(summary, 2024);
+  assert.equal(y2024.carriedInHours, 120);
+  assert.equal(y2024.deficitHours, used - 256); // 120 h carried over + 136 h credited in 2024
+  assert.equal(y2024.balanceEnd, 0);
+  assert.equal(row(summary, 2025).carriedInHours, 0);
+  assert.equal(dtoYearSeries(state, 2025, { today })[0].legacy, 16);
+});
+
 test("open workdays and the trailing year count only what is left", () => {
   const late = "2026-12-21";
   const summary = dtoSummary(plan([trip("xmas", "2026-12-22", "2026-12-23")]), { today: late });
@@ -117,7 +132,7 @@ test("the year series accumulates toward the old policy and stops actuals at tod
   const series = dtoYearSeries(state, 2026, { today });
   const last = series.at(-1), now = series.find((d) => d.date === today);
   assert.equal(series.length, 365);
-  assert.equal(last.legacy, 136);
+  assert.equal(last.legacy, 256); // 120 h carried over (no earlier trips) + 136 h credited
   assert.equal(last.taken, null);
   assert.equal(last.planned, 80);
   assert.equal(now.taken, 40);
