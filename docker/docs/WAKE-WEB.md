@@ -192,14 +192,19 @@ address:
 |---|---|---|
 | totoro (`Dante`) | `C:\Users\Dante\.ssh\authorized_keys` (or `administrators_authorized_keys` if Dante is an admin) | `from="192.168.50.100,192.168.50.80",restrict <calcifer key>` and the same with the No-Face key |
 | jiji (`deck`) | `~/.ssh/authorized_keys` | Same as totoro |
-| No-Face (`dantebarbieri`), uptime only | `~/.ssh/authorized_keys` | `command="sysctl -n kern.boottime \| awk -v now=\"$(date +%s)\" '{ print now - $4 }'",restrict,from="192.168.50.100" <calcifer key>` |
-| calcifer (`danteb`), uptime only | `openssh.authorizedKeys.keys` in [`users.nix`](../../nixos/modules/users.nix) | `command="cut -d. -f1 /proc/uptime",restrict,from="192.168.50.80" <No-Face key>` |
+| No-Face (`dantebarbieri`), uptime only | `~/.ssh/authorized_keys` | `command="/usr/local/libexec/wake-uptime-probe",restrict,from="192.168.50.100" <calcifer key>` |
+| calcifer (`danteb`), uptime only | `openssh.authorizedKeys.keys` in [`users.nix`](../../nixos/modules/users.nix) | `command="${wakeUptimeProbe}",restrict,from="192.168.50.80" <No-Face key>` |
 
 Notes:
 
-- The forced commands match wake's
-  [`src/presets.rs` at v0.3.1](https://github.com/dantebarbieri/wake/blob/v0.3.1/src/presets.rs)
-  exactly. If a later wake changes one, update the line.
+- The forced commands are scripts, so the key lines never change:
+  [`macos/wake-web/wake-uptime-probe.sh`](../../macos/wake-web/wake-uptime-probe.sh),
+  installed by the No-Face installer, and `wakeUptimeProbe` in `users.nix`.
+  They print `<secs since boot> <secs since waking> boot|resume` and must
+  match wake's uptime probes in
+  [`src/presets.rs` at v0.4.0](https://github.com/dantebarbieri/wake/blob/v0.4.0/src/presets.rs).
+  If a later wake changes one, update the script. An older format (total only)
+  still works but leaves the time awake and `woke_from` unknown.
 - wake pins its built-in host keys in a temporary `known_hosts`, so no
   `known_hosts` setup is needed. It writes that file to calcifer's
   `PrivateTmp` and to No-Face's private `TMPDIR`.

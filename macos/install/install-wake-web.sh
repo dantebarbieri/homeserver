@@ -20,6 +20,7 @@ icons=$share/icons
 logs=/var/log/wake-web
 plist=/Library/LaunchDaemons/$label.plist
 run=/usr/local/libexec/wake-web-run
+probe=/usr/local/libexec/wake-uptime-probe
 bin=/usr/local/bin/wake-web
 brew=/opt/homebrew/bin/brew
 tailscale=/opt/homebrew/bin/tailscale
@@ -29,7 +30,7 @@ here="$(cd "$(dirname "$0")/../wake-web" && pwd)"
 if [[ "${1:-}" == --uninstall ]]; then
     "$tailscale" serve --https=443 off 2>/dev/null || true
     launchctl bootout "system/$label" 2>/dev/null || true
-    rm -f "$plist" "$run" "$bin"
+    rm -f "$plist" "$run" "$probe" "$bin"
     rm -rf "$logs"
     echo "Stopped and removed $label. Kept $etc (BMC credentials), $home (SSH key)"
     echo "and $share (pictures, public key); delete them, the $account account"
@@ -119,6 +120,8 @@ install -o root -g wheel -m 0644 "$work/id_ed25519.pub" "$share/id_ed25519.pub"
 launchctl bootout "system/$label" 2>/dev/null || true
 install -o root -g wheel -m 0755 "$new" "$bin"
 install -o root -g wheel -m 0755 "$here/wake-web-run.sh" "$run"
+# Forced command for calcifer's wake-web key in the admin's authorized_keys.
+install -o root -g wheel -m 0755 "$here/wake-uptime-probe.sh" "$probe"
 install -o root -g wheel -m 0644 "$here/$label.plist" "$plist"
 plutil -lint "$plist" >/dev/null
 launchctl enable "system/$label"

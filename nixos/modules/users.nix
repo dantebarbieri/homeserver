@@ -1,6 +1,21 @@
 # Login accounts.
-{ pkgs, inputs, ... }:
+{ pkgs, lib, inputs, ... }:
 
+let
+  # Forced command for No-Face's wake-web key: prints `<secs since boot>
+  # <secs since waking> boot|resume`. It must match wake's Linux uptime probe
+  # (LINUX_UPTIME in src/presets.rs, wake v0.4.0); update it when wake does.
+  # Reading resumes from the kernel journal relies on danteb being in wheel.
+  wakeUptimeProbe = pkgs.writeShellScript "wake-uptime-probe" ''
+    PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.systemd ]}
+    up=$(cut -d. -f1 /proc/uptime); now=$(date +%s)
+    r=$(journalctl -q -k -b -o short-unix --no-pager -g 'PM: (suspend|hibernation: hibernation) exit' 2>/dev/null | tail -n 1 | cut -d. -f1)
+    n=$(cat /sys/power/suspend_stats/success 2>/dev/null)
+    if [ -n "$r" ]; then echo "$up $((now - r)) resume"
+    elif [ "''${n:-0}" = 0 ]; then echo "$up $up boot"
+    else echo "$up"; fi
+  '';
+in
 {
   # User
   users = {
@@ -15,7 +30,7 @@
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPdijU1XLbXrh1yMq7RtrLrIaTtWibnMAFcxTfFm1Y+g dantevbarbieri@gmail.com" # Dante's Windows PC (Totoro)
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC+RoHi5LOQGjERpsKhtgCkKzbm60ccYf1OzJKmin5B3 Dante@DESKTOP-13QOG4J homeserver 2026-07" # Dante's Windows PC (DESKTOP-13QOG4J)
         "from=\"192.168.50.0/24\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICyal4lyCBCbL5DzWd85KyppesDEXfQZWO8sLeOjc2Dc dantebarbieri@no-face" # Mac Studio "No-Face" (LAN only)
-        "command=\"cut -d. -f1 /proc/uptime\",restrict,from=\"192.168.50.80\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHgMiFN6fmLdUqJ6nAX8vO9scAnHtV7Qh+ZmE2FF36Ma wake-web@no-face" # wake-web fallback on No-Face: uptime only (docker/docs/WAKE-WEB.md)
+        "command=\"${wakeUptimeProbe}\",restrict,from=\"192.168.50.80\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHgMiFN6fmLdUqJ6nAX8vO9scAnHtV7Qh+ZmE2FF36Ma wake-web@no-face" # wake-web fallback on No-Face: uptime only (docker/docs/WAKE-WEB.md)
       ];
       packages = with pkgs; [
         tree
