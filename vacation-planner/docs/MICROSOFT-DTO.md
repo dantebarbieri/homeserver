@@ -17,7 +17,9 @@ couldn't be read (search snippets only).
 
 | Key | Source | Type |
 |---|---|---|
-| CAR | [Microsoft careers: US benefits, archived 2023-01-12](https://web.archive.org/web/20230112032645id_/https://careers.microsoft.com/us/en/usbenefits) (same line in 2018-2022 captures) | Primary |
+| CAR | [Microsoft careers: US benefits, archived 2023-01-12](https://web.archive.org/web/20230112032645id_/https://careers.microsoft.com/us/en/usbenefits) (same line in 2018-2022 captures, including [Oct 2019](https://web.archive.org/web/20191015223100/https://careers.microsoft.com/us/en/usbenefits) and [Jul 2022](https://web.archive.org/web/20220730171357/https://careers.microsoft.com/us/en/usbenefits)) | Primary |
+| BLOG | [Official Microsoft Blog, 2015-08-05](https://blogs.microsoft.com/blog/2015/08/05/the-employee-experience-at-microsoft-aligning-benefits-to-our-culture/): Kathleen Hogan on the 2016 holiday changes | Primary |
+| WBD | [Bizwomen, 2021-02](https://www.bizjournals.com/triangle/bizwomen/news/latest-news/2021/02/microsoft-giving-employees-extra-time-off.html): 2021 "Wellbeing Days" | Press, quoting Microsoft's email |
 | DTO | [Microsoft US benefits: Vacation / DTO](https://usbenefits.microsoft.com/us/en/vacation-dto.html) | Primary |
 | HHTO | [Microsoft US benefits: Sick / HHTO](https://usbenefits.microsoft.com/us/en/sick-hhto.html) | Primary |
 | HOL | holidays.microsoft.com, US 2026 list (internal; from the user's screenshot) | Primary |
@@ -49,10 +51,11 @@ couldn't be read (search snippets only).
 | First-year proration | "New hire = 1.25 day for each month of service" (one answer; 1.25 × 12 = 15) | CMP | unverified | The hire date's pay period is prorated by days employed |
 | Carryover, old policy | "you could bank up to your yearly accrual of vacation, and if you had more you lost it"; "You can roll over as much as you can accrue in a year" | R12, CMP | likely | Setting `legacyCarryoverHours`, default **null** = one year's accrual at that day's tier; the excess is forfeited on Dec 31. A negative balance isn't carried: DTO covered that time |
 | Cap during the year | Not found. A balance near 2 years' accrual by December was possible | RSEA | unverified | No cap during the year |
-| Personal days, old policy | "two personal days every year"; an employee calls them 16 h of floating vacation. Expiry not found | CAR, R12 | confirmed (2 days), likely (16 h) | Setting `legacyPersonalHours`, default **16**, prorated in the hire year, used before vacation, lapsing on Dec 31 |
+| Personal days, old policy | "two personal days every year"; an employee calls them 16 h of floating vacation. They are the two floating holidays, not an addition: "12 paid holidays (which includes two floating holidays)" = 10 holidays + 2 personal days. Expiry not found | CAR, BLOG, R12 | confirmed (2 days, same as the floating holidays), likely (16 h) | Setting `legacyPersonalHours`, default **16**, prorated in the hire year, used before vacation, lapsing on Dec 31 |
+| Later additions, old policy | None permanent from 2016 to DTO: the CAR line reads the same in Oct 2019 and Jul 2022. The one-off was 5 "Wellbeing Days" in 2021 ("not permanent", use by Dec 31) | CAR, WBD | confirmed | Not modeled: before the hire date. A colleague's memory of "2 extra days plus MLK and one other around 2019/2020" matches the 2016 holiday change below |
 | Personal days under DTO | The DTO page mentions floating holidays only for hourly staff | DTO | unverified | Counted only in the old-policy yardstick |
 | Corporate holidays | "10 corporate holidays", kept under DTO | VRG, FOR | confirmed | Holidays cost no DTO |
-| Holiday list | New Year's, MLK, Presidents', Memorial, Independence, Labor, Thanksgiving and the day after, Christmas Eve, Christmas. No Juneteenth ("Our approach is not to offer a vacation day") | HOL, SMET | confirmed (2026 list) | `dtoHolidayTemplate` |
+| Holiday list | New Year's, MLK, Presidents', Memorial, Independence, Labor, Thanksgiving and the day after, Christmas Eve, Christmas. MLK and Presidents' Day were added in 2016. No Juneteenth ("Our approach is not to offer a vacation day") | HOL, BLOG, SMET | confirmed (2026 list) | `dtoHolidayTemplate` |
 | Weekend observance | 2026: Sat Jul 4 observed Fri Jul 3. Other years not seen | HOL | unverified (inferred rule) | Saturday → Friday, Sunday → Monday; Christmas Eve and Christmas shift as a pair (see `DTO.md`). Stored years are `source: "template"`; replace them from holidays.microsoft.com |
 | Sick and mental health | 80 h of HHTO per calendar year (was 10 sick days) | HHTO, CAR | confirmed | Not modeled (separate) |
 | Leaves, jury duty, bereavement | Kept alongside DTO | VRG | confirmed | Not modeled (separate) |
