@@ -251,41 +251,19 @@ export function dtoSummary(state, { today } = {}) {
       year, policy: policyFor(s, year), employedDays: employedDays(s.hireDate, year),
       legacyVacationHours: 0, legacyPersonalHours: personalGrant(s, year)?.hours ?? 0,
       takenHours: 0, bookedHours: 0, tentativeHours: 0, openWorkdays: 0,
-      forfeitedHours: 0, balanceEnd: 0, lowestBalance: null,
     });
   }
-  // Old-policy balance: personal days are used first and lapse at year end;
-  // vacation above the carryover limit is forfeited on Dec 31.
-  let bank = 0, personal = 0, balanceToday = 0;
   const first = toDays(makeDate(L.hireYear, 1, 1)), last = toDays(makeDate(L.lastYear, 12, 31)), todayN = toDays(today);
   for (let n = first; n <= last; n += 1) {
     const date = fromDays(n);
     const row = rows.get(parts(date).year);
-    const credit = L.credits.get(date) ?? 0;
-    row.legacyVacationHours += credit;
-    bank += credit;
-    if (L.grants.has(date)) personal = L.grants.get(date);
+    row.legacyVacationHours += L.credits.get(date) ?? 0;
     const used = L.usage.get(date);
-    if (used) {
-      row.takenHours += used.taken; row.bookedHours += used.booked; row.tentativeHours += used.tentative;
-      const hours = used.taken + used.booked + used.tentative;
-      const fromPersonal = Math.min(personal, hours);
-      personal -= fromPersonal;
-      bank -= hours - fromPersonal;
-    }
-    if (date >= s.hireDate && (row.lowestBalance === null || bank + personal < row.lowestBalance.hours)) {
-      row.lowestBalance = { date, hours: bank + personal };
-    }
+    if (used) { row.takenHours += used.taken; row.bookedHours += used.booked; row.tentativeHours += used.tentative; }
     if (n > todayN && s.workdays.includes(weekday(date)) && !L.holidays.has(date) && !L.covered.has(date) && date >= s.hireDate) row.openWorkdays += 1;
-    if (n === todayN) balanceToday = bank + personal;
-    if (date.endsWith("-12-31")) {
-      const cap = s.legacyCarryoverHours ?? tierOn(s, date).hoursPerYear;
-      row.forfeitedHours = personal + Math.max(0, bank - cap);
-      bank = Math.min(bank, cap);
-      personal = 0;
-      row.balanceEnd = bank;
-    }
   }
+  const balance = legacyBalance(s, L, today);
+  for (const [year, result] of balance.years) Object.assign(rows.get(year), result);
   const years = [...rows.values()].map((row) => {
     const legacyHours = row.legacyVacationHours + row.legacyPersonalHours;
     const planned = row.takenHours + row.bookedHours;
@@ -298,7 +276,8 @@ export function dtoSummary(state, { today } = {}) {
       plannedHours: round(planned), totalHours: round(total),
       leftHours: round(Math.max(0, legacyHours - total)), leftWithoutTentativeHours: round(Math.max(0, legacyHours - planned)),
       overHours: round(Math.max(0, total - legacyHours)), openHours: round(row.openWorkdays * s.hoursPerDay),
-      forfeitedHours: round(row.forfeitedHours), balanceEnd: round(row.balanceEnd),
+      carriedInHours: round(row.carriedInHours), forfeitedHours: round(row.forfeitedHours),
+      deficitHours: round(row.deficitHours), balanceEnd: round(row.balanceEnd),
       lowestBalance: row.lowestBalance && { date: row.lowestBalance.date, hours: round(row.lowestBalance.hours) },
     };
   });
@@ -314,12 +293,49 @@ export function dtoSummary(state, { today } = {}) {
     years, current, pace, trailing,
     legacy: {
       tierToday: { afterYears: tierToday.afterYears, hoursPerYear: tierToday.hoursPerYear },
-      nextTier, balanceToday: round(balanceToday),
+      nextTier, balanceToday: round(balance.today),
       carryoverHours: s.legacyCarryoverHours ?? tierToday.hoursPerYear,
     },
     trips: L.trips,
     warnings: warnings(state, L, today, current),
   };
+}
+
+// The old-policy balance, day by day from Jan 1 of the hire year. Each day
+// adds its credits, then charges trip hours to personal hours first and
+// vacation after. On Dec 31 personal hours lapse, vacation above the
+// carryover limit is forfeited, and a negative balance is dropped rather
+// than charged to next year, since DTO covered that time.
+function legacyBalance(s, L, today) {
+  const years = new Map(), todayN = toDays(today);
+  let bank = 0, personal = 0, balanceToday = 0;
+  for (let year = L.hireYear; year <= L.lastYear; year += 1) {
+    const row = { carriedInHours: bank, forfeitedHours: 0, deficitHours: 0, balanceEnd: 0, lowestBalance: null };
+    years.set(year, row);
+    for (let n = toDays(makeDate(year, 1, 1)), end = toDays(makeDate(year, 12, 31)); n <= end; n += 1) {
+      const date = fromDays(n);
+      bank += L.credits.get(date) ?? 0;
+      if (L.grants.has(date)) personal = L.grants.get(date);
+      const used = L.usage.get(date);
+      if (used) {
+        const hours = used.taken + used.booked + used.tentative;
+        const fromPersonal = Math.min(personal, hours);
+        personal -= fromPersonal;
+        bank -= hours - fromPersonal;
+      }
+      if (date >= s.hireDate && (row.lowestBalance === null || bank + personal < row.lowestBalance.hours)) {
+        row.lowestBalance = { date, hours: bank + personal };
+      }
+      if (n === todayN) balanceToday = bank + personal;
+    }
+    const cap = s.legacyCarryoverHours ?? tierOn(s, makeDate(year, 12, 31)).hoursPerYear;
+    row.forfeitedHours = personal + Math.max(0, bank - cap);
+    row.deficitHours = Math.max(0, -bank);
+    bank = Math.min(Math.max(bank, 0), cap);
+    personal = 0;
+    row.balanceEnd = bank;
+  }
+  return { years, today: balanceToday };
 }
 
 function paceToDate(L, today) {
@@ -377,11 +393,13 @@ function warnings(state, L, today, current) {
 
 // Cumulative hours through each day of one year, for the chart. Taken stops
 // at today; planned (booked) and possible (with tentative) start there.
+// Legacy starts at the old-policy vacation carried into the year.
 export function dtoYearSeries(state, year, { today } = {}) {
   if (!isDate(today)) throw new RangeError("dtoYearSeries needs today as YYYY-MM-DD");
   const L = ledger(state, today);
   const series = [];
-  let taken = 0, planned = 0, possible = 0, legacy = 0;
+  let taken = 0, planned = 0, possible = 0;
+  let legacy = legacyBalance(state.settings, L, today).years.get(year)?.carriedInHours ?? 0;
   for (let n = toDays(makeDate(year, 1, 1)), end = toDays(makeDate(year, 12, 31)); n <= end; n += 1) {
     const date = fromDays(n);
     const used = L.usage.get(date) ?? { taken: 0, booked: 0, tentative: 0 };

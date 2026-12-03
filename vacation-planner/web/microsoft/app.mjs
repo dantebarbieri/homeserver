@@ -95,17 +95,18 @@ const metric = (label, value, sub) => `<div class="metric"><div class="label">${
 function chart() {
   if (!result || $("plan").hidden) return;
   const series = dtoYearSeries(state, chartYear, { today:day });
-  renderDtoChart($("chart"), $("readout"), { series, today:day, trips:result.trips });
+  const carriedIn = result.years.find(y => y.year === chartYear)?.carriedInHours ?? 0;
+  renderDtoChart($("chart"), $("readout"), { series, today:day, trips:result.trips, carriedIn });
 }
 function metrics() {
   const { current:cur, pace, trailing } = result, year = day.slice(0, 4);
   if (!cur) { $("metrics").innerHTML = metric("Left to take", "—", `Your plan starts ${dateLabel(state.settings.hireDate)}.`); return; }
   const ahead = pace.takenHours - pace.legacyHours;
-  $("metrics").innerHTML = metric(`Left to take in ${year}` + help("left to take", `What Microsoft’s pre-2023 policy would have given you in ${year} (${hours(cur.legacyHours)}), minus time off taken, booked and tentative. Weekends and holidays don’t count.`),
+  $("metrics").innerHTML = metric(`Left to take in ${year}` + help("left to take", `What Microsoft’s pre-2023 policy would have given you in ${year} (${hours(cur.legacyHours)}), minus time off taken, booked and tentative. Weekends and holidays don’t count. Hours carried over from last year aren’t included.`),
       hours(cur.leftHours), cur.leftHours ? `${days(cur.leftHours)} · of ${hours(cur.legacyHours)}` : cur.overHours ? `${hours(cur.overHours)} more than the old policy` : "You’ve matched the old policy")
     + metric("Taken so far" + help("pace", "Pace is what the old policy would have credited by today: vacation on the 15th and last day of each month, and personal days on Jan 1 or your start date."),
       hours(pace.takenHours), Math.abs(ahead) < 0.01 ? "Right on pace" : ahead > 0 ? `${hours(ahead)} ahead of pace` : `${hours(-ahead)} behind pace`)
-    + metric(`Old policy in ${year}`, hours(cur.legacyHours), `${days(cur.legacyHours)} · ${hours(cur.legacyVacationHours)} vacation + ${hours(cur.legacyPersonalHours)} personal`)
+    + metric(`Old policy in ${year}`, hours(cur.legacyHours), `${days(cur.legacyHours)} · ${hours(cur.legacyVacationHours)} vacation + ${hours(cur.legacyPersonalHours)} personal${cur.carriedInHours ? `, plus ${hours(cur.carriedInHours)} carried over from ${+year - 1}` : ""}`)
     + metric("Last 12 months" + help("last 12 months", `Time off taken from ${dateLabel(trailing.from)} through today, against what the old policy would have credited over the same stretch.`),
       hours(trailing.takenHours), `Old policy ${hours(trailing.legacyHours)}`);
   let advice;
@@ -158,7 +159,7 @@ function years() {
     const [gap, tone] = y.overHours ? [`${hours(y.overHours)} over`, "met"] : y.leftHours ? [`${hours(y.leftHours)} ${y.year < thisYear ? "short" : "left"}`, y.year < thisYear ? "short" : ""] : ["Met", "met"];
     return `<tr${y.year === thisYear ? ' class="current"' : ""}><th scope="row">${y.year}<small>${policyNames[y.policy]}</small></th><td data-label="Taken">${hours(y.takenHours)}</td>`
       + `<td data-label="Planned">${planned ? hours(planned) : "—"}${y.tentativeHours ? `<small>${hours(y.tentativeHours)} tentative</small>` : ""}</td>`
-      + `<td data-label="Old policy">${hours(y.legacyHours)}<small>${days(y.legacyHours)}</small></td><td class="key gap ${tone}" data-label="vs old policy">${gap}</td></tr>`;
+      + `<td data-label="Old policy">${hours(y.legacyHours)}<small>${days(y.legacyHours)}${y.carriedInHours ? ` · +${hours(y.carriedInHours)} from ${y.year - 1}` : ""}</small></td><td class="key gap ${tone}" data-label="vs old policy">${gap}</td></tr>`;
   }).join("");
   $("years").innerHTML = `<div class="table-wrap"><table class="years"><thead><tr><th scope="col">Year</th><th scope="col">Taken</th><th scope="col">Planned</th>`
     + `<th scope="col">Old policy</th><th scope="col">vs old policy</th></tr></thead><tbody>${body}</tbody></table></div>`;
@@ -172,9 +173,10 @@ function legacy() {
     ["Lowest this year", cur?.lowestBalance ? `${hours(cur.lowestBalance.hours)} on ${dateLabel(cur.lowestBalance.date, "short")}` : "—"],
     ["Carryover limit", hours(L.carryoverHours)],
   ];
-  $("legacy").innerHTML = `<p class="secondary lead">Your balance under the pre-2023 policy, given the time off you’ve taken and planned. Personal days are used first and don’t carry over.</p>`
+  $("legacy").innerHTML = `<p class="secondary lead">Your balance under the pre-2023 policy, given the time off you’ve taken and planned. Personal days are used first and don’t carry over. Unused vacation carries over up to the limit. Time off beyond the balance isn’t charged to the next year, since DTO covered it.</p>`
     + `<dl class="rule-grid">${entries.map(([k, v]) => `<div><dt>${k}</dt><dd>${e(v)}</dd></div>`).join("")}</dl>`
-    + result.years.map(y => row(`<strong>${y.year}</strong>`, `${hours(y.balanceEnd)} carried over${y.forfeitedHours ? ` · ${hours(y.forfeitedHours)} lost` : ""}`)).join("");
+    + result.years.map(y => row(`<strong>${y.year}</strong>`, [`${hours(y.balanceEnd)} carried over`, y.forfeitedHours && `${hours(y.forfeitedHours)} lost`,
+      y.deficitHours && `${hours(y.deficitHours)} beyond the balance`].filter(Boolean).join(" · "))).join("");
 }
 function overview() {
   $("today").textContent = dateLabel(day);
