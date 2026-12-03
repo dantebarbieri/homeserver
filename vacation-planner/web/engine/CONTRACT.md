@@ -3,6 +3,7 @@
 The engine is pure ES modules with no dependencies. Import everything from
 `./engine/index.mjs`. It never reads the clock: always pass `today` (the
 browser's local date, `YYYY-MM-DD`). Rule sources: `../../docs/PTO-RULES.md`.
+The Microsoft DTO tracker has its own module and contract: [`DTO.md`](DTO.md).
 
 ```js
 import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, holidayTemplate, newId } from "./engine/index.mjs";
@@ -14,7 +15,9 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, h
   Compare them as strings. Every date the engine returns is inside that range;
   default and clamped horizons end at `MAX_DATE` at the latest.
   Helpers: `addDays`, `diffDays`, `weekday` (1 = Mon ... 7 = Sun), `isDate`,
-  `clampDate`, `addMonths`, `endOfYear` from `dates.mjs`.
+  `clampDate`, `addMonths`, `endOfYear`, `nthWeekday(year, month, weekday, n)`
+  (n = -1 for the last) and `observed(date)` (Saturday → Friday, Sunday →
+  Monday) from `dates.mjs`.
 - Hours are numbers. Output hours are rounded to 2 decimals.
 - A balance is the **end-of-day** balance. Within a day the engine applies
   adjustments, then vacation usage, then accrual, so time taken on or before a
@@ -30,7 +33,8 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, h
 | `forecast(state, { today, through?, includeTentative? })` | See below. Returns `{ ok: false, errors }` if `validate` fails |
 | `vacationDays(vacation, settings)` | `{ hours, workdays, days }` (same `days` as in the forecast), for live previews while editing |
 | `holidayTemplate(year)` | `[{ date, name, source: "template" }]` to add another year of template holidays |
-| `holidaysFor(settings, year)` | The holidays the engine applies in that calendar year: stored ones, or estimates (see Holidays) |
+| `holidaysFor(settings, year, template?)` | The holidays the engine applies in that calendar year: stored ones, or estimates from `template` (default `holidayTemplate`; see Holidays) |
+| `holidayMap(settings, forYear?)` | A lazy calendar (`get`, `has`, `estimated`, `source` by date) for `vacationDays`; `forYear(year)` defaults to `holidaysFor` |
 | `newId(prefix)` | A random id for new list items |
 
 `through` defaults to Dec 31 of the year after next (2026-11-30 gives 2028-12-31: always at least two years ahead), extended to 31 days after the last vacation's end. It is clamped to at least `today` and the anchor date, to at most 2200-12-31, and to 4000 days after `today` (the anchor is never after today, so an old checkpoint still forecasts today; the series then starts at that checkpoint). `includeTentative` defaults to `true`.
@@ -84,6 +88,7 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, h
     hoursPerDay: null,          // null = settings.hoursPerDay; applies to workdays only
     totalHours: null,           // non-null: overrides everything, spread evenly over workdays
     dayHours: { "YYYY-MM-DD": 4 }, // per-day overrides inside start..end (any day, incl. weekends; 0 skips)
+    linkId: null,               // non-null: the same trip on the other plan has this id (string ≤ 100 chars, unique per plan)
   }],
 }
 ```

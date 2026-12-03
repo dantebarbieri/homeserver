@@ -1,0 +1,79 @@
+/* Microsoft (Fluent 2) skin, loaded after styles.css. */
+:root {
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --page:#fafafa; --surface:#fff; --ink:#242424; --muted:#616161; --line:#e0e0e0; --accent:#0f6cbd; --soft:#ebf3fc; --signal:#0f6cbd;
+  --wash:#cfe4fa; --band:#77b7f7; --reserve:#707070; --warn-bg:#fff9f5; --warn:#bc4b09; --critical:#b10e1c;
+  --button:#0f6cbd; --button-hover:#115ea3; --button-ink:#fff; --field-border:#8a8a8a; --goal:#107c10; --legacy:#ca5010;
+  font-family:var(--font);
+}
+@media(prefers-color-scheme:dark) {
+  :root { --page:#1f1f1f; --surface:#292929; --ink:#fff; --muted:#d6d6d6; --line:#525252; --accent:#479ef5; --soft:#082338; --signal:#479ef5;
+    --wash:#0c3b5e; --band:#115ea3; --reserve:#adadad; --warn-bg:#4a1e04; --warn:#faa06b; --critical:#dc626d;
+    --button:#479ef5; --button-hover:#62abf5; --button-ink:#0a1b2b; --field-border:#8a8a8a; --goal:#54b054; --legacy:#f98845; }
+}
+header { border-top-width:3px }
+h1 { font:600 clamp(2rem,4.2vw,3rem)/1.1 var(--font); letter-spacing:-.02em }
+h2,summary { font:600 1.25rem/1.3 var(--font); letter-spacing:-.01em }
+.brand { font-weight:600; letter-spacing:-.01em }
+button,.panel,dialog,input,select,.sites a,.notice,#notice { border-radius:4px }
+button.primary { background:var(--button); color:var(--button-ink) }
+button.primary:hover { background:var(--button-hover) }
+dialog::backdrop { background:#000000a6 }
+.tip,#chart text { font-family:var(--font) }
+.metrics { grid-template-columns:1.25fr 1fr 1fr 1fr }
+.metric strong { letter-spacing:-.03em; font-weight:600 }
+.plan-note { margin-top:17px; padding:12px 16px; background:var(--soft); border-inline-start:3px solid var(--accent); border-radius:4px; font-size:.92rem }
+.lead { margin-top:6px }
+.about p + p { margin-top:10px }
+.about h2 { margin-bottom:10px }
+
+.legend span.k-taken::before,.legend span.k-planned::before,.legend span.k-possible::before,
+.legend span.k-legacy::before,.legend span.k-goal::before,.legend span.k-trip::before { width:14px; height:0; background:none; border:0; border-radius:0 }
+.legend span.k-taken::before { border-top:3px solid var(--accent) }
+.legend span.k-planned::before { border-top:2px dashed var(--accent) }
+.legend span.k-possible::before { border-top:2px dotted var(--accent) }
+.legend span.k-legacy::before { border-top:2px solid var(--legacy) }
+.legend span.k-goal::before { border-top:2px solid var(--goal) }
+.legend span.k-trip::before { height:9px; background:var(--band) }
+
+.taken-line,.planned-line,.possible-line,.goal-line,.legacy-line { fill:none; stroke-linejoin:round }
+.taken-line { stroke:var(--accent); stroke-width:2.6 }
+.planned-line { stroke:var(--accent); stroke-width:2; stroke-dasharray:6 4 }
+.possible-line { stroke:var(--accent); stroke-width:1.8; stroke-dasharray:2 4; opacity:.8 }
+.goal-line { stroke:var(--goal); stroke-width:1.4; opacity:.85 }
+.legacy-line { stroke:var(--legacy); stroke-width:1.4; opacity:.85 }
+.goal-line.primary,.legacy-line.primary { stroke-width:2.2; opacity:1 }
+.band.tentative { opacity:.2 }
+
+h3.group { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin:22px 0 0; font-size:1rem; font-weight:600 }
+h3.group span { color:var(--muted); font-size:.82rem; font-weight:400; font-variant-numeric:tabular-nums }
+h3.group:first-child { margin-top:14px }
+h3.group + .row { margin-top:6px }
+
+.table-wrap { overflow-x:auto; margin-top:12px }
+table.years { width:100%; border-collapse:collapse; font-size:.9rem; font-variant-numeric:tabular-nums }
+.years th,.years td { padding:9px 10px; text-align:right; border-top:1px solid var(--line); white-space:nowrap; vertical-align:top }
+.years thead th { border-top:0; color:var(--muted); font-size:.78rem; font-weight:600 }
+.years th:first-child { text-align:left; padding-left:0 }
+.years td:last-child { padding-right:0 }
+.years small { display:block; color:var(--muted); font-size:.72rem; font-weight:400 }
+.years tbody th { font-weight:600 }
+.years tr.current { background:var(--soft) }
+.years tr.current th { padding-left:8px; box-shadow:inset 3px 0 var(--accent) }
+.gap { font-weight:600 } .gap.met { color:var(--goal) } .gap.short { color:var(--critical) }
+
+@media(max-width:650px) {
+  h1 { font-size:clamp(1.75rem,7.5vw,2.2rem) }
+  .metrics { grid-template-columns:1fr 1fr }
+  .metric:nth-child(4) { grid-column:1/-1; border-left:0; border-top:1px solid var(--line) }
+  /* Stack each year into a card so the gap column never scrolls off screen. */
+  .years thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  table.years,.years tbody { display:block }
+  .years tbody tr { display:grid; grid-template-columns:repeat(4,1fr); column-gap:8px; padding:11px 0; border-top:1px solid var(--line) }
+  .years tbody tr.current { padding-inline:8px; box-shadow:inset 3px 0 var(--accent) }
+  .years tbody th,.years tbody tr.current th { grid-column:1/3; padding:0; border:0; box-shadow:none }
+  .years td { padding:8px 0 0; border:0; text-align:left; white-space:normal }
+  .years td::before { content:attr(data-label); display:block; color:var(--muted); font-size:.72rem }
+  .years td.gap { grid-column:3/5; grid-row:1; padding:0; text-align:right }
+  .years td.gap::before { font-weight:400 }
+}

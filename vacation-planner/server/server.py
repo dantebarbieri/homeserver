@@ -259,10 +259,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # Never log URLs or bodies.
 
-    def respond(self, status, body, content_type="application/json; charset=utf-8", cache="no-store"):
+    def respond(self, status, body, content_type="application/json; charset=utf-8", cache="no-store", location=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, allow_nan=False, ensure_ascii=False, separators=(",", ":")).encode()
         self.send_response(status)
+        if location:
+            self.send_header("Location", location)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
@@ -336,9 +338,12 @@ class Handler(BaseHTTPRequestHandler):
                 or parts[-1].endswith(".test.mjs")):
             raise APIError(404, "Not found")
         suffix = os.path.splitext(parts[-1])[1].lower()
+        root = self.server.web_root
+        if not suffix and root.joinpath(*parts, "index.html").is_file():
+            self.respond(308, b"", "text/plain; charset=utf-8", location=f"{name}/")
+            return
         if suffix not in STATIC_TYPES:
             raise APIError(404, "Not found")
-        root = self.server.web_root
         target = root.joinpath(*parts)
         try:
             resolved = target.resolve(strict=True)

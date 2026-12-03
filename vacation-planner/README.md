@@ -1,7 +1,18 @@
 # Vacation Planner
 
-Shared PTO planner at **vacation.danteb.com**. You enter a balance and planned
-vacations, and it forecasts the balance day by day with PwC's rules. It warns
+Two time-off plans at **vacation.danteb.com**, behind one sign-in:
+
+- `/`: Anjali's PwC PTO forecast (below).
+- `/microsoft/`: Dante's Microsoft DTO tracker (see
+  [Microsoft DTO tracker](#microsoft-dto-tracker)).
+
+Each plan is stored separately. A trip you take together can be added to both
+plans at once and kept in step (see [Linked trips](#linked-trips)).
+
+## PwC PTO forecast
+
+You enter a balance and planned vacations, and it forecasts the balance day by
+day with PwC's rules. It warns
 when hours would be lost at the cap, when the balance would go negative or
 below a reserve, and when planned time off is less than what accrues.
 
@@ -30,13 +41,66 @@ the plan. The calendar icon embeds the
 [public-domain PwC text logo](https://commons.wikimedia.org/wiki/File:PwC_Company_Logo.svg);
 the planner is unofficial and is not endorsed by PwC.
 
-- `web/engine/`: the rules engine, as pure ES modules that run in the browser.
-  [`CONTRACT.md`](web/engine/CONTRACT.md) describes the state, the forecast
-  output, the warnings and the HTTP API.
-- `docs/PTO-RULES.md`: each policy rule with its source, confidence and how
-  the app models it. Unconfirmed values are editable settings.
-- `web/`: the UI (static files, no build step).
-- `server/server.py`: Python stdlib. It serves `web/` and stores the plan.
+Only workdays cost PTO: weekends and the plan's holidays and shutdown days are
+free unless you set an hour override for that day. PwC's calendar doesn't
+include Christmas Eve, so the year-end shutdown is December 26–31.
+
+## Microsoft DTO tracker
+
+Microsoft US salaried employees have had Discretionary Time Off since
+January 16, 2023: no accrual, no balance, and no recommended amount. People
+tend to take too little, so this page keeps the record. Enter past and planned
+trips, and it keeps a running total for each year against two yardsticks:
+
+- **Old policy**: what the pre-DTO vacation policy would have given you that
+  year: 15 days, one more week after 6, 12 and (inferred) 18 years of service,
+  and 2 personal days. Your hire date (default 2022-08-01) sets the tiers.
+- **25-day goal**: 200 hours a year, prorated in the year you were hired.
+
+"Time off overview" shows how much of your main target is left to take this
+year, counting taken, booked and tentative trips, and how much to plan before
+December 31. It also shows the other yardstick and the last 12 months. "Year
+by year" compares every year since you were hired, and "If the old policy still
+applied" shows the vacation balance you would have carried. Pick the main
+target, and edit the hire date, tiers and goal, on the Policy page. Every rule,
+with its source and confidence, is in
+[`docs/MICROSOFT-DTO.md`](docs/MICROSOFT-DTO.md).
+
+Holidays follow Microsoft's US calendar, including Christmas Eve and the day
+after Thanksgiving, and not Juneteenth. Years without saved dates use estimates
+marked as unverified. Copy the real dates from holidays.microsoft.com on the
+Policy page. Weekends and holidays inside a trip count 0 hours.
+
+The calendar icon embeds the four-square Microsoft logo, and the page uses
+Microsoft's Fluent colors and Segoe UI. It is unofficial and not endorsed by
+Microsoft.
+
+## Linked trips
+
+In a trip's editor on either plan, tick **Also on Anjali's PwC plan** or **Also on
+Dante's Microsoft plan**. The browser then adds the same trip to the other
+plan with a shared `linkId`. If that plan already has an unlinked trip with
+the same dates, it links to that one instead. Linked trips show a **Linked** tag.
+
+- Editing the name, dates, status or kind of a linked trip asks whether to
+  change the other copy too. Hours, day overrides and notes stay with each person.
+- Deleting a linked trip, or unticking the box, asks whether to delete the
+  other copy too. Choosing Cancel keeps it, unlinked.
+- If the other plan can't be saved, your plan is still saved and the page says
+  so.
+
+## Files
+
+- `web/engine/`: the rules engines, as pure ES modules that run in the browser.
+  [`CONTRACT.md`](web/engine/CONTRACT.md) describes the PwC state, the forecast
+  output, the warnings and the HTTP API; [`DTO.md`](web/engine/DTO.md)
+  describes the Microsoft tracker's.
+- `docs/PTO-RULES.md` and `docs/MICROSOFT-DTO.md`: each policy rule with its
+  source, confidence and how the app models it. Unconfirmed values are
+  editable settings.
+- `web/`: the PwC UI (static files, no build step); `web/microsoft/` is the
+  Microsoft page, and `web/link.mjs` links trips across plans.
+- `server/server.py`: Python stdlib. It serves `web/` and stores both plans.
   It has no forecast logic.
 
 ## Install on your phone
@@ -46,10 +110,14 @@ Screen**. On Android or desktop, use the browser's **Install app** or **Add to
 Home Screen** option. The installed planner opens in its own window with the
 calendar icon; you may need to sign in again on first launch.
 
+Each plan installs separately: add `/` for the PwC planner and `/microsoft/`
+for the Microsoft tracker. Each has its own name and icon.
+
 iOS fetches the home-screen icon without the browser's sign-in cookie, so the
-four icon files (`/apple-touch-icon.png`, `/icon.svg`, `/icon-192.png`,
-`/icon-512.png`) are the only paths served without sign-in. A shortcut added
-while they were behind Authelia keeps its blank icon; remove it and add it again.
+icon files (`apple-touch-icon.png`, `icon.svg`, `icon-192.png` and
+`icon-512.png`, under `/` and `/microsoft/`) are the only paths served without
+sign-in. A shortcut added while they were behind Authelia keeps its blank
+icon; remove it and add it again.
 
 The app remains online-only. Authelia still protects the plan, the page and the
 manifest, and the PWA does not cache PTO data, authenticated pages or login
@@ -57,14 +125,17 @@ responses for offline use.
 
 ## State and backups
 
-One JSON document is shared by everyone who signs in. It is stored in
-`${DATA}/vacation-planner/` (mounted at `/state`):
+Each plan is one JSON document, shared by everyone who signs in. Both are
+stored in `${DATA}/vacation-planner/` (mounted at `/state`): the PwC plan at
+the top level, and the Microsoft plan in `microsoft/` with the same layout.
+The server creates `microsoft/` on first use.
 
 | Path | Contents |
 |---|---|
 | `state.json` | `{revision, savedAt, savedBy, state}` |
 | `backups/rev-NNNNNNNN.json` | Previous revisions (the last 200) |
 | `daily/YYYY-MM-DD.json` | The last save of each UTC day (the last 120 days) |
+| `microsoft/…` | The same three, for the Microsoft plan |
 
 - **Writes:** every write goes to a temp file, is fsynced, then renamed into place.
 - **Conflicts:** a save based on an old revision gets `409` with the current
@@ -113,10 +184,11 @@ backups and is never committed.
    - `vacation` is denied on every other Authelia-protected host.
 
    It then creates `vacation.danteb.com` → `vacation-planner:8080` with the
-   Authelia snippets, leaving only the icon files public, and tests the nginx
-   config. Rerunning it upgrades a host that still has the original
-   sign-in-only route. If NPM rejects the update, the script restores that route.
-   It refuses to change any other existing host.
+   Authelia snippets, leaving only both plans' icon files public, and tests the
+   nginx config. Rerunning it upgrades a host made by an earlier version (the
+   sign-in-only route, or the one with only the PwC icons public). If NPM
+   rejects the update, the script restores the previous route. It refuses to
+   change any other existing host.
 
 Sign in only once with a password. The site has no 2FA, by design.
 

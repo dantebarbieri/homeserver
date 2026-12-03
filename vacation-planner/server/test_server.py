@@ -247,9 +247,11 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(response.getheader("Cache-Control"), "no-cache")
         response, data = self.request("GET", "/microsoft/")
         self.assertEqual((response.status, data), (200, b"<!doctype html><title>dto</title>"))
+        response, data = self.request("GET", "/microsoft")
+        self.assertEqual((response.status, response.getheader("Location"), data), (308, "/microsoft/", b""))
         for path in ("/../secret.html", "/%2e%2e/secret.html", "/engine/..%2f..%2fsecret.html", "/.hidden.html",
                      "/engine/engine.test.mjs", "/engine/CONTRACT.md", "/engine%5c..%5c..%5csecret.html",
-                     "/missing.html", "/api/other"):
+                     "/missing.html", "/api/other", "/engine", "/nowhere"):
             response, _ = self.request("GET", path)
             self.assertEqual(response.status, 404, path)
 

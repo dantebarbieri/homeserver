@@ -17,7 +17,7 @@
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
-  <header><div class="wrap bar">
+  <header><nav class="sites wrap" aria-label="Plans"><a href="/" aria-current="page">PwC · Anjali</a><a href="/microsoft/">Microsoft · Dante</a></nav><div class="wrap bar">
     <a class="brand" href="#plan"><img src="icon.svg" alt="" width="36" height="36"><span>Vacation Planner<small>Unofficial · PwC US</small></span></a>
     <nav aria-label="Planner views"><a id="plan-link" href="#plan">My plan</a><a id="policy-link" href="#policy">Policy</a></nav>
     <span id="save" role="status" class="save">Loading…</span>
@@ -57,5 +57,6 @@
     <div id="fields" class="fields"></div><div id="preview"></div><p id="form-error" role="status"></p>
     <div class="actions"><button type="button" id="remove" class="danger" hidden>Delete</button><button type="button" id="discard" hidden>Discard incomplete edit</button><button class="primary" type="submit">Done</button></div>
   </form></dialog>
+  <div id="toast" class="toast" role="status"></div>
 </body>
 </html>

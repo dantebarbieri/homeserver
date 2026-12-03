@@ -2,20 +2,11 @@ import { FREQUENCIES, VACATION_STATUSES, newId, vacationDays, validate } from ".
 import { writeHoliday } from "./calendar.mjs";
 import { escape as e, help, hours, rangeError, title, tripWarnings } from "./ui.mjs";
 
-const names = { checkpoints: "balance", vacations: "vacation", settings: "policy settings", holidays: "holiday", rateChanges: "rate change" };
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-export const collection = (state, type) => ["holidays", "rateChanges"].includes(type) ? state.settings[type] : state[type];
 const $ = id => document.getElementById(id);
 
-function initial(type, today) {
-  if (type === "holidays") return { date: "", name: "", source: "user" };
-  const id = newId(type);
-  if (type === "vacations") return { id, label: "", start: "", end: "", note: "", status: "tentative", kind: "vacation", dayHours: {}, hoursPerDay: null, totalHours: null };
-  if (type === "rateChanges") return { id, date: "", hoursPerYear: null, capHours: null };
-  return { id, date: today, hours: null, note: "" };
-}
-
-function fields(type, value) {
+// Form controls shared by both plans. Each takes the value being edited.
+export function fieldKit(value) {
   const field = (key, label, input, hint = "") => `<div class="field"><label for="f-${key}">${label}</label>${hint ? help(label, hint) : ""}
     ${input.replace("NAME", `id="f-${key}" name="${key}"`)}</div>`;
   const num = (key, label, attrs = 'min="0" max="10000" required', hint = "") =>
@@ -24,46 +15,79 @@ function fields(type, value) {
   const date = (key, label, hint) => field(key, label, `<input NAME type="date" min="1900-01-01" max="2200-12-31" required value="${e(value[key])}">`, hint);
   const pick = (key, label, values, labels = {}, hint = "") => field(key, label, `<select NAME>${values.map(v =>
     `<option value="${v}" ${value[key] === v ? "selected" : ""}>${labels[v] ?? title(v)}</option>`).join("")}</select>`, hint);
-  const cap = () => num("capHours", "Accrual cap (h)", 'min="0" max="10000" placeholder="No cap"', "176 h is reported, not confirmed. Leave blank for no cap.");
-  if (type === "vacations") return text("label", "Vacation name") + pick("status", "Status", VACATION_STATUSES)
-    + date("start", "Start date") + date("end", "End date")
-    + num("totalHours", "Total override (h)", 'min="0" max="10000" placeholder="Automatic"', "Optional. Replaces the calculated hours for this entire vacation.")
-    + num("hoursPerDay", "Hours per workday", 'min="0" max="24" placeholder="Policy default"', "Use fewer hours for partial days. A total override takes precedence.")
-    + text("note", "Note");
-  if (type === "holidays") return date("date", "Date") + text("name", "Holiday name");
-  if (type === "rateChanges") return date("date", "Effective date") + num("hoursPerYear", "Annual accrual (h)") + cap();
-  if (type === "checkpoints") return date("date", "As of date", "Use the statement’s end date. The latest dated entry anchors the forecast.")
-    + num("hours", "Balance (h)", 'required min="-10000" max="10000"', "Enter the total on your statement. Don’t add hours that are already included.") + text("note", "Note");
-  return num("hoursPerYear", "Annual accrual (h)", undefined, "PwC publishes 15–22 workdays per year. Use the rate on your statement.") + cap()
-    + pick("accrualFrequency", "Accrual schedule", FREQUENCIES, { semimonthly:"Twice monthly", biweekly:"Every two weeks", "first-friday":"First Friday of each month" }, "Posting dates are unconfirmed. First Friday is a planning assumption, not a verified PwC credit date. Check your statement.")
-    + num("accrualDay", "Day of month", 'min="1" max="31" required', "31 uses the last day of shorter months.")
-    + date("accrualAnchor", "Known pay date") + num("hoursPerDay", "Hours per workday", 'min="0" max="24" required')
-    + `<fieldset><legend>Workdays</legend><div class="checks">${weekdays.map((name, i) => `<label><input type="checkbox" name="workdays" value="${i + 1}" ${value.workdays.includes(i+1) ? "checked" : ""}>${name}</label>`).join("")}</div></fieldset>`
-    + num("reserveHours", "Reserve (h)", undefined, "Warn when a vacation leaves less than this. Zero turns it off.")
-    + num("nearCapHours", "Near-cap margin (h)")
-    + num("utilizationHorizonDays", "Utilization window (days)", 'min="30" max="1100" required')
-    + num("staleCheckpointDays", "Balance reminder (days)", 'min="1" max="1100" required')
-    + num("approvalReminderWeekdays", "Approval reminder (weekdays)", 'min="0" max="260" required', "Remind after this many weekdays away, including holidays. Three weeks has needed partner approval before; this is not a published rule. Zero turns it off.")
-    + `<div class="field wide"><label><input name="allowNegative" type="checkbox" ${value.allowNegative ? "checked" : ""}> Allow negative balances</label>${help("negative balances", "Borrowing policy is unverified. When enabled, a negative balance still shows a warning.")}</div>`;
+  const workweek = () => `<fieldset><legend>Workdays</legend><div class="checks">${weekdays.map((name, i) => `<label><input type="checkbox" name="workdays" value="${i + 1}" ${value.workdays.includes(i+1) ? "checked" : ""}>${name}</label>`).join("")}</div></fieldset>`;
+  return { field, num, text, date, pick, workweek };
 }
 
-export function editor({ getState, getForecast, today, change }) {
-  const dialog = $("editor"), form = $("form");
-  let type, index, original, incomplete = false;
-  const close = () => { incomplete = false; dialog.close(); };
-  function conditional() {
+export const pwcForms = {
+  unit: "PTO",
+  names: { checkpoints: "balance", vacations: "vacation", settings: "policy settings", holidays: "holiday", rateChanges: "rate change" },
+  collection: (state, type) => ["holidays", "rateChanges"].includes(type) ? state.settings[type] : state[type],
+  validate,
+  preview: (v, state) => vacationDays(v, state.settings),
+  writeHoliday,
+  initial(type, today) {
+    if (type === "holidays") return { date: "", name: "", source: "user" };
+    const id = newId(type);
+    if (type === "vacations") return { id, label: "", start: "", end: "", note: "", status: "tentative", kind: "vacation", dayHours: {}, hoursPerDay: null, totalHours: null, linkId: null };
+    if (type === "rateChanges") return { id, date: "", hoursPerYear: null, capHours: null };
+    return { id, date: today, hours: null, note: "" };
+  },
+  fields(type, value) {
+    const { num, text, date, pick, workweek } = fieldKit(value);
+    const cap = () => num("capHours", "Accrual cap (h)", 'min="0" max="10000" placeholder="No cap"', "176 h is reported, not confirmed. Leave blank for no cap.");
+    if (type === "vacations") return text("label", "Vacation name") + pick("status", "Status", VACATION_STATUSES)
+      + date("start", "Start date") + date("end", "End date")
+      + num("totalHours", "Total override (h)", 'min="0" max="10000" placeholder="Automatic"', "Optional. Replaces the calculated hours for this entire vacation.")
+      + num("hoursPerDay", "Hours per workday", 'min="0" max="24" placeholder="Policy default"', "Use fewer hours for partial days. A total override takes precedence.")
+      + text("note", "Note");
+    if (type === "holidays") return date("date", "Date") + text("name", "Holiday name");
+    if (type === "rateChanges") return date("date", "Effective date") + num("hoursPerYear", "Annual accrual (h)") + cap();
+    if (type === "checkpoints") return date("date", "As of date", "Use the statement’s end date. The latest dated entry anchors the forecast.")
+      + num("hours", "Balance (h)", 'required min="-10000" max="10000"', "Enter the total on your statement. Don’t add hours that are already included.") + text("note", "Note");
+    return num("hoursPerYear", "Annual accrual (h)", undefined, "PwC publishes 15–22 workdays per year. Use the rate on your statement.") + cap()
+      + pick("accrualFrequency", "Accrual schedule", FREQUENCIES, { semimonthly:"Twice monthly", biweekly:"Every two weeks", "first-friday":"First Friday of each month" }, "Posting dates are unconfirmed. First Friday is a planning assumption, not a verified PwC credit date. Check your statement.")
+      + num("accrualDay", "Day of month", 'min="1" max="31" required', "31 uses the last day of shorter months.")
+      + date("accrualAnchor", "Known pay date") + num("hoursPerDay", "Hours per workday", 'min="0" max="24" required')
+      + workweek()
+      + num("reserveHours", "Reserve (h)", undefined, "Warn when a vacation leaves less than this. Zero turns it off.")
+      + num("nearCapHours", "Near-cap margin (h)")
+      + num("utilizationHorizonDays", "Utilization window (days)", 'min="30" max="1100" required')
+      + num("staleCheckpointDays", "Balance reminder (days)", 'min="1" max="1100" required')
+      + num("approvalReminderWeekdays", "Approval reminder (weekdays)", 'min="0" max="260" required', "Remind after this many weekdays away, including holidays. Three weeks has needed partner approval before; this is not a published rule. Zero turns it off.")
+      + `<div class="field wide"><label><input name="allowNegative" type="checkbox" ${value.allowNegative ? "checked" : ""}> Allow negative balances</label>${help("negative balances", "Borrowing policy is unverified. When enabled, a negative balance still shows a warning.")}</div>`;
+  },
+  conditional(type, form) {
     if (type !== "settings") return;
     for (const [k, f] of [["accrualDay","monthly"],["accrualAnchor","biweekly"]]) {
       const el = form.elements[k];
       el.disabled = form.elements.accrualFrequency.value !== f;
       el.closest(".field").hidden = el.disabled;
     }
+  },
+};
+export const collection = pwcForms.collection;
+
+// `link` (optional) shares trips with the other plan: { label, closed(before, after, wanted), removed(trip) }.
+export function editor({ getState, getForecast, today, change, forms = pwcForms, link = null }) {
+  const dialog = $("editor"), form = $("form");
+  const { names, collection } = forms;
+  const ui = new Set(["workdays", "linked"]);
+  let type, index, original, opened, incomplete = false;
+  function close(linked = false) {
+    incomplete = false;
+    const pending = linked && link && type === "vacations" ? { id: original.id, before: opened, wanted: form.elements.linked.checked } : null;
+    if (dialog.open) dialog.close();
+    if (pending) link.closed(pending.before, collection(getState(), type).find(v => v.id === pending.id) ?? null, pending.wanted);
   }
+  const conditional = () => forms.conditional?.(type, form);
   function open(t, i = -1, holiday = null) {
     type = t; index = i; incomplete = false;
-    original = holiday ?? (type === "settings" ? getState().settings : i < 0 ? initial(t, today()) : collection(getState(), t)[i]);
+    original = holiday ?? (type === "settings" ? getState().settings : i < 0 ? forms.initial(t, today()) : collection(getState(), t)[i]);
+    opened = type === "vacations" && i >= 0 ? structuredClone(original) : null;
     $("edit-title").textContent = `${holiday || i >= 0 || type === "settings" ? "Edit" : type === "checkpoints" ? "Record" : "Add"} ${names[t]}`;
-    $("fields").innerHTML = fields(t, original);
+    $("fields").innerHTML = forms.fields(t, original) + (link && type === "vacations"
+      ? `<div class="field wide"><label><input name="linked" type="checkbox" ${original.linkId ? "checked" : ""}> ${e(link.label)}</label>${help("linked trips", "Done adds or updates the same trip there. Hours, notes and overrides stay separate.")}</div>` : "");
     $("form-error").textContent = ""; $("preview").textContent = "";
     $("discard").hidden = true; $("remove").hidden = !holiday && (index < 0 || type === "settings");
     conditional();
@@ -71,9 +95,9 @@ export function editor({ getState, getForecast, today, change }) {
     dialog.showModal();
   }
   function preview(v) {
-    const p = vacationDays(v, getState().settings);
+    const p = forms.preview(v, getState());
     const box = $("preview");
-    box.textContent = `${hours(p.hours)} PTO · ${p.workdays} workday${p.workdays === 1 ? "" : "s"}`;
+    box.textContent = `${hours(p.hours)} ${forms.unit} · ${p.workdays} workday${p.workdays === 1 ? "" : "s"}`;
     const estimates = p.days.filter(d => d.holidayEstimated);
     if (estimates.length) box.append(` · ${estimates.length} estimated holiday${estimates.length === 1 ? "" : "s"}`);
     for (const w of tripWarnings(getForecast().warnings, v.id)) {
@@ -101,7 +125,7 @@ export function editor({ getState, getForecast, today, change }) {
     conditional();
     const v = { ...original };
     for (const el of form.elements) {
-      if (!el.name || el.disabled || el.name === "workdays") continue;
+      if (!el.name || el.disabled || ui.has(el.name)) continue;
       if (!el.validity.valid) return invalid(`${el.labels[0]?.textContent ?? el.name}: ${el.validationMessage}`);
       v[el.name] = el.type === "number" ? el.value === "" ? null : el.valueAsNumber : el.type === "checkbox" ? el.checked : el.value;
     }
@@ -119,13 +143,13 @@ export function editor({ getState, getForecast, today, change }) {
     const next = structuredClone(getState());
     if (type === "settings") next.settings = v;
     else if (type === "holidays") {
-      try { writeHoliday(next.settings,original.date,v); }
+      try { forms.writeHoliday(next.settings,original.date,v); }
       catch (err) { if (err instanceof RangeError) return invalid(err.message); throw err; }
     } else {
       const list = collection(next, type);
       list[index < 0 ? list.length : index] = v;
     }
-    const check = validate(next);
+    const check = forms.validate(next);
     if (!check.ok) return invalid(`${check.errors[0].path.split(".").at(-1)}: ${check.errors[0].message}.`);
     if ((type !== "settings" && index < 0) || JSON.stringify(v) !== JSON.stringify(original)) {
       if (!apply(next)) return false;
@@ -139,21 +163,28 @@ export function editor({ getState, getForecast, today, change }) {
   }
   form.addEventListener("input", update);
   $("dismiss-editor").onclick = () => {
-    if (!incomplete || window.confirm("Discard the incomplete edit? Previously autosaved changes will remain.")) close();
+    if (!incomplete) close(true);
+    else if (window.confirm("Discard the incomplete edit? Previously autosaved changes will remain.")) close();
   };
   form.addEventListener("submit", ev => {
     ev.preventDefault();
-    if (update()) close();
+    if (update()) close(true);
     else form.querySelector(":invalid")?.focus();
   });
-  dialog.addEventListener("cancel", ev => { if (incomplete) ev.preventDefault(); });
-  $("discard").onclick = close;
+  dialog.addEventListener("cancel", ev => {
+    ev.preventDefault();
+    if (!incomplete) close(true);
+  });
+  $("discard").onclick = () => close();
   $("remove").onclick = () => {
     if ((index < 0 && !(type === "holidays" && original.date)) || !window.confirm(`Delete this ${names[type]}?`)) return;
     const next = structuredClone(getState());
-    if (type === "holidays") writeHoliday(next.settings,original.date,null);
+    const removed = type === "vacations" ? collection(next, type)[index] : null;
+    if (type === "holidays") forms.writeHoliday(next.settings,original.date,null);
     else collection(next, type).splice(index, 1);
-    if (apply(next)) close();
+    if (!apply(next)) return;
+    close();
+    if (removed && link) link.removed(removed);
   };
-  return { open, close, get incomplete() { return incomplete; } };
+  return { open, close: () => close(), get incomplete() { return incomplete; } };
 }
