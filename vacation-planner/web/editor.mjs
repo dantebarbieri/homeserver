@@ -182,7 +182,9 @@ export function editor({ getState, getForecast, today, change, forms = pwcForms,
   });
   dialog.addEventListener("cancel", ev => {
     ev.preventDefault();
-    dismiss();
+    // Browsers stop blocking repeated Escape presses; then the editor closes regardless.
+    if (ev.cancelable) dismiss();
+    else close(!incomplete);
   });
   $("discard").onclick = () => close();
   $("remove").onclick = async () => {
