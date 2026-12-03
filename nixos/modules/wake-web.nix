@@ -49,11 +49,13 @@ in
       User = "wake-web";
       Group = "wake-web";
       # The per-host sleep/uptime key never leaves this directory. Its public
-      # half is installed by hand on each target (docker/docs/WAKE-WEB.md).
+      # half is installed by hand on each target (docker/docs/WAKE-WEB.md), and
+      # logged on every start so it can be read without sudo.
       ExecStartPre = pkgs.writeShellScript "wake-web-keygen" ''
-        [ -e ${stateDir}/id_ed25519 ] && exit 0
-        exec ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" \
-          -C "wake-web@calcifer" -f ${stateDir}/id_ed25519
+        [ -e ${stateDir}/id_ed25519 ] ||
+          ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" \
+            -C "wake-web@calcifer" -f ${stateDir}/id_ed25519
+        echo "public key: $(cat ${stateDir}/id_ed25519.pub)"
       '';
       ExecStart = "${inputs.wake-web.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/wake-web";
       # Optional local overrides (WAKE_WEB_*), e.g. while testing.

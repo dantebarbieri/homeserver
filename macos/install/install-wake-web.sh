@@ -15,7 +15,8 @@ label=com.danteb.wake-web
 account=_wakeweb
 home=/var/lib/wake-web
 etc=/etc/wake-web
-icons=/usr/local/share/wake-web/icons
+share=/usr/local/share/wake-web
+icons=$share/icons
 logs=/var/log/wake-web
 plist=/Library/LaunchDaemons/$label.plist
 run=/usr/local/libexec/wake-web-run
@@ -31,7 +32,7 @@ if [[ "${1:-}" == --uninstall ]]; then
     rm -f "$plist" "$run" "$bin"
     rm -rf "$logs"
     echo "Stopped and removed $label. Kept $etc (BMC credentials), $home (SSH key)"
-    echo "and $icons (pictures); delete them, the $account account"
+    echo "and $share (pictures, public key); delete them, the $account account"
     echo "(dscl . -delete /Users/$account) and the key's authorized_keys lines on the"
     echo "targets to finish."
     exit 0
@@ -103,6 +104,10 @@ mkdir -p /usr/local/libexec /usr/local/bin
     chmod 0400 "$etc/env"
 }
 sudo -u "$account" sh -c "[ -e $home/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -C wake-web@no-face -f $home/id_ed25519"
+# Read as the account (root must not follow a link it planted); publish the
+# public half where the admin can read it without sudo.
+sudo -u "$account" cat "$home/id_ed25519.pub" > "$work/id_ed25519.pub"
+install -o root -g wheel -m 0644 "$work/id_ed25519.pub" "$share/id_ed25519.pub"
 
 launchctl bootout "system/$label" 2>/dev/null || true
 install -o root -g wheel -m 0755 "$new" "$bin"
@@ -124,6 +129,6 @@ curl -s -o /dev/null http://127.0.0.1:8787/api/health || {
 # Tailnet-only HTTPS on :443. Never Funnel.
 "$tailscale" serve --bg http://127.0.0.1:8787 >/dev/null
 "$tailscale" serve status
-echo "wake-web is running. Its SSH public key (add to targets, docker/docs/WAKE-WEB.md):"
-# Read as the account: root must not follow a link it planted.
-sudo -u "$account" cat "$home/id_ed25519.pub"
+echo "wake-web is running. Its SSH public key, also in $share/id_ed25519.pub"
+echo "(add to targets, docker/docs/WAKE-WEB.md):"
+cat "$share/id_ed25519.pub"

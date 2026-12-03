@@ -91,7 +91,8 @@ After merging, `sudo nixos-rebuild switch` starts `wake-web` and creates
 
 1. Recreate NPM once so it joins the new bridge:
    `z /srv/homeserver/docker && docker compose up -d nginxproxymanager`.
-2. Print the public key for the targets: `sudo cat /var/lib/wake-web/id_ed25519.pub`.
+2. Print the public key for the targets:
+   `journalctl -u wake-web -b | grep 'public key'` (no sudo needed).
 
 ### 2. Authelia rule
 
