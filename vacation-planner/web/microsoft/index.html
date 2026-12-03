@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#292929" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="DTO Tracker">
+  <title>Vacation Planner Microsoft</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
+  <link rel="manifest" href="planner.webmanifest" crossorigin="use-credentials">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="microsoft.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header><nav class="sites wrap" aria-label="Plans"><a href="/">PwC · Anjali</a><a href="/microsoft/" aria-current="page">Microsoft · Dante</a></nav><div class="wrap bar">
+    <a class="brand" href="#plan"><img src="icon.svg" alt="" width="36" height="36"><span>Vacation Planner<small>Unofficial · Microsoft DTO</small></span></a>
+    <nav aria-label="Tracker views"><a id="plan-link" href="#plan">My time off</a><a id="policy-link" href="#policy">Policy</a></nav>
+    <span id="save" role="status" class="save">Loading…</span>
+  </div></header>
+  <main class="wrap">
+    <div id="notice" role="alert" hidden></div>
+    <div id="plan" hidden>
+      <div class="heading"><div><p class="eyebrow" id="today"></p><h1>Time off overview</h1></div>
+        <button type="button" class="primary" data-add="vacations">Add time off</button></div>
+      <section id="metrics" class="metrics" aria-label="This year’s time off"></section>
+      <div id="year-end"></div>
+      <section class="panel forecast">
+        <div class="section-head"><h2>Running total</h2>
+          <label class="period"><span class="sr">Year</span><select id="chart-year"></select></label></div>
+        <div class="legend"><span class="k-taken">Taken</span><span class="k-planned">Planned</span><span class="k-possible">With tentative</span><span class="k-legacy">Old policy</span><span class="k-trip">Trip</span><span class="holiday-key">Holiday</span><span class="estimate-key">Estimated holiday</span></div>
+        <svg id="chart" role="slider" aria-label="Running total of time off by day, use arrow keys to explore" aria-valuemin="0" tabindex="0"></svg>
+        <div class="inspect"><button type="button" class="chart-step" id="prev-day" aria-label="Inspect previous day">‹</button><div id="readout" class="readout"></div><button type="button" class="chart-step" id="next-day" aria-label="Inspect next day">›</button></div>
+      </section>
+      <section class="panel"><div class="section-head"><h2>Trips</h2><button data-add="vacations">+ Add trip</button></div><div id="vacations"></div></section>
+      <section class="panel"><div class="section-head"><h2>Year by year</h2></div><div id="years"></div></section>
+      <details class="panel"><summary>If the old policy still applied</summary><div id="legacy"></div></details>
+    </div>
+    <div id="policy" hidden>
+      <div class="heading"><div><p class="eyebrow">Microsoft US</p><h1>Policy settings</h1></div></div>
+      <section class="panel"><div class="section-head"><h2>Old policy &amp; workweek</h2><button data-edit="settings">Edit settings</button></div><div id="rules"></div></section>
+      <section class="panel"><div class="section-head"><h2>Old vacation tiers</h2><button data-add="legacyTiers">+ Add tier</button></div>
+        <p class="secondary lead">What you’d have accrued before DTO, by completed years of service. These are reported figures, not an official Microsoft schedule.</p><div id="tiers"></div></section>
+      <details class="panel"><summary>Holidays</summary><div class="section-head">
+        <label>Calendar year <select id="year"></select></label><button data-add="holidays">+ Add holiday</button></div>
+        <div id="holidays"></div></details>
+      <section class="panel about"><h2>About these numbers</h2>
+        <p>Microsoft moved US salaried employees to Discretionary Time Off on January 16, 2023. DTO has no fixed allowance, so this tracker compares the time you take with what the pre-DTO policy would have given you.</p>
+        <p><strong>The old policy</strong> accrued 15 days a year, a week more after every sixth year, plus two personal days. Vacation is credited on the 15th and last day of each month, and the year you started is prorated.</p>
+        <p>Weekends and holidays never count. Holidays follow holidays.microsoft.com for the US, including Christmas Eve. Years you haven’t confirmed are estimated.</p>
+        <p class="secondary">Not affiliated with or endorsed by Microsoft. Microsoft and its logo are trademarks of Microsoft.</p></section>
+    </div>
+  </main>
+  <dialog id="editor" aria-labelledby="edit-title"><form id="form" novalidate>
+    <div class="section-head"><h2 id="edit-title"></h2><span id="edit-save" class="save" role="status"></span><button type="button" id="dismiss-editor" aria-label="Close editor">×</button></div>
+    <div id="fields" class="fields"></div><div id="preview"></div><p id="form-error" role="status"></p>
+    <div class="actions"><button type="button" id="remove" class="danger" hidden>Delete</button><button type="button" id="discard" hidden>Discard incomplete edit</button><button class="primary" type="submit">Done</button></div>
+  </form></dialog>
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>

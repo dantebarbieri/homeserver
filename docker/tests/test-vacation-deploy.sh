@@ -86,6 +86,18 @@ location / {
     include /snippets/authelia-authrequest.conf;
     proxy_pass $forward_scheme://$server:$port;
 }'
+# The next route, which only exposed the PwC plan's icons.
+pwc_icons='include /snippets/authelia-location.conf;
+location ~ ^/(apple-touch-icon\.png|icon\.svg|icon-(192|512)\.png)$ {
+    limit_except GET { deny all; }
+    include /snippets/proxy.conf;
+    proxy_pass $forward_scheme://$server:$port$uri;
+}
+location / {
+    include /snippets/proxy.conf;
+    include /snippets/authelia-authrequest.conf;
+    proxy_pass $forward_scheme://$server:$port;
+}'
 export NPM_HOST=fixture NPM_PORT=81 NPM_EMAIL=fixture@example.invalid NPM_PASSWORD=fixture
 export VACATION_PROXY_INNER=apply TEST_PUTS="$work/puts"
 proxy_fixture() { # enabled, ssl_forced, scheme, advanced config
@@ -101,21 +113,22 @@ run_proxy() {
 }
 puts() { wc -l < "$TEST_PUTS" | tr -d ' '; }
 
-proxy_fixture true true http "$legacy"
-run_proxy || { cat "$work/output"; exit 1; }
-grep -q 'icons are public' "$work/output"
-[ "$(puts)" = 1 ]
-jq -e '(.url | endswith("/api/nginx/proxy-hosts/7")) and (.body | keys == ["advanced_config"])' "$TEST_PUTS" >/dev/null
+for old in "$legacy" "$pwc_icons"; do
+  proxy_fixture true true http "$old"
+  run_proxy || { cat "$work/output"; exit 1; }
+  grep -q 'icons are public' "$work/output"
+  [ "$(puts)" = 1 ]
+  jq -e '(.url | endswith("/api/nginx/proxy-hosts/7")) and (.body | keys == ["advanced_config"])' "$TEST_PUTS" >/dev/null
+done
 config=$(jq -r .body.advanced_config "$TEST_PUTS")
-printf '%s' "$config" | grep -Fq 'location ~ ^/(apple-touch-icon\.png|icon\.svg|icon-(192|512)\.png)$ {'
-printf '%s' "$config" | grep -Fq 'include /snippets/authelia-authrequest.conf;'
+[ "$config" = "$(printf '%s' "$pwc_icons" | sed 's#location ~ ^/(apple#location ~ ^/(microsoft/)?(apple#')" ]
 for enabled in true 1; do
   proxy_fixture "$enabled" "$enabled" http "$config"
   run_proxy
   grep -q 'already configured' "$work/output"
   [ "$(puts)" = 0 ]
 done
-for current in "$config" "$legacy"; do
+for current in "$config" "$legacy" "$pwc_icons"; do
   for bad in disabled plaintext wrong-scheme; do
     case "$bad" in
       disabled) proxy_fixture 0 1 http "$current" ;;
@@ -129,16 +142,18 @@ for current in "$config" "$legacy"; do
     [ "$(puts)" = 0 ]
   done
 done
-for fail in 1 2; do
-  proxy_fixture 1 1 http "$legacy"
-  export TEST_PUT_FAIL=$fail
-  if run_proxy; then echo 'Rejected proxy update was not reported' >&2; exit 1; fi
-  [ "$(puts)" = 2 ]
-  [ "$(jq -sr '.[1].body.advanced_config' "$TEST_PUTS")" = "$legacy" ]
-  case "$fail" in
-    1) grep -q 'previous config is restored' "$work/output" ;;
-    2) grep -q 'could not be restored' "$work/output" ;;
-  esac
+for old in "$legacy" "$pwc_icons"; do
+  for fail in 1 2; do
+    proxy_fixture 1 1 http "$old"
+    export TEST_PUT_FAIL=$fail
+    if run_proxy; then echo 'Rejected proxy update was not reported' >&2; exit 1; fi
+    [ "$(puts)" = 2 ]
+    [ "$(jq -sr '.[1].body.advanced_config' "$TEST_PUTS")" = "$old" ]
+    case "$fail" in
+      1) grep -q 'previous config is restored' "$work/output" ;;
+      2) grep -q 'could not be restored' "$work/output" ;;
+    esac
+  done
 done
 unset TEST_PUT_FAIL
 echo 'Vacation account and proxy deployment regressions passed.'

@@ -2,8 +2,8 @@
 # Creates the NPM proxy host for vacation.danteb.com after checking Authelia:
 # one_factor for admins and the vacation group, deny for everyone else, and the
 # vacation group denied on every other Authelia-protected host. A host with the
-# original sign-in-only route is upgraded to serve the home-screen icons without
-# sign-in. Run on the server.
+# original sign-in-only route, or the one that only exposed the PwC icons, is
+# upgraded to serve both plans' home-screen icons without sign-in. Run on the server.
 set -eu
 
 domain=vacation.danteb.com
@@ -68,25 +68,17 @@ if [ "$VACATION_PROXY_INNER" = list ]; then
   exit 0
 fi
 
-legacy_config='include /snippets/authelia-location.conf;
-location / {
-    include /snippets/proxy.conf;
-    include /snippets/authelia-authrequest.conf;
-    proxy_pass $forward_scheme://$server:$port;
-}'
 # Only the home-screen icons skip sign-in: iOS fetches them without the session cookie.
 # Passing $uri sends the normalized path, so /api/../icon.svg reaches the app as /icon.svg.
-config='include /snippets/authelia-location.conf;
-location ~ ^/(apple-touch-icon\.png|icon\.svg|icon-(192|512)\.png)$ {
-    limit_except GET { deny all; }
-    include /snippets/proxy.conf;
-    proxy_pass $forward_scheme://$server:$port$uri;
+route() { # public icon path regex, or empty for none
+  printf 'include /snippets/authelia-location.conf;\n'
+  [ -z "$1" ] || printf 'location ~ %s {\n    limit_except GET { deny all; }\n    include /snippets/proxy.conf;\n    proxy_pass $forward_scheme://$server:$port$uri;\n}\n' "$1"
+  printf 'location / {\n    include /snippets/proxy.conf;\n    include /snippets/authelia-authrequest.conf;\n    proxy_pass $forward_scheme://$server:$port;\n}'
 }
-location / {
-    include /snippets/proxy.conf;
-    include /snippets/authelia-authrequest.conf;
-    proxy_pass $forward_scheme://$server:$port;
-}'
+config=$(route '^/(microsoft/)?(apple-touch-icon\.png|icon\.svg|icon-(192|512)\.png)$')
+# Earlier versions of this script made these; they are upgraded in place.
+legacy_config=$(route '')
+pwc_icons_config=$(route '^/(apple-touch-icon\.png|icon\.svg|icon-(192|512)\.png)$')
 online='(.enabled == true or .enabled == 1) and .meta.nginx_online != false and .meta.nginx_online != 0'
 existing=$(printf '%s' "$hosts" | jq -c --arg domain "$domain" '[.[]|select(.domain_names|index($domain))]')
 if [ "$(printf '%s' "$existing" | jq length)" != 0 ]; then
@@ -100,7 +92,8 @@ if [ "$(printf '%s' "$existing" | jq length)" != 0 ]; then
     echo "Vacation proxy already configured."
     exit 0
   fi
-  if has "$legacy_config"; then
+  for old in "$legacy_config" "$pwc_icons_config"; do
+    has "$old" || continue
     id=$(printf '%s' "$existing" | jq -er '.[0].id | select(type == "number" and . > 0)')
     put() { request PUT "/nginx/proxy-hosts/$id" "$(jq -cn --arg config "$1" '{advanced_config:$config}')" |
       jq -e "$online" >/dev/null; }
@@ -108,13 +101,13 @@ if [ "$(printf '%s' "$existing" | jq length)" != 0 ]; then
       echo "Vacation proxy updated: home-screen icons are public, everything else still needs sign-in."
       exit 0
     fi
-    if put "$legacy_config"; then
+    if put "$old"; then
       echo "NPM rejected the icon update; the previous config is restored." >&2
     else
       echo "NPM rejected the icon update and the previous config could not be restored; check https://$domain now." >&2
     fi
     exit 1
-  fi
+  done
   echo "Unexpected existing $domain proxy; refusing to overwrite." >&2
   exit 1
 fi
