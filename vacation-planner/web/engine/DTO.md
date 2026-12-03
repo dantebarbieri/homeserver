@@ -1,7 +1,8 @@
 # Microsoft DTO engine contract
 
 `dto.mjs` tracks Discretionary Time Off (DTO): no balance, just the hours
-taken and planned each year, measured against two yardsticks. It follows the
+taken and planned each year, measured against what the pre-DTO policy would
+have granted. It follows the
 conventions in [`CONTRACT.md`](CONTRACT.md): dates are `YYYY-MM-DD` strings,
 output hours are rounded to 2 decimals, and the engine never reads the clock.
 Rule sources: [`../../docs/MICROSOFT-DTO.md`](../../docs/MICROSOFT-DTO.md).
@@ -32,7 +33,7 @@ import { dtoDefaultState, dtoMigrate, dtoValidate, dtoSummary, dtoYearSeries, dt
 | `defaultTiers()` | The default `legacyTiers`, with new ids |
 
 Constants: `DTO_SCHEMA_VERSION` (1), `DTO_START` (`"2023-01-16"`),
-`DTO_TARGETS` (`["legacy", "goal"]`), `DEFAULT_HIRE_DATE` (`"2022-08-01"`).
+`DEFAULT_HIRE_DATE` (`"2022-08-01"`).
 
 ## State (schemaVersion 1)
 
@@ -45,8 +46,6 @@ Constants: `DTO_SCHEMA_VERSION` (1), `DTO_START` (`"2023-01-16"`),
       // default 0 -> 120, 6 -> 160, 12 -> 200, 18 -> 240. afterYears: distinct whole years 0-60
     legacyPersonalHours: 16,    // old-policy personal days a year (prorated in the hire year)
     legacyCarryoverHours: null, // old-policy vacation kept at Dec 31; null = the tier's hoursPerYear that day
-    goalHours: 200,             // the fixed yearly goal (25 days)
-    primaryTarget: "legacy",    // "legacy" | "goal": which yardstick drives target/left/over
     hoursPerDay: 8,
     workdays: [1, 2, 3, 4, 5],
     holidays: [{ date, name, source: "template" | "user" }],
@@ -60,6 +59,7 @@ Constants: `DTO_SCHEMA_VERSION` (1), `DTO_START` (`"2023-01-16"`),
 `hoursPerDay`, `workdays`, the holiday fields and the vacation fields follow
 the PwC rules and limits in `CONTRACT.md`. Weekends and holidays inside a trip
 cost nothing unless a `dayHours` override or `totalHours` says otherwise.
+`dtoMigrate` drops the retired `goalHours` and `primaryTarget` settings.
 
 ## Holidays
 
@@ -83,32 +83,25 @@ The weekend rules are inferred from the 2026 calendar (Sat Jul 4 → Fri Jul 3)
 and unverified for other years. Stored and estimated years work as in
 `CONTRACT.md`.
 
-## Policy periods and yardsticks
+## Policy periods and the old-policy yardstick
 
 Each year row has a `policy` label: `"legacy"` (ended before `DTO_START`),
 `"mixed"` (contains it) or `"dto"`. It's informational: every year is measured
-the same way, against both yardsticks:
-
-- **Old policy (`legacyHours`).** What the pre-DTO policy would have granted
-  that year: vacation credited on the 15th and the last day of each month at
-  `tierOn(date).hoursPerYear / 24`, plus `legacyPersonalHours`. The tier
-  comes from anniversaries completed on the credit date. The pay period that
-  contains the hire date and the hire year's personal hours are prorated by
-  days employed.
-- **Goal (`goalHours`).** `settings.goalHours`, prorated by days employed in
-  the hire year.
-
-`primaryTarget` picks which one is `targetHours`; the other is still reported.
+the same way. The yardstick (`legacyHours`) is what the pre-DTO policy would have granted
+that year: vacation credited on the 15th and the last day of each month at
+`tierOn(date).hoursPerYear / 24`, plus `legacyPersonalHours`. The tier comes
+from anniversaries completed on the credit date. The pay period that contains
+the hire date and the hire year's personal hours are prorated by days employed.
 
 ## dtoSummary output
 
 ```js
 {
-  ok: true, today, hireDate, primaryTarget, hoursPerDay,
+  ok: true, today, hireDate, hoursPerDay,
   years: [YearRow],             // hire year through max(next year, last trip's year)
   current: YearRow | null,      // the row for today's year
-  pace: { legacyHours, goalHours, takenHours } | null, // Jan 1 (or hire) through today, current year
-  trailing: { from, to, takenHours, goalHours, legacyHours }, // the 12 months ending today
+  pace: { legacyHours, takenHours } | null, // Jan 1 (or hire) through today, current year
+  trailing: { from, to, takenHours, legacyHours }, // the 12 months ending today
   legacy: {
     tierToday: { afterYears, hoursPerYear },
     nextTier: { date, afterYears, hoursPerYear } | null, // next anniversary that changes the tier
@@ -136,9 +129,7 @@ Each `YearRow`:
 | `bookedHours`, `tentativeHours` | Trip hours after today, by status |
 | `plannedHours`, `totalHours` | taken + booked; plus tentative |
 | `legacyVacationHours`, `legacyPersonalHours`, `legacyHours` | Old-policy credits that year, and their sum |
-| `goalHours`, `targetHours` | Prorated goal; the yardstick `primaryTarget` picks |
-| `leftHours`, `leftWithoutTentativeHours`, `overHours` | target − total (≥ 0), target − planned (≥ 0), total − target (≥ 0) |
-| `goalLeftHours`, `legacyLeftHours` | The same gap against each yardstick |
+| `leftHours`, `leftWithoutTentativeHours`, `overHours` | legacy − total (≥ 0), legacy − planned (≥ 0), total − legacy (≥ 0) |
 | `openWorkdays`, `openHours` | Workdays after today, on or after the hire date, not holidays and not in any trip; × `hoursPerDay` |
 | `forfeitedHours`, `balanceEnd`, `lowestBalance` | Old-policy balance results, below |
 
@@ -170,7 +161,6 @@ negative, meaning the old policy wouldn't have covered the trips.
   planned,    // cumulative taken + booked; null before today
   possible,   // planned + tentative; null before today
   legacy,     // cumulative old-policy credits (vacation + personal) this year
-  goal,       // cumulative prorated goal
   holiday, holidaySource, // name and "template" | "user" | "estimate", or null
   trips,      // ids of trips covering the date
 }]

@@ -1,4 +1,4 @@
-import { forecast, holidaysFor, migrate, validate } from "./engine/index.mjs";
+import { forecast, holidaysFor, migrate, validate, yearTotals } from "./engine/index.mjs";
 import { dtoMigrate, dtoValidate } from "./engine/dto.mjs";
 import { renderChart } from "./chart.mjs";
 import { installHelpers, toast } from "./helpers.mjs";
@@ -101,11 +101,27 @@ function overview() {
       `<strong>${hours(v.hours)}</strong><span class="secondary">${v.balanceAfter == null ? "Outside forecast" : `${hours(v.balanceAfter)} after`}</span>`, editButton("vacations",byId.get(v.id),label))
       + tripWarnings(warnings,v.id).map(warning).join("");
   }).join("") || empty("No vacations planned.");
+  years();
   renderDates();
   const ledger = state.checkpoints.map((item,i) => ({item,i})).sort((a,b) => b.item.date.localeCompare(a.item.date));
   $("ledger").innerHTML = ledger.map(({item,i}) => row(`<strong>${dateLabel(item.date)}</strong><span class="secondary">${[item.id === anchor.id ? "Forecast anchor" : "", e(item.note)].filter(Boolean).join(" · ")}</span>`,
     hours(item.hours), editButton("checkpoints",i,`balance for ${dateLabel(item.date)}`))).join("") || empty("No balance entries.");
   chart();
+}
+// Taken counts every vacation day; balances exist only from the forecast anchor on.
+function years() {
+  const thisYear = +day.slice(0, 4);
+  const signed = v => `${v > 0 ? "+" : "−"}${hours(Math.abs(v))}`;
+  const body = yearTotals(result).map(y => {
+    const note = y.from === null ? "Vacations only" : y.from > `${y.year}-01-01` ? `Balance from ${dateLabel(y.from, "short")}` : y.to < `${y.year}-12-31` ? `Through ${dateLabel(y.to, "short")}` : "";
+    return `<tr${y.year === thisYear ? ' class="current"' : ""}><th scope="row">${y.year}${note ? `<small>${note}</small>` : ""}</th><td data-label="Taken">${y.taken ? hours(y.taken) : "—"}</td>`
+      + `<td data-label="Planned">${y.planned ? hours(y.planned) : "—"}${y.tentative ? `<small>${hours(y.tentative)} tentative</small>` : ""}</td>`
+      + `<td data-label="Earned">${y.earned === null ? "—" : hours(y.earned)}${y.adjusted ? `<small>${signed(y.adjusted)} adjusted</small>` : ""}</td>`
+      + `<td data-label="Lost at cap"${y.forfeited ? ' class="lost"' : ""}>${y.forfeited === null ? "—" : y.forfeited ? hours(y.forfeited) : "None"}</td>`
+      + `<td class="key" data-label="${y.to !== null && y.to < `${y.year}-12-31` ? `Balance ${dateLabel(y.to, "short")}` : "Year-end balance"}">${y.endBalance === null ? "—" : hours(y.endBalance)}</td></tr>`;
+  }).join("");
+  $("years").innerHTML = body ? `<div class="table-wrap"><table class="years"><thead><tr><th scope="col">Year</th><th scope="col">Taken</th><th scope="col">Planned</th>`
+    + `<th scope="col">Earned</th><th scope="col">Lost at cap</th><th scope="col">Year-end balance</th></tr></thead><tbody>${body}</tbody></table></div>` : empty("No years to show yet.");
 }
 function renderDates() {
   const keyDates = result.summary.keyDates;

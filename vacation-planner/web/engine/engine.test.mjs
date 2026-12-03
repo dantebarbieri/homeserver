@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   addDays, addMonths, diffDays, fromDays, isDate, toDays, weekday, MAX_DATE,
   defaultState, holidayTemplate, migrate, validate, SCHEMA_VERSION,
-  accrualSchedule, forecast, holidaysFor, vacationDays,
+  accrualSchedule, forecast, holidaysFor, vacationDays, yearTotals,
 } from "./index.mjs";
 
 // Invented numbers throughout. 120 h/yr semimonthly = 5 h per credit.
@@ -295,6 +295,23 @@ test("year boundaries produce key dates and continuous series", () => {
   assert.equal(result.series.length, 32);
   assert.ok(result.summary.keyDates.some((k) => k.kind === "year-end" && k.date === "2027-12-31" && k.balance === 15));
   assert.equal(result.summary.nextAccrual.date, "2027-12-31");
+});
+
+test("year totals count every vacation day but balances only from the anchor", () => {
+  const result = forecast(plan({
+    settings: { capHours: 34 },
+    checkpoints: [{ id: "c", date: "2027-11-30", hours: 40, note: "" }],
+    vacations: [vacation("old", "2026-06-01", "2026-06-01"), vacation("before", "2027-11-01", "2027-11-01"),
+      vacation("done", "2027-12-06", "2027-12-06"), vacation("next", "2027-12-13", "2027-12-13"),
+      vacation("later", "2028-01-04", "2028-01-04", { status: "tentative" })],
+  }), { today: "2027-12-08", through: "2028-01-31" });
+  const none = { from: null, to: null, earned: null, accrued: null, adjusted: null, forfeited: null, endBalance: null };
+  // 40 − 16 + 10 = 34 at 2027's end, exactly the cap; 2028's second credit finds 31 h and loses 2 h of 5.
+  assert.deepEqual(yearTotals(result), [
+    { year: 2026, taken: 8, planned: 0, tentative: 0, ...none },
+    { year: 2027, taken: 16, planned: 8, tentative: 0, from: "2027-11-30", to: "2027-12-31", earned: 10, accrued: 10, adjusted: 0, forfeited: 0, endBalance: 34 },
+    { year: 2028, taken: 0, planned: 8, tentative: 8, from: "2028-01-01", to: "2028-01-31", earned: 10, accrued: 8, adjusted: 0, forfeited: 2, endBalance: 34 },
+  ]);
 });
 
 test("under-utilization compares planned use with accrual over the horizon", () => {

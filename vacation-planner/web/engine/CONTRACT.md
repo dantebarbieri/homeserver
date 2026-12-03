@@ -31,6 +31,7 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, h
 | `migrate(raw, today)` | Current-schema state from any stored document or `null`. Fills missing fields and ids. Throws `RangeError` if `raw.schemaVersion` is newer than the app (show "reload the page"), `TypeError` if it isn't an object |
 | `validate(state)` | `{ ok, errors: [{ path, message }] }`, e.g. `path: "vacations[2].end"`. Never throws |
 | `forecast(state, { today, through?, includeTentative? })` | See below. Returns `{ ok: false, errors }` if `validate` fails |
+| `yearTotals(result)` | Calendar-year rows of an `ok` forecast (see Year totals) |
 | `vacationDays(vacation, settings)` | `{ hours, workdays, days }` (same `days` as in the forecast), for live previews while editing |
 | `holidayTemplate(year)` | `[{ date, name, source: "template" }]` to add another year of template holidays |
 | `holidaysFor(settings, year, template?)` | The holidays the engine applies in that calendar year: stored ones, or estimates from `template` (default `holidayTemplate`; see Holidays) |
@@ -166,6 +167,23 @@ with no holidays; arrays shortened):
     "minBalance": { "date": "2027-01-19", "hours": 141.33 } }
 }
 ```
+
+### Year totals
+
+`yearTotals(result)` turns an `ok` forecast into one row per calendar year, oldest first, for the year-by-year table:
+
+```js
+{ year,
+  taken,      // vacation hours on or before today, including days before the anchor (real history)
+  planned,    // vacation hours after today, up to `through`
+  tentative,  // the tentative part of planned
+  from, to,   // first and last forecast day in the year; null for years before the anchor
+  accrued, adjusted, forfeited, // series totals for from..to; null before the anchor
+  earned,     // accrued + forfeited: every credit before the cap, so earned − forfeited is what reached the balance
+  endBalance } // balance on `to` (Dec 31 unless the forecast starts or ends mid-year); null before the anchor
+```
+
+A year has a row if it has any forecast day or any vacation hour up to `through`. Balances before the anchor are unknown, so only `taken` covers earlier years.
 
 ## Warnings
 

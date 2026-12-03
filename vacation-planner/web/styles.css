@@ -116,6 +116,18 @@ fieldset { margin:0; padding:8px; border:1px solid var(--line); border-radius:7p
 .inspect .readout { flex:1; min-width:0; overflow-wrap:anywhere }
 .chart-step { display:none }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+/* Year-by-year tables. The last cell (.key) is the figure to read first. */
+.table-wrap { overflow-x:auto; margin-top:12px }
+table.years { width:100%; border-collapse:collapse; font-size:.9rem; font-variant-numeric:tabular-nums }
+.years th,.years td { padding:9px 10px; text-align:right; border-top:1px solid var(--line); white-space:nowrap; vertical-align:top }
+.years thead th { border-top:0; color:var(--muted); font-size:.78rem; font-weight:600 }
+.years th:first-child { text-align:left; padding-left:0 }
+.years td:last-child { padding-right:0 }
+.years small { display:block; color:var(--muted); font-size:.72rem; font-weight:400 }
+.years tbody th,.years td.key { font-weight:600 }
+.years tr.current { background:var(--soft) }
+.years tr.current th { padding-left:8px; box-shadow:inset 3px 0 var(--accent) }
+.years .lost { color:var(--critical) }
 @media(max-width:650px) {
   .bar { flex-wrap:wrap; gap:0 12px; padding-top:10px; padding-bottom:6px }
   nav { order:3; width:100%; margin-top:5px } nav a { padding:5px 10px }
@@ -145,5 +157,15 @@ fieldset { margin:0; padding:8px; border:1px solid var(--line); border-radius:7p
   .date-row strong { grid-row:1; grid-column:1 } .date-row time { grid-row:2; grid-column:1 }
   .date-row > span { grid-row:1/3; grid-column:2 }
   .date-filter { min-height:44px }
+  /* Stack each year into a card so the key column never scrolls off screen.
+     --cols is the grid width; the year and the key cell share the first row. */
+  .years thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  table.years,.years tbody { display:block }
+  .years tbody tr { display:grid; grid-template-columns:repeat(var(--cols,4),1fr); column-gap:8px; padding:11px 0; border-top:1px solid var(--line) }
+  .years tbody tr.current { padding-inline:8px; box-shadow:inset 3px 0 var(--accent) }
+  .years tbody th,.years tbody tr.current th { grid-column:1/-3; padding:0; border:0; box-shadow:none }
+  .years td { padding:8px 0 0; border:0; text-align:left; white-space:normal }
+  .years td::before { content:attr(data-label); display:block; color:var(--muted); font-size:.72rem; font-weight:400 }
+  .years td.key { grid-column:-3/-1; grid-row:1; padding:0; text-align:right }
 }
 @media(max-width:380px) { .heading { align-items:flex-start } .fields { grid-template-columns:1fr } }

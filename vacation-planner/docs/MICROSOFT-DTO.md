@@ -30,7 +30,6 @@ couldn't be read (search snippets only).
 | RSEA | [r/Seattle comment j3zg1y2](https://reddit.com/r/Seattle/comments/109dym7/microsoft_is_giving_us_salaried_employees/j3zg1y2/) | Employee |
 | RMS | [r/microsoft thread 1bs8nv6](https://reddit.com/r/microsoft/comments/1bs8nv6/) (comments kxe07j2, kxefe0w): DTO approval in practice | Employees |
 | SMET | [Seattle Met, June 2021 (archived)](https://web.archive.org/web/2023/https://www.seattlemet.com/news-and-city-life/2021/06/are-seattle-companies-amazon-microsoft-boeing-giving-employees-juneteenth-holiday-off): Microsoft on Juneteenth | Press, quoting Microsoft |
-| USER | The user: the 25-day (200 h) goal, attributed to "Hilton" | User |
 
 ## Rules
 
@@ -39,7 +38,7 @@ couldn't be read (search snippets only).
 | DTO start | "Beginning January 16, 2023, Microsoft is modernizing our vacation policy… transitioning to Discretionary Time Off (DTO)." Announced Jan 11 | CBS, VRG | confirmed | Constant `DTO_START` = 2023-01-16. Years are labeled legacy (2022), mixed (2023) or DTO |
 | Who has DTO | US benefits-eligible salaried/exempt employees. Not hourly staff, not outside the US | DTO, VRG | confirmed | Assumed |
 | Under DTO | No accrual, no balance, no carryover; vacation isn't formally recorded | DTO, FOR | confirmed | The tracker is the record: trips you enter |
-| Recommended days under DTO | None published | DTO | confirmed (absence) | Two yardsticks instead, below |
+| Recommended days under DTO | None published | DTO | confirmed (absence) | The old-policy yardstick instead, below |
 | Old-balance payout | "Employees with unused vacation days through Jan. 15 will receive a one-time payout in their Apr. 14th check" | FOR | confirmed | Not modeled. The old-policy balance is a counterfactual that keeps accruing |
 | Starting vacation, old policy | "15 paid vacation days, 10 paid sick-leave days, 10 paid U.S. holidays, plus two personal days every year" | CAR | confirmed (headline only, no tenure table) | Tier 0 = **120 h** |
 | Tenure steps, old policy | One more week "every sixth year, for a total of up to six weeks". Employees: 3 weeks for the first six years, 4 at six; 200 h from the 12th anniversary | FOR, CMP, R12 | likely | Setting `legacyTiers`: 0 → 120, 6 → 160, 12 → 200 h by completed years |
@@ -58,25 +57,20 @@ couldn't be read (search snippets only).
 | Sick and mental health | 80 h of HHTO per calendar year (was 10 sick days) | HHTO, CAR | confirmed | Not modeled (separate) |
 | Leaves, jury duty, bereavement | Kept alongside DTO | VRG | confirmed | Not modeled (separate) |
 | Manager approval | No formal rule found; varies by team ("send out a DTO invite, no approval process"; long absences went to a VP) | RMS | unverified | Not modeled |
-| 25-day goal | 25 days (200 h) a year, from the user. No public Hilton or Microsoft source found. It equals the old 12-year tier | USER | unverified (user-supplied) | Setting `goalHours`, default **200**, prorated in the hire year. Labeled "25-day goal", not attributed |
 | Hours per day | 8 | convention | likely | Setting `hoursPerDay` |
 
 ## The counterfactual for this plan
 
 With the defaults (hired 2022-08-01; edit `hireDate` to the real start date):
 
-| Year | Old-policy vacation | Personal | Old policy total | 25-day goal |
-|---|---|---|---|---|
-| 2022 | 50 h (5 months) | 6.71 h (prorated) | 56.71 h | 83.84 h (prorated) |
-| 2023-2027 | 120 h | 16 h | 136 h | 200 h |
-| 2028 | 136.67 h (160 h from Aug 1) | 16 h | 152.67 h | 200 h |
-| 2029-2033 | 160 h | 16 h | 176 h | 200 h |
-| 2034 | 176.67 h (200 h from Aug 1) | 16 h | 192.67 h | 200 h |
-| 2035-2039 | 200 h (240 h from Aug 2040) | 16 h | 216 h | 200 h |
-
-The goal is 64 h (8 days) a year more than the old policy would have given
-through 2027, and 24 h (3 days) more in 2029-2033. From 2035 the old policy
-would pass it.
+| Year | Old-policy vacation | Personal | Old policy total |
+|---|---|---|---|
+| 2022 | 50 h (5 months) | 6.71 h (prorated) | 56.71 h |
+| 2023-2027 | 120 h | 16 h | 136 h (17 days) |
+| 2028 | 136.67 h (160 h from Aug 1) | 16 h | 152.67 h |
+| 2029-2033 | 160 h | 16 h | 176 h (22 days) |
+| 2034 | 176.67 h (200 h from Aug 1) | 16 h | 192.67 h |
+| 2035-2039 | 200 h (240 h from Aug 2040) | 16 h | 216 h (27 days) |
 
 ## What to verify
 

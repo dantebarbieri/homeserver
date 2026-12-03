@@ -59,7 +59,7 @@ test("legacy accrual is prorated from the hire date and steps up every sixth yea
   assert.deepEqual(midPeriod, [{ date: "2022-08-15", hours: 2 }]);
 });
 
-test("the summary splits taken, booked and tentative hours against both targets", () => {
+test("the summary splits taken, booked and tentative hours against the old policy", () => {
   const summary = dtoSummary(plan([
     trip("spring", "2026-03-09", "2026-03-13"),
     trip("now", "2026-06-15", "2026-06-16", { status: "tentative" }),
@@ -70,18 +70,15 @@ test("the summary splits taken, booked and tentative hours against both targets"
   const year = summary.current;
   assert.deepEqual([year.takenHours, year.bookedHours, year.tentativeHours], [48, 40, 24]);
   assert.equal(year.legacyHours, 136);
-  assert.equal(year.goalHours, 200);
-  assert.equal(year.targetHours, 136);
   assert.equal(year.leftHours, 24);
-  assert.equal(year.goalLeftHours, 88);
+  assert.equal(year.leftWithoutTentativeHours, 48);
   assert.deepEqual(summary.warnings.map((w) => w.kind), ["past-tentative"]);
   assert.equal(summary.legacy.nextTier.date, "2028-08-01");
   assert.equal(summary.legacy.nextTier.hoursPerYear, 160);
   const hireYear = row(summary, 2022);
   assert.equal(hireYear.policy, "legacy");
-  assert.equal(hireYear.goalHours, 83.84); // 200 h x 153 of 365 days
+  assert.equal(hireYear.legacyHours, 56.71); // 50 h of vacation + 6.71 h of personal time
   assert.equal(row(summary, 2023).policy, "mixed");
-  assert.equal(dtoSummary(plan([], { primaryTarget: "goal" }), { today }).current.targetHours, 200);
 });
 
 test("the old-policy balance lapses personal days and caps carryover at a year's accrual", () => {
@@ -105,7 +102,7 @@ test("open workdays and the trailing year count only what is left", () => {
   const trailing = dtoSummary(plan([trip("a", "2025-06-16", "2025-06-16"), trip("b", "2025-06-13", "2025-06-13")]), { today }).trailing;
   assert.equal(trailing.from, "2025-06-16");
   assert.equal(trailing.takenHours, 8);
-  assert.equal(trailing.goalHours, 200);
+  assert.equal(trailing.legacyHours, 136);
 });
 
 test("overlapping trips and days before the hire date are flagged", () => {
@@ -115,13 +112,12 @@ test("overlapping trips and days before the hire date are flagged", () => {
   assert.equal(summary.trips[0].beforeHireHours, 16);
 });
 
-test("the year series accumulates toward both targets and stops actuals at today", () => {
+test("the year series accumulates toward the old policy and stops actuals at today", () => {
   const state = plan([trip("spring", "2026-03-09", "2026-03-13"), trip("summer", "2026-08-03", "2026-08-07")]);
   const series = dtoYearSeries(state, 2026, { today });
   const last = series.at(-1), now = series.find((d) => d.date === today);
   assert.equal(series.length, 365);
   assert.equal(last.legacy, 136);
-  assert.equal(last.goal, 200);
   assert.equal(last.taken, null);
   assert.equal(last.planned, 80);
   assert.equal(now.taken, 40);
@@ -130,10 +126,11 @@ test("the year series accumulates toward both targets and stops actuals at today
   assert.deepEqual(series.find((d) => d.date === "2026-08-04").trips, ["summer"]);
 });
 
-test("migration fills defaults, keeps links and rejects newer documents", () => {
-  const state = dtoMigrate({ schemaVersion: 1, settings: { hireDate: "2022-08-15" }, vacations: [{ ...trip("x", "2026-01-05", "2026-01-05"), linkId: "link-1", id: undefined }] }, today);
+test("migration fills defaults, drops retired settings, keeps links and rejects newer documents", () => {
+  const state = dtoMigrate({ schemaVersion: 1, settings: { hireDate: "2022-08-15", goalHours: 200, primaryTarget: "goal" }, vacations: [{ ...trip("x", "2026-01-05", "2026-01-05"), linkId: "link-1", id: undefined }] }, today);
   assert.equal(dtoValidate(state).ok, true);
-  assert.equal(state.settings.goalHours, 200);
+  assert.equal(state.settings.legacyPersonalHours, 16);
+  assert.equal("goalHours" in state.settings || "primaryTarget" in state.settings, false);
   assert.equal(state.vacations[0].linkId, "link-1");
   assert.ok(state.vacations[0].id);
   assert.equal(dtoHolidaysFor(state.settings, 2022).map((h) => h.date).at(-1), "2022-12-26");
@@ -141,11 +138,10 @@ test("migration fills defaults, keeps links and rejects newer documents", () => 
   assert.throws(() => dtoMigrate({ schemaVersion: 2 }, today), RangeError);
 });
 
-test("validation rejects broken tiers, targets and duplicate links", () => {
+test("validation rejects broken tiers and duplicate links", () => {
   const paths = (state) => dtoValidate(state).errors.map((e) => e.path);
   const noBase = plan([], { legacyTiers: [{ id: "t", afterYears: 6, hoursPerYear: 160 }] });
   assert.deepEqual(paths(noBase), ["settings.legacyTiers"]);
-  assert.deepEqual(paths(plan([], { primaryTarget: "hilton" })), ["settings.primaryTarget"]);
   const linked = plan([trip("a", "2026-01-05", "2026-01-05", { linkId: "same" }), trip("b", "2026-02-02", "2026-02-02", { linkId: "same" })]);
   assert.deepEqual(paths(linked), ["vacations[1].linkId"]);
   assert.equal(dtoSummary(linked, { today }).ok, false);

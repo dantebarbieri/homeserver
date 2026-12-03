@@ -33,7 +33,7 @@
       <section class="panel forecast">
         <div class="section-head"><h2>Running total</h2>
           <label class="period"><span class="sr">Year</span><select id="chart-year"></select></label></div>
-        <div class="legend"><span class="k-taken">Taken</span><span class="k-planned">Planned</span><span class="k-possible">With tentative</span><span class="k-legacy">Old-policy pace</span><span class="k-goal" id="goal-key">Goal</span><span class="k-trip">Trip</span><span class="holiday-key">Holiday</span><span class="estimate-key">Estimated holiday</span></div>
+        <div class="legend"><span class="k-taken">Taken</span><span class="k-planned">Planned</span><span class="k-possible">With tentative</span><span class="k-legacy">Old policy</span><span class="k-trip">Trip</span><span class="holiday-key">Holiday</span><span class="estimate-key">Estimated holiday</span></div>
         <svg id="chart" role="slider" aria-label="Running total of time off by day, use arrow keys to explore" aria-valuemin="0" tabindex="0"></svg>
         <div class="inspect"><button type="button" class="chart-step" id="prev-day" aria-label="Inspect previous day">‹</button><div id="readout" class="readout"></div><button type="button" class="chart-step" id="next-day" aria-label="Inspect next day">›</button></div>
       </section>
@@ -43,16 +43,15 @@
     </div>
     <div id="policy" hidden>
       <div class="heading"><div><p class="eyebrow">Microsoft US</p><h1>Policy settings</h1></div></div>
-      <section class="panel"><div class="section-head"><h2>Targets &amp; workweek</h2><button data-edit="settings">Edit settings</button></div><div id="rules"></div></section>
+      <section class="panel"><div class="section-head"><h2>Old policy &amp; workweek</h2><button data-edit="settings">Edit settings</button></div><div id="rules"></div></section>
       <section class="panel"><div class="section-head"><h2>Old vacation tiers</h2><button data-add="legacyTiers">+ Add tier</button></div>
         <p class="secondary lead">What you’d have accrued before DTO, by completed years of service. These are reported figures, not an official Microsoft schedule.</p><div id="tiers"></div></section>
       <details class="panel"><summary>Holidays</summary><div class="section-head">
         <label>Calendar year <select id="year"></select></label><button data-add="holidays">+ Add holiday</button></div>
         <div id="holidays"></div></details>
       <section class="panel about"><h2>About these numbers</h2>
-        <p>Microsoft moved US salaried employees to Discretionary Time Off on January 16, 2023. DTO has no fixed allowance, so this tracker compares the time you take with two yardsticks.</p>
-        <p><strong>Old-policy pace</strong> is what you’d have accrued before DTO: 15 days a year, a week more after every sixth year, plus two personal days. It’s credited on the 15th and last day of each month.</p>
-        <p><strong>The yearly goal</strong> is 25 days (200 h) unless you change it, spread evenly through the year.</p>
+        <p>Microsoft moved US salaried employees to Discretionary Time Off on January 16, 2023. DTO has no fixed allowance, so this tracker compares the time you take with what the pre-DTO policy would have given you.</p>
+        <p><strong>The old policy</strong> accrued 15 days a year, a week more after every sixth year, plus two personal days. Vacation is credited on the 15th and last day of each month, and the year you started is prorated.</p>
         <p>Weekends and holidays never count. Holidays follow holidays.microsoft.com for the US, including Christmas Eve. Years you haven’t confirmed are estimated.</p>
         <p class="secondary">Not affiliated with or endorsed by Microsoft. Microsoft and its logo are trademarks of Microsoft.</p></section>
     </div>

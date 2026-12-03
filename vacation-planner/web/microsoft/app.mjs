@@ -6,7 +6,7 @@ import { linkHooks, partnerPlan } from "../link.mjs";
 import { saveQueue } from "../save.mjs";
 import { dateLabel, dateSpan, escape as e, help, hours as rawHours, localDate, title, tripWarnings } from "../ui.mjs";
 import { renderDtoChart } from "./chart.mjs";
-import { dtoForms, goalName } from "./forms.mjs";
+import { dtoForms } from "./forms.mjs";
 
 const API = "/api/microsoft/state";
 const PARTNER = "Anjali’s PwC plan";
@@ -78,7 +78,7 @@ async function load() {
 }
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-// Goals accrue daily, so show tenths rather than ui.mjs's hundredths.
+// Old-policy totals are prorated, so show tenths rather than ui.mjs's hundredths.
 const hours = v => rawHours(v == null ? v : Math.round(v * 10) / 10);
 function days(h) {
   const perDay = state.settings.hoursPerDay;
@@ -91,35 +91,31 @@ const empty = text => `<p class="empty">${e(text)}</p>`;
 const warning = w => `<div class="notice ${e(w.severity)}">${e(w.message)}</div>`;
 const row = (a,b,btn = "") => `<div class="row"><div>${a}</div><div class="push">${b}</div>${btn}</div>`;
 const metric = (label, value, sub) => `<div class="metric"><div class="label">${label}</div><strong>${e(value)}</strong><small>${e(sub)}</small></div>`;
-const legacyFirst = () => state.settings.primaryTarget === "legacy";
-const targetName = () => legacyFirst() ? "old-policy pace" : goalName(state.settings);
 
 function chart() {
   if (!result || $("plan").hidden) return;
   const series = dtoYearSeries(state, chartYear, { today:day });
-  renderDtoChart($("chart"), $("readout"), { series, today:day, trips:result.trips, primary:state.settings.primaryTarget, goal:title(goalName(state.settings)) });
+  renderDtoChart($("chart"), $("readout"), { series, today:day, trips:result.trips });
 }
 function metrics() {
-  const { current:cur, pace, trailing } = result, goal = goalName(state.settings), year = day.slice(0, 4);
+  const { current:cur, pace, trailing } = result, year = day.slice(0, 4);
   if (!cur) { $("metrics").innerHTML = metric("Left to take", "—", `Your plan starts ${dateLabel(state.settings.hireDate)}.`); return; }
-  const target = targetName();
-  const ahead = pace.takenHours - (legacyFirst() ? pace.legacyHours : pace.goalHours);
-  const other = legacyFirst() ? { name:goal, left:cur.goalLeftHours, of:cur.goalHours } : { name:"old-policy pace", left:cur.legacyLeftHours, of:cur.legacyHours };
-  $("metrics").innerHTML = metric(`Left to take in ${year}` + help("left to take", `Your ${target} for ${year} (${hours(cur.targetHours)}) minus time off taken, booked and tentative. Weekends and holidays don’t count.`),
-      hours(cur.leftHours), cur.leftHours ? `${days(cur.leftHours)} · target ${hours(cur.targetHours)}` : cur.overHours ? `${hours(cur.overHours)} over your ${target}` : `You’ve reached your ${target}`)
-    + metric("Taken so far" + help("pace", "Pace is where your target would be today. The old policy credits hours on the 15th and last day of each month; the goal grows a little every day."),
+  const ahead = pace.takenHours - pace.legacyHours;
+  $("metrics").innerHTML = metric(`Left to take in ${year}` + help("left to take", `What Microsoft’s pre-2023 policy would have given you in ${year} (${hours(cur.legacyHours)}), minus time off taken, booked and tentative. Weekends and holidays don’t count.`),
+      hours(cur.leftHours), cur.leftHours ? `${days(cur.leftHours)} · of ${hours(cur.legacyHours)}` : cur.overHours ? `${hours(cur.overHours)} more than the old policy` : "You’ve matched the old policy")
+    + metric("Taken so far" + help("pace", "Pace is what the old policy would have credited by today: vacation on the 15th and last day of each month, and personal days on Jan 1 or your start date."),
       hours(pace.takenHours), Math.abs(ahead) < 0.01 ? "Right on pace" : ahead > 0 ? `${hours(ahead)} ahead of pace` : `${hours(-ahead)} behind pace`)
-    + metric(`Left for ${other.name}`, hours(other.left), `${hours(cur.totalHours)} of ${hours(other.of)} planned`)
-    + metric("Last 12 months" + help("last 12 months", `Time off taken from ${dateLabel(trailing.from)} through today, against the same stretch of each target.`),
-      hours(trailing.takenHours), `${title(goal)} ${hours(trailing.goalHours)} · old policy ${hours(trailing.legacyHours)}`);
+    + metric(`Old policy in ${year}`, hours(cur.legacyHours), `${days(cur.legacyHours)} · ${hours(cur.legacyVacationHours)} vacation + ${hours(cur.legacyPersonalHours)} personal`)
+    + metric("Last 12 months" + help("last 12 months", `Time off taken from ${dateLabel(trailing.from)} through today, against what the old policy would have credited over the same stretch.`),
+      hours(trailing.takenHours), `Old policy ${hours(trailing.legacyHours)}`);
   let advice;
   if (cur.leftHours > 0) {
-    advice = `To reach your ${target} this year, plan ${hours(cur.leftHours)} (${days(cur.leftHours)}) more before Dec 31.`;
+    advice = `To take what the old policy would have given you this year, plan ${hours(cur.leftHours)} (${days(cur.leftHours)}) more before Dec 31.`;
     if (cur.tentativeHours > 0) advice += ` That counts your tentative trips. Without them, you’d need ${hours(cur.leftWithoutTentativeHours)}.`;
     advice += ` You have ${cur.openWorkdays} open ${cur.openWorkdays === 1 ? "workday" : "workdays"} left.`;
   } else if (cur.leftWithoutTentativeHours > 0) {
-    advice = `You’ll reach your ${target} if your tentative trips happen. Without them, you’d need ${hours(cur.leftWithoutTentativeHours)} more.`;
-  } else advice = `You’ve planned enough to reach your ${target} this year.`;
+    advice = `You’ll match the old policy if your tentative trips happen. Without them, you’d need ${hours(cur.leftWithoutTentativeHours)} more.`;
+  } else advice = "You’ve planned at least what the old policy would have given you this year.";
   $("year-end").innerHTML = `<p class="plan-note">${e(advice)}</p>` + result.warnings.filter(w => !w.vacationId && !w.vacationIds).map(warning).join("");
 }
 function trips() {
@@ -145,17 +141,16 @@ function trips() {
 }
 const policyNames = { legacy:"Accrued PTO", mixed:"DTO from Jan 16", dto:"DTO" };
 function years() {
-  const goal = title(goalName(state.settings)), thisYear = +day.slice(0, 4);
-  const vs = `vs ${legacyFirst() ? "old policy" : "goal"}`;
+  const thisYear = +day.slice(0, 4);
   const body = result.years.map(y => {
     const planned = y.bookedHours + y.tentativeHours;
     const [gap, tone] = y.overHours ? [`${hours(y.overHours)} over`, "met"] : y.leftHours ? [`${hours(y.leftHours)} ${y.year < thisYear ? "short" : "left"}`, y.year < thisYear ? "short" : ""] : ["Met", "met"];
     return `<tr${y.year === thisYear ? ' class="current"' : ""}><th scope="row">${y.year}<small>${policyNames[y.policy]}</small></th><td data-label="Taken">${hours(y.takenHours)}</td>`
       + `<td data-label="Planned">${planned ? hours(planned) : "—"}${y.tentativeHours ? `<small>${hours(y.tentativeHours)} tentative</small>` : ""}</td>`
-      + `<td data-label="Old policy">${hours(y.legacyHours)}</td><td data-label="${e(goal)}">${hours(y.goalHours)}</td><td class="gap ${tone}" data-label="${vs}">${gap}</td></tr>`;
+      + `<td data-label="Old policy">${hours(y.legacyHours)}<small>${days(y.legacyHours)}</small></td><td class="key gap ${tone}" data-label="vs old policy">${gap}</td></tr>`;
   }).join("");
   $("years").innerHTML = `<div class="table-wrap"><table class="years"><thead><tr><th scope="col">Year</th><th scope="col">Taken</th><th scope="col">Planned</th>`
-    + `<th scope="col">Old policy</th><th scope="col">${e(goal)}</th><th scope="col">${vs}</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    + `<th scope="col">Old policy</th><th scope="col">vs old policy</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 function legacy() {
   const L = result.legacy, cur = result.current;
@@ -172,7 +167,6 @@ function legacy() {
 }
 function overview() {
   $("today").textContent = dateLabel(day);
-  $("goal-key").textContent = title(goalName(state.settings));
   const choices = result.years.map(y => y.year);
   if (!choices.includes(chartYear)) chartYear = choices.includes(+day.slice(0, 4)) ? +day.slice(0, 4) : choices.at(-1);
   $("chart-year").innerHTML = choices.map(y => `<option ${y === chartYear ? "selected" : ""}>${y}</option>`).join("");
@@ -182,8 +176,6 @@ function policy() {
   const s = state.settings;
   const entries = [
     ["Hire date", dateLabel(s.hireDate)],
-    ["Main target", legacyFirst() ? "Old-policy pace" : title(goalName(s))],
-    ["Yearly goal", `${hours(s.goalHours)} · ${days(s.goalHours)}`],
     ["Personal days (old policy)", `${hours(s.legacyPersonalHours)} / year`],
     ["Carryover limit (old policy)", s.legacyCarryoverHours == null ? "One year’s accrual" : hours(s.legacyCarryoverHours)],
     ["Workweek", `${s.workdays.map(n => ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][n-1]).join(", ")} · ${hours(s.hoursPerDay)} / day`],

@@ -29,6 +29,13 @@ confirmed PwC dates. Check them against the firm's calendar before relying on
 the PTO totals. Editing or deleting a future holiday preserves the other dates;
 saved calendar corrections are not replaced on reload.
 
+Year by year totals each calendar year: hours taken and planned (from every
+vacation you've entered, even before your latest balance), and the hours
+earned (including any lost at the cap), lost at the cap and the year-end
+balance from the forecast. Balances
+before your latest recorded balance aren't known, so those years show
+vacations only.
+
 Holidays and shutdowns in Key dates are grouped into breaks, including adjoining
 non-workdays, so you can see opportunities to travel without using PTO.
 Holidays also appear on the forecast chart and in its daily readout. Template
@@ -50,19 +57,17 @@ include Christmas Eve, so the year-end shutdown is December 26–31.
 Microsoft US salaried employees have had Discretionary Time Off since
 January 16, 2023: no accrual, no balance, and no recommended amount. People
 tend to take too little, so this page keeps the record. Enter past and planned
-trips, and it keeps a running total for each year against two yardsticks:
+trips, and it keeps a running total for each year against what the pre-DTO
+vacation policy would have given you: 15 days, one more week after 6, 12 and
+(inferred) 18 years of service, and 2 personal days. Your hire date (default
+2022-08-01) sets the tiers: 136 h (17 days) a year through 2027, 176 h from
+2029.
 
-- **Old policy**: what the pre-DTO vacation policy would have given you that
-  year: 15 days, one more week after 6, 12 and (inferred) 18 years of service,
-  and 2 personal days. Your hire date (default 2022-08-01) sets the tiers.
-- **25-day goal**: 200 hours a year, prorated in the year you were hired.
-
-"Time off overview" shows how much of your main target is left to take this
-year, counting taken, booked and tentative trips, and how much to plan before
-December 31. It also shows the other yardstick and the last 12 months. "Year
-by year" compares every year since you were hired, and "If the old policy still
-applied" shows the vacation balance you would have carried. Pick the main
-target, and edit the hire date, tiers and goal, on the Policy page. Every rule,
+"Time off overview" shows how much of that is left to take this year, counting
+taken, booked and tentative trips, and how much to plan before December 31. It
+also shows the last 12 months. "Year by year" compares every year since you
+were hired, and "If the old policy still applied" shows the vacation balance
+you would have carried. Edit the hire date and tiers on the Policy page. Every rule,
 with its source and confidence, is in
 [`docs/MICROSOFT-DTO.md`](docs/MICROSOFT-DTO.md).
 
@@ -72,7 +77,8 @@ marked as unverified. Copy the real dates from holidays.microsoft.com on the
 Policy page. Weekends and holidays inside a trip count 0 hours.
 
 The calendar icon embeds the four-square Microsoft logo, and the page uses
-Microsoft's Fluent colors and Segoe UI. It is unofficial and not endorsed by
+Microsoft's Fluent colors and Segoe UI, with light display headings as on
+Microsoft's sites. It is unofficial and not endorsed by
 Microsoft.
 
 ## Linked trips

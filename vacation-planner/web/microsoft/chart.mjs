@@ -4,17 +4,12 @@ import { dateLabel, escape, hours as rawHours } from "../ui.mjs";
 const monthName = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
 const hours = v => rawHours(v == null ? v : Math.round(v * 10) / 10);
 
-// Straight segments between daily points; the goal grows a little every day.
-function linePath(series, key, { x, y }) {
-  return series.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(2)},${y(d[key]).toFixed(2)}`).join("");
-}
-
-// One calendar year of running totals from dtoYearSeries. `trips` are the
-// summary's trips; `primary` is "legacy" or "goal"; `goal` names the goal.
-export function renderDtoChart(svg, out, { series, today, trips, primary, goal }) {
+// One calendar year of running totals from dtoYearSeries, with what the old
+// policy would have credited. `trips` are the summary's trips.
+export function renderDtoChart(svg, out, { series, today, trips }) {
   const n = series.length, first = series[0].date, last = series.at(-1).date;
   const width = Math.max(230, Math.round(svg.getBoundingClientRect().width));
-  const high = Math.max(8, ...series.map(d => Math.max(d.taken ?? 0, d.planned ?? 0, d.possible ?? 0, d.legacy, d.goal)));
+  const high = Math.max(8, ...series.map(d => Math.max(d.taken ?? 0, d.planned ?? 0, d.possible ?? 0, d.legacy)));
   const s = frame(n, 0, high, width);
   const { left, right, top, bottom, x, y } = s;
   const line = (x1, y1, x2, y2, cls) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}"/>`;
@@ -43,8 +38,7 @@ export function renderDtoChart(svg, out, { series, today, trips, primary, goal }
   const differs = series.some(d => d.possible !== d.planned);
   svg.setAttribute("viewBox", `0 0 ${width} 211`);
   svg.innerHTML = `${grid}${bands}${taken ? `<path class="wash" d="${taken}V${bottom}H${left}Z"/>` : ""}
-    <path class="goal-line${primary === "goal" ? " primary" : ""}" d="${linePath(series, "goal", s)}"/>
-    <path class="legacy-line${primary === "legacy" ? " primary" : ""}" d="${stepPath(series, "legacy", s)}"/>
+    <path class="legacy-line" d="${stepPath(series, "legacy", s)}"/>
     ${differs ? `<path class="possible-line" d="${stepPath(series, "possible", s)}"/>` : ""}
     <path class="planned-line" d="${stepPath(series, "planned", s)}"/><path class="taken-line" d="${taken}"/>
     ${marks}<g class="cursor" visibility="hidden">${line(0, top, 0, bottom, "guide")}<circle r="4"/></g>`;
@@ -63,7 +57,7 @@ export function renderDtoChart(svg, out, { series, today, trips, primary, goal }
     const totals = d.taken != null ? [`Taken ${hours(d.taken)}`]
       : [`Planned ${hours(d.planned)}`, d.possible !== d.planned ? `With tentative ${hours(d.possible)}` : ""];
     const holiday = d.holiday !== null && `${d.holiday || "Holiday"}${d.holidaySource === "estimate" ? " (estimated)" : ""}`;
-    out.textContent = [dateLabel(d.date), ...totals, `Old policy ${hours(d.legacy)}`, `${goal} ${hours(d.goal)}`, holiday,
+    out.textContent = [dateLabel(d.date), ...totals, `Old policy ${hours(d.legacy)}`, holiday,
       ...d.trips.map(id => names.get(id))].filter(Boolean).join(" · ");
     svg.setAttribute("aria-valuenow", active);
     svg.setAttribute("aria-valuetext", out.textContent);
