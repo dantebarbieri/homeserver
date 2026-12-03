@@ -107,6 +107,13 @@ fieldset { margin:0; padding:8px; border:1px solid var(--line); border-radius:7p
 .checks { display:flex; flex-wrap:wrap; gap:10px } .checks label { display:flex; align-items:center; gap:4px } input[type=checkbox] { width:16px; height:16px; accent-color:var(--accent) }
 .actions { gap:8px; justify-content:flex-end; padding-top:14px; border-top:1px solid var(--line) }
 .danger { color:var(--critical); margin-right:auto }
+.choice p { margin:10px 0 16px; color:var(--muted) }
+.choice .actions { flex-wrap:wrap }
+.choice .destructive { color:var(--critical) }
+@media(max-width:540px) {
+  .choice .actions { display:grid }
+  .choice button { min-height:44px }
+}
 #form-error { color:var(--critical); font-size:.85rem; margin:10px 0 }
 #preview:not(:empty) { padding:10px; background:var(--soft); border-radius:6px; color:var(--accent) }
 .helper { display:inline-block; position:relative; margin-left:4px }

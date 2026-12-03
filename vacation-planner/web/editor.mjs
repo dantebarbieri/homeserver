@@ -1,5 +1,6 @@
 import { FREQUENCIES, VACATION_STATUSES, newId, vacationDays, validate } from "./engine/index.mjs";
 import { writeHoliday } from "./calendar.mjs";
+import { choose } from "./choice.mjs";
 import { escape as e, help, hours, rangeError, title, tripWarnings } from "./ui.mjs";
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -68,21 +69,27 @@ export const pwcForms = {
 };
 export const collection = pwcForms.collection;
 
-// `link` (optional) shares trips with the other plan: { label, closed(before, after, wanted), removed(trip) }.
+// `link` (optional) shares trips with the other plan on completion or deletion.
 export function editor({ getState, getForecast, today, change, forms = pwcForms, link = null }) {
   const dialog = $("editor"), form = $("form");
   const { names, collection } = forms;
   const ui = new Set(["workdays", "linked"]);
-  let type, index, original, opened, incomplete = false;
+  let type, index, original, opened, opener, incomplete = false;
   function close(linked = false) {
     incomplete = false;
     const pending = linked && link && type === "vacations" ? { id: original.id, before: opened, wanted: form.elements.linked.checked } : null;
     if (dialog.open) dialog.close();
+    if (opener && !opener.isConnected) {
+      const { edit, add, holiday, index: row } = opener.dataset;
+      const replacement = [...document.querySelectorAll("button[data-edit],button[data-add],button[data-holiday]")]
+        .find(b => edit ? b.dataset.edit === edit && b.dataset.index === row : holiday ? b.dataset.holiday === holiday : b.dataset.add === add);
+      (replacement ?? document.querySelector(`button[data-add="${type}"]`))?.focus();
+    }
     if (pending) link.closed(pending.before, collection(getState(), type).find(v => v.id === pending.id) ?? null, pending.wanted);
   }
   const conditional = () => forms.conditional?.(type, form);
   function open(t, i = -1, holiday = null) {
-    type = t; index = i; incomplete = false;
+    type = t; index = i; incomplete = false; opener = document.activeElement;
     original = holiday ?? (type === "settings" ? getState().settings : i < 0 ? forms.initial(t, today()) : collection(getState(), t)[i]);
     opened = type === "vacations" && i >= 0 ? structuredClone(original) : null;
     $("edit-title").textContent = `${holiday || i >= 0 || type === "settings" ? "Edit" : type === "checkpoints" ? "Record" : "Add"} ${names[t]}`;
@@ -162,10 +169,12 @@ export function editor({ getState, getForecast, today, change, forms = pwcForms,
     return true;
   }
   form.addEventListener("input", update);
-  $("dismiss-editor").onclick = () => {
+  async function dismiss() {
     if (!incomplete) close(true);
-    else if (window.confirm("Discard the incomplete edit? Previously autosaved changes will remain.")) close();
-  };
+    else if (await choose({ title: "Discard incomplete edit?", description: "Previously autosaved changes will remain.",
+      actions: [["keep", "Keep editing"], ["discard", "Discard incomplete edit", true]] }) === "discard" && dialog.open) close();
+  }
+  $("dismiss-editor").onclick = dismiss;
   form.addEventListener("submit", ev => {
     ev.preventDefault();
     if (update()) close(true);
@@ -173,18 +182,27 @@ export function editor({ getState, getForecast, today, change, forms = pwcForms,
   });
   dialog.addEventListener("cancel", ev => {
     ev.preventDefault();
-    if (!incomplete) close(true);
+    dismiss();
   });
   $("discard").onclick = () => close();
-  $("remove").onclick = () => {
-    if ((index < 0 && !(type === "holidays" && original.date)) || !window.confirm(`Delete this ${names[type]}?`)) return;
+  $("remove").onclick = async () => {
+    if (index < 0 && !(type === "holidays" && original.date)) return;
+    const linked = type === "vacations" && original.linkId && link;
+    const scope = await choose({ title: `Delete this ${names[type]}?`,
+      description: linked ? `This trip is also on ${link.owner}.` : "This removes the entry from this plan.",
+      actions: linked ? [["cancel", "Cancel"], ["local", "Delete from this plan", true], ["both", "Delete from both plans", true]]
+        : [["cancel", "Cancel"], ["local", `Delete ${names[type]}`, true]] });
+    if (!["local", "both"].includes(scope) || !dialog.open) return;
     const next = structuredClone(getState());
     const removed = type === "vacations" ? collection(next, type)[index] : null;
     if (type === "holidays") forms.writeHoliday(next.settings,original.date,null);
     else collection(next, type).splice(index, 1);
     if (!apply(next)) return;
     close();
-    if (removed && link) link.removed(removed);
+    if (removed && link) link.removed(removed, scope);
   };
-  return { open, close: () => close(), get incomplete() { return incomplete; } };
+  return { open, close: () => {
+    for (const choice of document.querySelectorAll("dialog.choice[open]")) choice.close("superseded");
+    close();
+  }, get incomplete() { return incomplete; } };
 }

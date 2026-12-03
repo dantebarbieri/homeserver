@@ -97,7 +97,7 @@ function hooks(answers = []) {
     return partner.outcomes?.[name] ?? "saved";
   }]));
   const asked = [];
-  const ask = (q) => { asked.push(q); return answers.shift() ?? false; };
+  const ask = async (q) => { asked.push(q); return answers.shift() ?? q.actions[0][0]; };
   const link = linkHooks({ partner, owner: "Dante's Microsoft plan", setLinkId: (id, linkId) => links.push([id, linkId]),
     notify: (message, error = false) => notes.push([message, error]), ask });
   return { link, partner, calls, links, notes, asked };
@@ -114,10 +114,13 @@ test("checking the box adds the trip and stores the new link", async () => {
 });
 
 test("unchecking asks whether to delete or keep the partner copy", async () => {
-  const keep = hooks([false]);
+  const cancelled = hooks();
+  await cancelled.link.closed(trip(), trip(), false);
+  assert.deepEqual([cancelled.calls, cancelled.links], [[], []]);
+  const keep = hooks(["unlink"]);
   await keep.link.closed(trip(), trip(), false);
   assert.deepEqual([keep.calls, keep.links], [[["unlink", "link-1"]], [["vacation-a", null]]]);
-  const drop = hooks([true]);
+  const drop = hooks(["remove"]);
   await drop.link.closed(trip(), trip(), false);
   assert.deepEqual(drop.calls, [["remove", "link-1"]]);
 });
@@ -126,35 +129,42 @@ test("shared edits ask before updating; per-person edits don't", async () => {
   const quiet = hooks();
   await quiet.link.closed(trip(), trip({ hoursPerDay: 4 }), true);
   assert.deepEqual([quiet.asked, quiet.calls], [[], []]);
-  const declined = hooks([false]);
+  const declined = hooks();
   await declined.link.closed(trip(), trip({ end: "2026-12-19" }), true);
   assert.deepEqual([declined.asked.length, declined.calls], [1, []]);
-  const yes = hooks([true]);
+  const yes = hooks(["update"]);
   await yes.link.closed(trip(), trip({ end: "2026-12-19" }), true);
   assert.deepEqual(yes.calls, [["update", "link-1"]]);
   assert.deepEqual(yes.notes, [["Updated on Dante's Microsoft plan too.", false]]);
 });
 
 test("a missing partner copy can be added back, or the link is dropped", async () => {
-  const back = hooks([true, true]);
+  const back = hooks(["update", "add"]);
   back.partner.outcomes = { update: "missing" };
   await back.link.closed(trip(), trip({ label: "Kyoto" }), true);
   assert.deepEqual([back.calls.map(c => c[0]), back.links], [["update", "add"], []]);
-  const gone = hooks([true, false]);
+  const gone = hooks(["update", "skip"]);
   gone.partner.outcomes = { update: "missing" };
   await gone.link.closed(trip(), trip({ label: "Kyoto" }), true);
   assert.deepEqual(gone.links, [["vacation-a", null]]);
+  const interrupted = hooks(["update", "superseded"]);
+  interrupted.partner.outcomes = { update: "missing" };
+  await interrupted.link.closed(trip(), trip({ label: "Kyoto" }), true);
+  assert.deepEqual([interrupted.links, interrupted.notes], [[], []]);
 });
 
-test("deleting a linked trip asks about the partner copy; failures say what was kept", async () => {
+test("the selected deletion scope removes or unlinks without another question; failures say what was kept", async () => {
   const plain = hooks();
   await plain.link.removed(trip({ linkId: null }));
   assert.deepEqual([plain.asked, plain.calls], [[], []]);
-  const drop = hooks([true]);
-  await drop.link.removed(trip());
-  assert.deepEqual(drop.calls, [["remove", "link-1"]]);
-  const broken = hooks([true]);
+  const keep = hooks();
+  await keep.link.removed(trip(), "local");
+  assert.deepEqual([keep.asked, keep.calls], [[], [["unlink", "link-1"]]]);
+  const drop = hooks();
+  await drop.link.removed(trip(), "both");
+  assert.deepEqual([drop.asked, drop.calls], [[], [["remove", "link-1"]]]);
+  const broken = hooks();
   broken.partner.remove = async () => { throw new Error("Couldn't save the other plan (HTTP 502)."); };
-  await broken.link.removed(trip());
+  await broken.link.removed(trip(), "both");
   assert.deepEqual(broken.notes, [["Couldn't save the other plan (HTTP 502). Your plan is saved; the trip on Dante's Microsoft plan wasn't changed.", true]]);
 });
