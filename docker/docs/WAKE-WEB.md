@@ -162,7 +162,7 @@ checkout:
 
 ```bash
 sudo bash macos/install/install-wake-web.sh
-sudo vi /etc/wake-web/env   # WAKE_IPMI_USER=wake, IPMI_PASSWORD=...
+sudo -e /etc/wake-web/env   # WAKE_IPMI_USER=wake, IPMI_PASSWORD=...
 sudo launchctl kickstart -k system/com.danteb.wake-web
 ```
 
@@ -254,6 +254,13 @@ To remove a picture, delete its file.
 - On calcifer: `systemctl status wake-web`, and `journalctl -u wake-web`.
 - Off the tailnet, `https://no-face.tail6bd558.ts.net` should not resolve.
   On it, the PWA lists the machines.
+- wake skips IPMI for a machine that's already up, so test the BMC account
+  directly on No-Face with wake's own arguments. This is a no-op while calcifer
+  is on:
+  ```bash
+  sudo -u _wakeweb /bin/sh -c 'cd /; set -a; . /etc/wake-web/env; /opt/homebrew/bin/ipmitool -I lanplus -H 192.168.50.50 -U "$WAKE_IPMI_USER" -E -L OPERATOR chassis power on'
+  ```
+  It should print `Chassis Power Control: Up/On`.
 
 ## Rollback
 
