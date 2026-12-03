@@ -195,7 +195,7 @@ address:
 Notes:
 
 - The forced commands match wake's
-  [`src/presets.rs` at v0.2.0](https://github.com/dantebarbieri/wake/blob/v0.2.0/src/presets.rs)
+  [`src/presets.rs` at v0.3.0](https://github.com/dantebarbieri/wake/blob/v0.3.0/src/presets.rs)
   exactly. If a later wake changes one, update the line.
 - wake pins its built-in host keys in a temporary `known_hosts`, so no
   `known_hosts` setup is needed. It writes that file to calcifer's
