@@ -114,6 +114,7 @@ The default rule is: **use the container/service name as the subdomain** (e.g., 
 | `travel` | travel-planner | Shortened |
 | `uptime` | uptime-kuma | The concept matters, not the tool |
 | `vacation` | vacation-planner | Shortened |
+| `wake` | wake-web (native NixOS service, not a container) | The action matters, not the web frontend |
 
 The guiding principle: prefer the **concept, protocol, or canonical project name** over the specific container/implementation name when they differ meaningfully. If someone swaps the underlying app (e.g., Forgejo → Gitea → GitLab), the subdomain should still make sense.
 
@@ -240,5 +241,6 @@ Common sources: ddclient (dynamic DNS), Nginx Proxy Manager (reverse proxy, TLS 
 - **Recyclarr → Starr**: runs as a container in `compose.starr.yml`, syncs quality profiles to Radarr/Sonarr via their APIs
 - **Mail config**: optional portable templates remain in `mail-config/`; the former NixOS sync timer and server packages have been retired.
 - **ddclient → Cloudflare**: updates A (IPv4) and AAAA (IPv6) DNS records for `danteb.com` every 5 minutes. Requires an IPv6-enabled Docker network (`ddns`) so it can detect the host's public GUA via NAT.
+- **NPM → wake-web**: `wake.danteb.com` (Authelia admins, two-factor) proxies to the native `wake-web` NixOS service at `10.253.240.49:8787`. NPM reaches it over its dedicated `br-wake-web` bridge, the only interface the host firewall opens 8787 on; wake-web needs host networking for Wake-on-LAN. The tailnet-only fallback on No-Face is covered in `docker/docs/WAKE-WEB.md`.
 - **NPM → BMC (IPMI)**: reverse-proxies `ipmi.danteb.com` to the ASRock Rack BMC at `https://192.168.50.50` with Authelia SSO (admins group, two-factor). Requires `proxy_ssl_verify off` (self-signed cert) and BMC bonding disabled (otherwise host→BMC traffic is blocked by NCSI sideband). The `bmc-ip-monitor` container auto-updates the proxy host if the BMC's DHCP IP changes.
 - **Router → Server (IPv6)**: Unlike IPv4 port forwarding, IPv6 uses firewall allow-rules on the ASUS router (Firewall > IPv6 Firewall) specifying the server's GUA and permitted ports

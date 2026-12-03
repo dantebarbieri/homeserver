@@ -28,6 +28,7 @@
     ./modules/backups.nix
     ./modules/nvidia.nix
     ./modules/server-atlas.nix
+    ./modules/wake-web.nix
     ./modules/attacks.nix
   ];
 

@@ -208,6 +208,10 @@ process are in the [wake README](https://github.com/dantebarbieri/wake#readme);
 the macOS and Windows copies update themselves daily, calcifer's with the
 flake lock.
 
+From an iPhone, [wake.danteb.com](docker/docs/WAKE-WEB.md) shows the same
+machines with wake and sleep buttons, behind Authelia. While calcifer is down
+it falls back to a copy on No-Face over Tailscale.
+
 ## Starr installer hosting
 
 For a fresh Linux server without NixOS, use the independent public
