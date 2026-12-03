@@ -146,9 +146,11 @@ which covers that. If the snippet ever drops below 180 s, lower
 ### 4. BMC operator account
 
 In the BMC web UI (`https://ipmi.danteb.com`), go to Settings → User
-Management. Add a user, for example `wake`, with privilege **Operator** and a
-long random password. Operator can power on but can't change BMC settings or
-users. It's used only by No-Face.
+Management. Add a user `wake` with privilege **Operator** on LAN channel 1 and a
+random 16-character password (the BMC's limit is 16 bytes). Operator can power
+on but can't change BMC settings or users. It's used only by No-Face, and wake
+must open the session at that level (`ipmitool -L OPERATOR`), because ipmitool
+asks for ADMINISTRATOR by default.
 
 ### 5. No-Face: fallback
 
