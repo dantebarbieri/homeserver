@@ -216,6 +216,32 @@ The iPhone (`iphone171`) is already on the tailnet.
    It should load without an Authelia prompt, and only while Tailscale is
    connected.
 
+### 8. Machine pictures
+
+Tiles show a built-in icon until you add your own pictures. Nothing is
+committed here; the images live only on the two hosts. Name each file after the
+machine id (`totoro`, `no-face`, `calcifer`, `jiji`), as `<id>.<ext>`, plus an
+optional `<id>-asleep.<ext>`. `<ext>` can be `webp`, `png`, `jpg`, `jpeg` or
+`gif`. Square images of at least 256×256 work best. Without an asleep picture,
+an asleep machine shows the main one in grayscale. wake-web picks up changes on
+the next refresh, with no restart.
+
+| Host | Directory (root-owned, 0755) |
+|---|---|
+| calcifer | `/var/lib/wake-web-icons/` (created by the NixOS module) |
+| No-Face | `/usr/local/share/wake-web/icons/` (created by the installer) |
+
+Give both hosts the same files so the fallback looks the same. Copy the
+pictures to each host (for example with `scp` into your home directory), then
+install them there:
+
+```sh
+sudo install -m 0644 totoro.png totoro-asleep.png calcifer.webp … /var/lib/wake-web-icons/          # calcifer
+sudo install -m 0644 totoro.png totoro-asleep.png calcifer.webp … /usr/local/share/wake-web/icons/  # No-Face
+```
+
+To remove a picture, delete its file.
+
 ## Verify
 
 - From outside without a session, `curl -sI https://wake.danteb.com` should
@@ -232,7 +258,7 @@ The iPhone (`iphone171`) is already on the tailnet.
   1. Revert the module import and the flake input, then rebuild.
   2. Delete the NPM host and the Authelia rules.
   3. Remove the network from `compose.core.yml` and recreate NPM.
-  4. Delete `/var/lib/wake-web`.
+  4. Delete `/var/lib/wake-web` and `/var/lib/wake-web-icons`.
 - **No-Face:** run `sudo bash macos/install/install-wake-web.sh --uninstall`,
   then follow its printed steps.
 - **Everywhere:** delete the targets' key lines and the BMC operator account.

@@ -7,6 +7,9 @@
 let
   port = 8787;
   stateDir = "/var/lib/wake-web";
+  # Tile pictures that Dante drops in by hand (docker/docs/WAKE-WEB.md). They are
+  # root-owned, so the service can read them but not change them.
+  iconsDir = "/var/lib/wake-web-icons";
 in
 {
   users.groups.wake-web = { };
@@ -19,6 +22,8 @@ in
   };
 
   networking.firewall.interfaces."br-wake-web".allowedTCPPorts = [ port ];
+
+  systemd.tmpfiles.rules = [ "d ${iconsDir} 0755 root root -" ];
 
   systemd.services.wake-web = {
     description = "wake-web: Wake-on-LAN, status and sleep PWA";
@@ -37,6 +42,7 @@ in
       WAKE_WEB_SSH_IDENTITY = "${stateDir}/id_ed25519";
       # No-Face's tailnet-only copy, which the PWA uses while calcifer is down.
       WAKE_WEB_FALLBACK_URL = "https://no-face.tail6bd558.ts.net";
+      WAKE_WEB_ICONS_DIR = iconsDir;
     };
     serviceConfig = {
       Type = "simple";

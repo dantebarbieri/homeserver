@@ -14,4 +14,5 @@ exec /usr/local/bin/wake-web \
     --allowed-origin https://wake.danteb.com \
     --require-remote-user \
     --user-header Tailscale-User-Login \
-    --ssh-identity /var/lib/wake-web/id_ed25519
+    --ssh-identity /var/lib/wake-web/id_ed25519 \
+    --icons-dir /usr/local/share/wake-web/icons

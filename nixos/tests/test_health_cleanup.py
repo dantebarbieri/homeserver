@@ -221,6 +221,9 @@ class HealthCleanupTests(unittest.TestCase):
         self.assertEqual(wake["environment"]["WAKE_WEB_INSTANCE"], "calcifer")
         self.assertEqual(wake["environment"]["WAKE_WEB_FALLBACK_URL"],
                          "https://no-face.tail6bd558.ts.net")
+        # Hand-dropped pictures: readable by the service, writable only by root.
+        self.assertEqual(wake["environment"]["WAKE_WEB_ICONS_DIR"], "/var/lib/wake-web-icons")
+        self.assertIn("d /var/lib/wake-web-icons 0755 root root -", self.config["tmpfiles"])
         self.assertEqual(wake["User"], "wake-web")
         self.assertEqual(wake["CapabilityBoundingSet"], "")
 

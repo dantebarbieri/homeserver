@@ -15,6 +15,7 @@ label=com.danteb.wake-web
 account=_wakeweb
 home=/var/lib/wake-web
 etc=/etc/wake-web
+icons=/usr/local/share/wake-web/icons
 logs=/var/log/wake-web
 plist=/Library/LaunchDaemons/$label.plist
 run=/usr/local/libexec/wake-web-run
@@ -29,9 +30,10 @@ if [[ "${1:-}" == --uninstall ]]; then
     launchctl bootout "system/$label" 2>/dev/null || true
     rm -f "$plist" "$run" "$bin"
     rm -rf "$logs"
-    echo "Stopped and removed $label. Kept $etc (BMC credentials) and $home (SSH key);"
-    echo "delete them, the $account account (dscl . -delete /Users/$account) and the"
-    echo "key's authorized_keys lines on the targets to finish."
+    echo "Stopped and removed $label. Kept $etc (BMC credentials), $home (SSH key)"
+    echo "and $icons (pictures); delete them, the $account account"
+    echo "(dscl . -delete /Users/$account) and the key's authorized_keys lines on the"
+    echo "targets to finish."
     exit 0
 fi
 
@@ -92,6 +94,8 @@ new="$work/wake-web-aarch64-apple-darwin/wake-web"
 install -d -o "$account" -g wheel -m 0700 "$home"
 install -d -o "$account" -g wheel -m 0750 "$logs"
 install -d -o root -g wheel -m 0755 "$etc"
+# Tile pictures, dropped in by hand; root-owned so the service only reads them.
+install -d -o root -g wheel -m 0755 "$icons"
 mkdir -p /usr/local/libexec /usr/local/bin
 [[ -e "$etc/env" ]] || {
     printf '# BMC operator account for powering calcifer on (docker/docs/WAKE-WEB.md)\n#WAKE_IPMI_USER=\n#IPMI_PASSWORD=\n' > "$etc/env"
