@@ -76,7 +76,8 @@ in
       CapabilityBoundingSet = "";
       SystemCallArchitectures = "native";
       SystemCallFilter = [ "@system-service" "~@privileged" ];
-      RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
+      # AF_NETLINK: wake lists interface MACs to recognize its own host.
+      RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" "AF_NETLINK" ];
     };
   };
 }

@@ -137,6 +137,11 @@ location / {
 }
 ```
 
+A wake request stays open until the machine answers, up to wake-web's
+`--wake-wait` (180 s by default). `proxy.conf` sets `proxy_read_timeout 360`,
+which covers that. If the snippet ever drops below 180 s, lower
+`WAKE_WEB_WAKE_WAIT` in the module to match.
+
 ### 4. BMC operator account
 
 In the BMC web UI (`https://ipmi.danteb.com`), go to Settings → User
@@ -175,7 +180,8 @@ lists every piece.
 Each instance has its own passphrase-less key (wake runs SSH with
 `BatchMode=yes`, so it can't prompt), and private keys never leave their host.
 Every machine either instance checks or sleeps must authorize both keys, or
-that machine shows uptime as unknown. Add the public keys with restrictions.
+that machine's uptime shows as unknown and sleep fails. Add the public keys
+with restrictions.
 Sleep needs a shell command, so totoro and jiji can only restrict the source
 address:
 
