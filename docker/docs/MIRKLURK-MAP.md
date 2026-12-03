@@ -570,6 +570,59 @@ unchanged691 wiki revisions plus26 File metadata/served hashes before
 explicit release. Account scheduled read-only checks separately; no
 snapshot trigger, denied-auth retry or unrelated repair belongs here.
 
+### Final public 1.0.1.8 core and wiki catalog pin
+
+Both targets pin merged main `b4b933f7901a1ee45b35b6b9c65920445572afe5`
+from map PR79/80. Exact-source push CI47134092880 passed test and
+docker-smoke. This is the first 1.0.1.8 activation, combining the reviewed
+core and final catalog; it is not a claim to cover later game versions.
+Latest/default becomes1.0.1.8 without Beta. Flint Axe297 is version-gated
+(chopping2.2); selected/saved1.0.1.8 rain uses coefficient0.275/floor0.02,
+while historical rules keep0.25/0.01 and the conditional clear roll.
+The1.0.1.5 area13 advice/historical fallback,1.0.1.0 shield gate and
+selected spider geometry remain intact in both viewer and editor.
+
+Accepted wiki PR90 main `ff234c969bf07350cf14d864c133ba3a3d034148`
+published through successful main CI46932769380:693 managed texts,
+28 exact Files and preserved prior history. The catalog has558 titles,
+verified2026-12-02:557 accepted managed namespace0 titles and unchanged
+unmanaged lowercase Spider silk/revision8857. Only Flint Axe and
+Version1.0.1.8 are added to the earlier556 titles. The accepted75x220
+Flint Axe crop is `assets/wiki/item_297.46d9a39e08.png`, SHA-256
+`46d9a39e081cfa0309d8b5e3329deff6c81db87e59754e90e0c1d7b1942e185c`.
+All404 prior PNGs/mappings/attribution are unchanged;405 PNGs total.
+Both uploads and web rebuild because uploads copies `src`; API, schema,
+Docker/security/nginx contracts and current exact NPM trust do not change.
+
+Final regenerated `1018-final-bundle.json` SHA-256
+`49c09a81f5ba7e1972135ca69f4636f23258269134e80428be45e8efb001a72a`
+contains419 distribution files,418 precache entries and cacheb7e9193383.
+Contract SHA-256
+`53b964bd0717d6d22062b5be62496ff9bcc4716901c931af0b4ad9337d3c55de`
+pins the exact rain/version/advice/shield/spider/catalog/art assertions.
+Viewer `app.c5bf052e08.js` is332818 bytes; editor `edit.f5a8e4196d.js`
+is388612 bytes. Earlier candidate manifests are not final main artifacts.
+
+This source pin is not deployment acceptance or a guard waiver. Recheck
+normal exact-head review/CI, merged-main CI, canonical/actual-main
+whole-clean state including untracked files, current owners/locks/jobs/
+timers, exclusive NPM peers and full current runtime contracts. Dec3
+preflight attributed the scheduled frontend recreation to successful
+docker-compose-update invocation6113da1d4224448ca5e488eae0828f07;
+both actual rollback images remain web6380e1ea and uploadsb14beddc.
+Record and retain their full current image IDs before building under
+`rollback-a02c747-20261203-final1018`; never restore stale CouchDB trust.
+Activate uploads then web once in the sole guarded window, preserve the
+shares volume, and require420 physical files including unchanged50x,
+all public bytes over each IPv4/IPv6, independent final-rule acceptance,
+one new sharing/delete/no-readd/final404 and client-identity/spoof-resistance
+lifecycle, final no-collateral guards and explicit release. Preserve
+all693 wiki revisions,28 File originals/authors/history and the actual
+current cache tree. The completed artwork PRE/POST and two explicitly
+unbacked regenerable responsive-cache additions remain separate evidence:
+no wiki/File/import/snapshot trigger, privilege change or unrelated repair
+belongs to this rollout.
+
 ### Historical beta-wiki acceptance identifiers
 
 Expected predecessor beta-wiki Deno 2.9.7 build identifiers (compare the actual image and live bytes,
