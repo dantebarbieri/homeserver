@@ -79,47 +79,54 @@ services:
     volumes:
       - matcha-minecraft-server:/data
 
+  # Earth Platform (github.com/pirut/earth-platform): the real world at 1:1 for
+  # creative exploration. Replaced vanilla Hardcore; see docs/MINECRAFT.md.
   minecraft-server:
     extends:
       file: compose.common.yml
       service: common-service
-    image: itzg/minecraft-server:latest
+    image: itzg/minecraft-server:java21
     container_name: minecraft-server
     tty: true
     stdin_open: true
-    stop_grace_period: 150s
+    stop_grace_period: 180s
+    mem_limit: 10g
+    memswap_limit: 10g
+    cpus: 8
     ports:
       - "36677:25565/tcp"
       - "36677:25565/udp"
     environment:
       EULA: true
-      TYPE: VANILLA
-      MODE: "survival"
-      MOTD: "§bHardcore§r Minecraft Server\nRunning Version: §c§o%VERSION%§r."
-      DIFFICULTY: "hard"
-      HARDCORE: true
-      RESOURCE_PACK: ""
-      RESOURCE_PACK_SHA1: ""
-      RESOURCE_PACK_ENFORCE: false
-      OPS: |
-        DanteVB
-        ElVonHresvelg
-      ICON: "/data/assets/hardcore-logo.png"
+      # Players import this same .mrpack; it pins Minecraft and NeoForge, and
+      # its client-only mods (Sodium, Iris, Photon) are skipped here. Bump the
+      # release tag for both sides together.
+      TYPE: MODRINTH
+      MODRINTH_MODPACK: https://github.com/pirut/earth-platform/releases/download/combined-90/earth-platform-neoforge-combined-90.mrpack
+      LEVEL_TYPE: earthplatform:earth
+      MODE: creative
+      MOTD: "§2§lEarth§r Minecraft Server\nThe real world at 1:1 - Earth Platform"
+      ICON: https://raw.githubusercontent.com/pirut/earth-platform/4cf07a8f155a254e51b0ee8e097684b7cd4dbb33/docs/images/icon.png
       OVERRIDE_ICON: true
+      ENABLE_WHITELIST: true
+      WHITELIST: DanteVB
+      EXISTING_WHITELIST_FILE: MERGE
+      OPS: DanteVB
+      MAX_PLAYERS: 4
       ENABLE_QUERY: true
-      ENABLE_COMMAND_BLOCK: true
-      VIEW_DISTANCE: 16
-      MEMORY: 12G
+      VIEW_DISTANCE: 8
+      SIMULATION_DISTANCE: 4
+      MEMORY: 6G
       USE_AIKAR_FLAGS: true
       ALLOW_FLIGHT: true
       STOP_SERVER_ANNOUNCE_DELAY: 60
-      STOP_DURATION: 60
+      STOP_DURATION: 150
       MAX_TICK_TIME: -1
       LOG_TIMESTAMP: true
       LOG_IPS: true
     volumes:
-      - minecraft-server:/data
-      - ${DATA}/minecraft/assets:/data/assets
+      - minecraft-earth-server:/data
+      - ./minecraft-earth:/config:ro
 
   rlcraft-minecraft-server:
     extends:
@@ -185,5 +192,5 @@ services:
 volumes:
   hytale-server:
   matcha-minecraft-server:
-  minecraft-server:
+  minecraft-earth-server:
   rlcraft-minecraft-server:

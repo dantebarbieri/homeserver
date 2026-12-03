@@ -635,10 +635,10 @@
           key: "{{HOMEPAGE_VAR_FORGEJO_KEY}}"
           fields: ["repositories", "notifications", "issues", "pulls"]
 - Game Servers:
-    - Hardcore Minecraft:
+    - Earth Minecraft:
         icon: minecraft.svg
         href: https://mcsrvstat.us/server/mc.danteb.com
-        description: mc.danteb.com
+        description: mc.danteb.com (Earth Platform)
         server: my-docker
         container: minecraft-server
         widget:

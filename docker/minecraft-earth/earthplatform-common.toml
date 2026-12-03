@@ -1,0 +1,5 @@
+# Earth Platform server settings, synced into /data/config by itzg.
+# defaultHome and defaultProjection only apply when the world is first created.
+defaultHome = "30.2672,-97.7431"
+defaultProjection = "bte-dymaxion-v1"
+anyoneCanTravel = true
