@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
 
       # Evaluating the toplevel catches option, type, and assertion errors and
       # proves flake.lock is complete. Building it would need the unfree NVIDIA
