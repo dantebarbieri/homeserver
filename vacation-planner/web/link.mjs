@@ -2,6 +2,7 @@
 // browser writes the partner plan through its normal API, with the same
 // revision check as any other save. Hours, notes and overrides stay separate.
 import { newId } from "./engine/state.mjs";
+import { choose } from "./choice.mjs";
 
 export const SHARED_FIELDS = Object.freeze(["label", "start", "end", "status", "kind"]);
 const shared = (trip) => Object.fromEntries(SHARED_FIELDS.map((key) => [key, trip[key]]));
@@ -73,13 +74,17 @@ export function partnerPlan({ api, migrate, validate, today, fetch = globalThis.
 
 // The editor's hooks. `owner` names the other plan ("Anjali's PwC plan");
 // `notify(message, isError)` reports the outcome; `ask` confirms.
-export function linkHooks({ partner, owner, setLinkId, notify, ask = (q) => window.confirm(q) }) {
+export function linkHooks({ partner, owner, setLinkId, notify, ask = choose }) {
   async function run(action, done) {
-    try { notify(done(await action())); }
+    try {
+      const outcome = await action();
+      if (outcome !== "superseded") notify(done(outcome));
+    }
     catch (error) { notify(`${error.message} Your plan is saved; the trip on ${owner} wasn't changed.`, true); }
   }
   return {
     label: `Also on ${owner}`,
+    owner,
     async closed(before, after, wanted) {
       if (!after) return;
       if (wanted && !after.linkId) {
@@ -89,17 +94,24 @@ export function linkHooks({ partner, owner, setLinkId, notify, ask = (q) => wind
           return outcome === "linked" ? `Linked to the matching trip on ${owner}.` : `Added to ${owner}.`;
         });
       } else if (!wanted && after.linkId) {
-        const drop = ask(`Delete this trip from ${owner} too? Choose Cancel to keep it there, unlinked.`);
+        const answer = await ask({ title: "Unlink this trip?", description: `Choose what happens to the trip on ${owner}.`,
+          actions: [["cancel", "Keep linked"], ["unlink", "Keep separate trip"], ["remove", "Delete other trip", true]] });
+        if (answer !== "remove" && answer !== "unlink") return;
+        const drop = answer === "remove";
         await run(() => (drop ? partner.remove(after.linkId) : partner.unlink(after.linkId)), (outcome) => {
           setLinkId(after.id, null);
           if (outcome === "missing") return `Unlinked. It wasn't on ${owner}.`;
           return drop ? `Deleted from ${owner} too.` : `Unlinked. The trip stays on ${owner}.`;
         });
-      } else if (wanted && before && sharedChanged(before, after) && ask(`Update this trip on ${owner} too?`)) {
+      } else if (wanted && before && sharedChanged(before, after)) {
+        if (await ask({ title: "Update linked trip?", description: `Apply the shared trip changes to ${owner} too.`,
+          actions: [["skip", "Only this plan"], ["update", "Update both plans"]] }) !== "update") return;
         await run(async () => {
           const outcome = await partner.update(after);
           if (outcome !== "missing") return outcome;
-          if (!ask(`This trip isn't on ${owner} anymore. Add it back?`)) return outcome;
+          const answer = await ask({ title: "Restore linked trip?", description: `This trip is no longer on ${owner}.`,
+            actions: [["skip", "Keep on this plan only"], ["add", "Add it back"]] });
+          if (answer !== "add") return answer === "skip" ? outcome : "superseded";
           await partner.add(after);
           return "added";
         }, (outcome) => {
@@ -108,9 +120,9 @@ export function linkHooks({ partner, owner, setLinkId, notify, ask = (q) => wind
         });
       }
     },
-    async removed(trip) {
+    async removed(trip, scope) {
       if (!trip.linkId) return;
-      const drop = ask(`Delete this trip from ${owner} too? Choose Cancel to keep it there, unlinked.`);
+      const drop = scope === "both";
       await run(() => (drop ? partner.remove(trip.linkId) : partner.unlink(trip.linkId)),
         (outcome) => (outcome === "missing" ? `It wasn't on ${owner}.` : drop ? `Deleted from ${owner} too.` : `It stays on ${owner}, unlinked.`));
     },
