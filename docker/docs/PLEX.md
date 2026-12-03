@@ -3,6 +3,138 @@
 For music libraries, FLAC imports, and Plexamp on iPhone, Windows, and macOS,
 see [Music setup](MUSIC.md).
 
+## Upload contention and automatic protection
+
+`media-upload-guard` polls Plex and Jellyfin every 15 seconds. While either has
+a **remote video** session (including paused/buffering sessions), it caps
+qBittorrent and Soulseek uploads to **128 KiB/s each**. NixOS offsite-backup jobs
+also use **128 KiB/s per running job** during protection. That is about
+**3.15 Mbps combined** with one backup running, plus protocol overhead.
+It waits two minutes after the last remote video session disappears before
+restoring prior application limits and releasing the backup limiter.
+Downloads, torrent states, seeding rules, and qBittorrent's speed scheduler are
+not changed. Both normal and alternative qBittorrent upload limits are capped,
+so a scheduled speed-mode change cannot bypass protection. Existing lower caps
+are preserved. Syncthing and other services/devices are not controlled.
+
+Music-only playback through Plexamp, Navidrome, or Jellyfin does not trigger
+throttling; background uploads keep their normal limits. Idle Jellyfin clients
+do not trigger protection either. If a remote video is playing at the same time,
+background uploads are capped for that video, but music streams themselves are
+never capped by this tool. Jellyfin video is
+local for `192.168.50.0/24` and loopback addresses, including IPv4-mapped IPv6.
+Other addresses, including LAN IPv6 and proxy addresses without a trusted real
+client IP, conservatively trigger protection. Do not exempt Docker subnets:
+that would also exempt remote viewers coming through NPM.
+
+Original limits are journaled before changes to the persistent
+`media-upload-guard-state` volume. They survive guard/container restarts; do not
+delete the volume while caps are applied. Changes made manually while capped
+are adopted on the next poll and capped if necessary; newer settings are not
+overwritten with stale originals. If playback cannot be determined because an
+API is unavailable, protection remains on rather than releasing bandwidth.
+Application API failures are logged and retried independently every poll.
+The guard must be running to restore limits; stopping it alone leaves caps set.
+
+The guard shares `vpn-netns` to use qBittorrent's existing localhost API access;
+it does not weaken Web UI authentication, mount the Docker socket, publish a
+port, or change either VPN's routes. Plex's token is read from its read-only
+preferences file. Soulseek reads limits using the existing `SLSKD_API_KEY`;
+updates use the existing `SLSKD_WEB_USERNAME` / `SLSKD_WEB_PASSWORD` to obtain a
+short-lived administrator session for its YAML configuration API. The
+`PATCH /options` overlay accepts listen settings only and silently ignores
+transfer limits. The guard round-trips YAML to preserve unrelated settings,
+comments and credentials, changes only `transfers.upload.speed_limit`, and
+waits for the running application to confirm the new limit. Configuration
+watching must remain enabled; no Soulseek restart is needed.
+Jellyfin reuses `HOMEPAGE_VAR_JELLYFIN_KEY` with
+`Authorization: MediaBrowser Token="..."`; legacy `X-Emby-Token` headers may be
+disabled by the server. The namespace watcher recreates the guard when
+`vpn-netns` is replaced. Only the guard mounts
+its own read-only resolver file pointing to Docker's `127.0.0.11`: Gluetun's
+shared resolver uses its localhost DNS server, which cannot resolve Compose
+service names. Torrent/VPN DNS configuration is left unchanged.
+It runs as `HOST_UID:HOST_GID`, matching Plex's file owner, with no Linux
+capabilities and a read-only root filesystem.
+
+Offsite jobs call `rclone-stream-guard`, which adjusts each transfer's upload
+limiter through a private, mode-700-directory Unix socket. It exposes no TCP
+control port, stops no backup for normal playback transitions, and leaves
+backup download bandwidth unlimited. The guard atomically publishes
+`/run/media-upload-guard/streaming.json`; the wrapper checks it every five
+seconds. Missing, invalid, or more-than-60-second-old status is explicitly logged
+and keeps backups capped. A runtime-control failure stops the affected transfer
+and follows the existing backup failure/ntfy path rather than silently running
+uncapped. Existing backup schedules, targets and timeouts are unchanged; long
+playback can therefore make a backup hit its existing timeout.
+
+**Deploy the NixOS changes first** to install the backup wrapper and create
+`/run/media-upload-guard`, owned by `danteb:users`. The Compose bind explicitly
+refuses to create a root-owned substitute. New backup processes use the wrapper;
+an already-running backup is not retrofitted or restarted. Until the container
+is started and publishing fresh status, new backups conservatively stay capped.
+
+Before starting the container, check current API limits and any existing restore
+journal. On first use, the guard snapshots current settings, not historical ones.
+**Do not remove emergency caps during active playback** just to establish that
+baseline. With the guard stopped, preserve any existing journal and seed only
+missing qBittorrent records in the state volume's `/state/limits.json`, using the
+confirmed pre-emergency limits as `original` and the current emergency limit as
+`applied`. For the November 2026 handoff, those records are:
+
+```json
+{
+  "up_limit": {"original": 6291456, "applied": 131072},
+  "alt_up_limit": {"original": 1572864, "applied": 131072}
+}
+```
+
+These are records under `targets.qbittorrent`, not a complete state file. A new
+journal also needs `last_active` set to the current Unix timestamp and the outer
+`targets` object; retain other targets and never overwrite conflicting records.
+Write atomically with mode 600 and the guard's UID/GID. Recheck that both current
+limits are still 131072 before starting; if they changed, reconcile rather than
+blindly applying these values. The saved originals then survive first startup
+without an uncapped interval and restore after the normal idle grace period.
+
+Always use the main Compose entry point. To inspect without changing application
+settings, the saved state, or the backup status:
+
+```bash
+docker compose run --rm --no-deps media-upload-guard --once --dry-run
+```
+
+To disable protection and restore saved limits, stop the regular guard first,
+then run a one-shot restore with the same state volume. Check for errors before
+removing the service or volume:
+
+```bash
+docker compose stop media-upload-guard
+docker compose run --rm --no-deps media-upload-guard --restore
+```
+
+For permanent removal, also revert the NixOS backup-wrapper integration:
+otherwise a stopped guard's stale status deliberately keeps new backups capped.
+
+When diagnosing buffering, compare **Mbps** (megabits/s) with **MB/s**
+(megabytes/s): 5 MB/s is 40 Mbps. Plex's session `bandwidth` is in kbps;
+qBittorrent's API rates/limits are bytes/s, but slskd's upload `speedLimit` is
+KiB/s. A stream's current transfer rate is not a measurement of the remote
+house's download capacity. Check the ISP's provisioned upload rate separately;
+host interface counters include LAN traffic and do not establish WAN capacity.
+Do not run a saturating speed test during playback.
+
+cAdvisor reports the same VPN namespace for `vpn-netns`, Gluetun, qBittorrent,
+and their sidecars. Do not sum those series or add `tun0` to `eth0`; that counts
+the same traffic repeatedly. A host-network container such as Coturn also sees
+host interfaces; its `bond0` figure is **not** Coturn's own upload usage.
+Database-to-application traffic is usually internal, not internet upload.
+Check Plex's `Player.relayed`, `Session.location`, transcode speed and hardware
+encoding too. If buffering continues with background uploads capped, investigate
+the remote Wi-Fi/ISP path and client quality rather than assuming seeding was
+the only cause. Router QoS/SQM can manage contention across all devices, but
+ASUS settings changes may reboot the router; schedule those separately.
+
 ## Seerr library availability
 
 Seerr connects internally to `http://plex:32400`: set its Plex hostname to

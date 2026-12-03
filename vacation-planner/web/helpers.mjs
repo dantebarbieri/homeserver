@@ -58,3 +58,13 @@ export function installHelpers() {
   window.visualViewport?.addEventListener("resize",position);
   window.visualViewport?.addEventListener("scroll",position);
 }
+
+// A brief, polite status line for outcomes that need no action. Expects an
+// empty `<div id="toast" class="toast" role="status">` in the page.
+let toastTimer;
+export function toast(message) {
+  const el = document.getElementById("toast");
+  el.textContent = message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.textContent = ""; }, 7000);
+}

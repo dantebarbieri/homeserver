@@ -90,10 +90,14 @@ address.
 
 - Remote Login (SSH), Screen Sharing and the DHCP reservation (*Dante*).
   Remote Management (Apple Remote Desktop) is not needed.
-- Power (*Dante*): `pmset -g` shows `autorestartatconnect 1`, the macOS 26+
-  setting that starts the Mac when power returns. This is correct. The legacy
-  `autorestart 0` also shown is expected; do not change it. `sleep 0` and
-  `womp 1` keep it awake and wakeable.
+- Power (*Dante*): Energy → "Start up when power is connected" is set to
+  **After power failure**. `pmset -g` shows it as `autorestart 1` with
+  `autorestartatconnect 0` (checked 2026-12-02; an earlier note here claimed
+  the reverse). That starts the Mac when power returns after an outage, which
+  meets the intent. **Always** (`autorestartatconnect 1`) would also start it
+  whenever power is reconnected after a deliberate shutdown
+  ([Apple](https://support.apple.com/125517)); it is not needed.
+  `sleep 0` and `womp 1` keep it awake and wakeable.
 - FileVault: after a cold boot macOS waits at the pre-boot unlock. With Remote
   Login on, Apple supports unlocking it over SSH with the account **password**
   (`man apple_ssh_and_filevault`). The connection then drops, and normal
@@ -131,7 +135,9 @@ requirement.
 
 - `~/.ssh/authorized_keys` is a one-time copy of the server's keys from
   `nixos/modules/users.nix` (*Dante* wanted the same set). Nothing syncs them.
-  The `WorkPC` and retired `DESKTOP-DD5K2PO` keys should be pruned (not done).
+  The `WorkPC` and retired `DESKTOP-DD5K2PO` keys are no longer on the Studio
+  (checked 2026-12-02). Commit `effca18` removes them from `users.nix`, which
+  applies on the server at its next NixOS rebuild after merging.
 - Host-to-host: each host has its own key, so private keys never move between
   machines. They have no passphrase (automation) and are limited by
   `from="192.168.50.0/24"`. The Studio's key is in the server's live
@@ -648,7 +654,14 @@ and data-preservation goals more simply.
 - Server containers `studio-media-share` (Samba: media read-only, Studio cache
   writable) and two loopback-only socat relays.
 - The Mac LaunchDaemon `com.danteb.studio-transfer` keeps the tunnel up; a
-  NetFS helper mounts the share. The Tdarr LaunchDaemon `com.danteb.studio-tdarr`
+  NetFS helper mounts the share. Its worker SSH config comes from
+  [`studio-transfer-ssh.conf`](studio-transfer-ssh.conf). Its `ConnectTimeout 10`
+  makes a refused connect fail fast so launchd retries. Without it, one connect
+  waited 373 s during calcifer's 2026-11-29 restart. It was added and installed
+  on 2026-12-02, when the live file otherwise matched the repo. ssh rereads the
+  file at each launch, so an update needs no restart: as `_studio`, replace
+  `~/.ssh/config` atomically (`cat > config.new && mv -f config.new config`).
+  The Tdarr LaunchDaemon `com.danteb.studio-tdarr`
   runs a small root-only launcher that takes only the path of a root-owned
   session script directly in `/Library/PrivilegedHelperTools` and runs nothing
   else; that script drops to `_studio` for the node.
@@ -718,7 +731,7 @@ keeping storage, databases, *arr apps, DNS, NPM and auth on the server.
 | Tailscale | `com.tailscale.tailscaled`, `/usr/local/bin/tailscaled`, state in `/Library/Tailscale/`; Homebrew `tailscale` | `sudo tailscale logout`, `sudo tailscaled uninstall-system-daemon`, `brew uninstall tailscale`, delete the machine in the admin console |
 | wake | `/usr/local/bin/wake`, `com.danteb.wake-update` (`/Library/LaunchDaemons/com.danteb.wake-update.plist`), `/var/log/wake-update.log` | `curl -fsSL https://raw.githubusercontent.com/dantebarbieri/wake/main/install/install.sh \| sudo sh -s -- --uninstall` |
 | Tunnel and mounts | `com.danteb.studio-transfer`; mounts under `/private/var/lib/studio-worker/mounts/` | Unmount, `bootout`, delete the plist |
-| Native Tdarr node (installed, paused until the cutover) | `com.danteb.studio-tdarr` (plist in `/Library/LaunchDaemons`), the launcher and session script `/Library/PrivilegedHelperTools/com.danteb.studio-tdarr-{launcher,session}`, `/var/log/studio-tdarr`, worker `tdarr/` (node, `Custom/` modules and any `Custom.superseded.*` the installer moved aside), the launcher's Full Disk Access entry in System Settings | `sudo bash macos/install/install-tdarr-node.sh --stop` boots it out, disables it, waits up to a minute for the node, its encoders and any share probe to exit and lists whatever is left (exit 3). To remove it, delete those files (`Custom.superseded.*` is root-owned and needs `sudo`) and the launcher's Full Disk Access entry; optionally `sudo launchctl enable system/com.danteb.studio-tdarr` to clear the disabled flag |
+| Native Tdarr node (production TV encoder since 2026-11-22; auto-resumes) | `com.danteb.studio-tdarr` (plist in `/Library/LaunchDaemons`), the launcher and session script `/Library/PrivilegedHelperTools/com.danteb.studio-tdarr-{launcher,session}`, `/var/log/studio-tdarr`, worker `tdarr/` (node, `Custom/` modules and any `Custom.superseded.*` the installer moved aside), the launcher's Full Disk Access entry in System Settings | `sudo bash macos/install/install-tdarr-node.sh --stop` boots it out, disables it, waits up to a minute for the node, its encoders and any share probe to exit and lists whatever is left (exit 3). To remove it, delete those files (`Custom.superseded.*` is root-owned and needs `sudo`) and the launcher's Full Disk Access entry; optionally `sudo launchctl enable system/com.danteb.studio-tdarr` to clear the disabled flag |
 | Isolated Tdarr lab (removed 2026-11-13) | `/Library/LaunchDaemons/com.danteb.tdarr-lab-node.plist`, `/Library/LaunchDaemons/com.danteb.tdarr-lab-mount-media.plist`, `/Library/LaunchDaemons/com.danteb.tdarr-lab-mount-cache.plist`; `/var/lib/studio-worker/tdarr-lab-SfSmBI8k`; `/var/log/tdarr-lab-SfSmBI8k` | Removed after explicit authorization. Preflight found regular files/directories only, no symlinks or special files; post-check confirmed all five targets absent |
 | Worker account | `_studio`, `/var/lib/studio-worker`, `001-studio-worker.conf`, ACLs from `allow-worker-tools.sh` | Last: remove the ACLs (`ls -le`), `sudo dscl . -delete /Users/_studio`, delete the home and conf |
 | Initial benchmark subtitles (keep) | `~/Services/ai-staging/benchmark-20261113/`, `baseline/`, `qwen/`, and `/var/lib/studio-worker/ai-tests/`; only `.srt`/`.ass` files remain in these initial test directories | Keep until a speech default is chosen |
@@ -759,7 +772,9 @@ is not a leftover model download.
    Ollama, Whisper and `tailscaled` come back on their own. The unplanned
    2026-11-14 power loss was the first real one; record the unlock procedure
    (see [Headless](#headless-and-back-on-its-own-after-power-loss)).
-2. Prune retired SSH keys on the Studio (and the server if retired there too).
+2. Retired `WorkPC` and `DESKTOP-DD5K2PO` SSH keys: gone from the Studio and
+   removed from `users.nix` in `effca18`. After it merges and the server
+   rebuilds, check the server's `~/.ssh/authorized_keys` holds no copies.
 3. Use `home.arpa` for future service integrations. Admin SSH migration is
    complete on the reachable hosts; the MacBook is intentionally unchanged.
 4. Speech: Bazarr's cutover is complete
@@ -768,11 +783,15 @@ is not a leftover model download.
    fallback; Japanese and Telugu still need audio-grounded review, not more
    overlap scoring.
 5. Ollama: pick a first automation, or remove it.
-6. Tdarr: finish the remaining canary checks, then cut the TV libraries over
-   and settle the Studio's worker count and x265 `pools`
-   ([runbook](../docker/docs/TDARR-STUDIO.md#cutover-and-rollback)). Decide
+6. Tdarr: the TV cutover is done (2026-11-22). Finish the
+   [remaining operational checks](../docker/docs/TDARR-STUDIO.md#open-checks-before-cutover)
+   and settle the Studio's worker count and x265 `pools`. Decide
    whether to secure the Studio's power (a UPS) or keep FileVault, since an
    unplanned power loss now stops the offload until someone unlocks the disk.
+   Homebrew upgrades of `ffmpeg`, `ollama` or `uv` create new Cellar
+   directories without the worker's ACLs. Upgrade them in a planned window,
+   then rerun `allow-worker-tools.sh` and restart the services
+   ([README](README.md)). A new `ffmpeg` can also bring a new x265.
 7. After the next NixOS activation, check the server's sshd file is the Nix
    symlink and reconcile the private transfer Compose overlay with
    `compose.studio.yml`. The Bazarr migration does not rebuild NixOS or

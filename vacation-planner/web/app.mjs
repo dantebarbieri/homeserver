@@ -1,19 +1,32 @@
-import { forecast, holidaysFor, migrate, validate } from "./engine/index.mjs";
+import { forecast, holidaysFor, migrate, validate, yearTotals } from "./engine/index.mjs";
+import { dtoMigrate, dtoValidate } from "./engine/dto.mjs";
 import { renderChart } from "./chart.mjs";
-import { installHelpers } from "./helpers.mjs";
+import { installHelpers, toast } from "./helpers.mjs";
 import { collection, editor } from "./editor.mjs";
+import { linkHooks, partnerPlan } from "./link.mjs";
 import { saveQueue } from "./save.mjs";
 import { dateLabel, dateSpan, escape as e, holidayHint, hours, localDate, title, help, tripWarnings } from "./ui.mjs";
 
 const $ = id => document.getElementById(id);
 let state, result, queue, day = localDate();
 let holidayYear = day.slice(0, 4);
-const modal = editor({ getState: () => state, getForecast: () => result, today: localDate, change(next) {
+function change(next) {
   const asOf = localDate();
   const candidate = forecast(next, { today:asOf });
   if (!candidate.ok) throw new RangeError(candidate.errors[0].message);
   state = next; day = asOf; result = candidate; queue.edit(next); route();
-} });
+}
+const link = linkHooks({
+  partner: partnerPlan({ api:"/api/microsoft/state", migrate:dtoMigrate, validate:dtoValidate, today:localDate }),
+  owner: "Dante’s Microsoft plan",
+  setLinkId(id, linkId) {
+    const next = structuredClone(state), trip = next.vacations.find(v => v.id === id);
+    if (!trip || trip.linkId === linkId) return;
+    trip.linkId = linkId; change(next);
+  },
+  notify: (message, error) => error ? announce(message) : toast(message),
+});
+const modal = editor({ getState: () => state, getForecast: () => result, today: localDate, change, link });
 function announce(message, retry = false) {
   $("notice").hidden = false;
   $("notice").textContent = message;
@@ -83,16 +96,32 @@ function overview() {
   $("forecast-warnings").innerHTML = warnings.filter(w => !isAnchor(w) && !w.vacationId).map(warning).join("");
   const byId = new Map(state.vacations.map((v, i) => [v.id, i]));
   $("vacations").innerHTML = [...result.vacations].sort((a,b) => a.start.localeCompare(b.start)).map(v => {
-    const label = v.label || "Vacation";
-    return row(`<strong>${e(label)}</strong><span class="secondary">${dateLabel(v.start)}${v.end === v.start ? "" : ` – ${dateLabel(v.end)}`}</span><span class="tag">${title(v.status)}</span>`,
+    const label = v.label || "Vacation", linked = state.vacations[byId.get(v.id)]?.linkId;
+    return row(`<strong>${e(label)}</strong><span class="secondary">${dateLabel(v.start)}${v.end === v.start ? "" : ` – ${dateLabel(v.end)}`}</span><span class="tag">${title(v.status)}</span>${linked ? ` <span class="tag" title="Also on Dante’s Microsoft plan">Linked</span>` : ""}`,
       `<strong>${hours(v.hours)}</strong><span class="secondary">${v.balanceAfter == null ? "Outside forecast" : `${hours(v.balanceAfter)} after`}</span>`, editButton("vacations",byId.get(v.id),label))
       + tripWarnings(warnings,v.id).map(warning).join("");
   }).join("") || empty("No vacations planned.");
+  years();
   renderDates();
   const ledger = state.checkpoints.map((item,i) => ({item,i})).sort((a,b) => b.item.date.localeCompare(a.item.date));
   $("ledger").innerHTML = ledger.map(({item,i}) => row(`<strong>${dateLabel(item.date)}</strong><span class="secondary">${[item.id === anchor.id ? "Forecast anchor" : "", e(item.note)].filter(Boolean).join(" · ")}</span>`,
     hours(item.hours), editButton("checkpoints",i,`balance for ${dateLabel(item.date)}`))).join("") || empty("No balance entries.");
   chart();
+}
+// Taken counts every vacation day; balances exist only from the forecast anchor on.
+function years() {
+  const thisYear = +day.slice(0, 4);
+  const signed = v => `${v > 0 ? "+" : "−"}${hours(Math.abs(v))}`;
+  const body = yearTotals(result).map(y => {
+    const note = y.from === null ? "Vacations only" : y.from > `${y.year}-01-01` ? `Balance from ${dateLabel(y.from, "short")}` : y.to < `${y.year}-12-31` ? `Through ${dateLabel(y.to, "short")}` : "";
+    return `<tr${y.year === thisYear ? ' class="current"' : ""}><th scope="row">${y.year}${note ? `<small>${note}</small>` : ""}</th><td data-label="Taken">${y.taken ? hours(y.taken) : "—"}</td>`
+      + `<td data-label="Planned">${y.planned ? hours(y.planned) : "—"}${y.tentative ? `<small>${hours(y.tentative)} tentative</small>` : ""}</td>`
+      + `<td data-label="Earned">${y.earned === null ? "—" : hours(y.earned)}${y.adjusted ? `<small>${signed(y.adjusted)} adjusted</small>` : ""}</td>`
+      + `<td data-label="Lost at cap"${y.forfeited ? ' class="lost"' : ""}>${y.forfeited === null ? "—" : y.forfeited ? hours(y.forfeited) : "None"}</td>`
+      + `<td class="key" data-label="${y.to !== null && y.to < `${y.year}-12-31` ? `Balance ${dateLabel(y.to, "short")}` : "Year-end balance"}">${y.endBalance === null ? "—" : hours(y.endBalance)}</td></tr>`;
+  }).join("");
+  $("years").innerHTML = body ? `<div class="table-wrap"><table class="years"><thead><tr><th scope="col">Year</th><th scope="col">Taken</th><th scope="col">Planned</th>`
+    + `<th scope="col">Earned</th><th scope="col">Lost at cap</th><th scope="col">Year-end balance</th></tr></thead><tbody>${body}</tbody></table></div>` : empty("No years to show yet.");
 }
 function renderDates() {
   const keyDates = result.summary.keyDates;

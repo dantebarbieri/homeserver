@@ -73,6 +73,7 @@ services:
     build:
       context: dockerfiles/bmc-monitor
     container_name: bmc-ip-monitor
+    init: true
     depends_on:
       nginxproxymanager:
         condition: service_started

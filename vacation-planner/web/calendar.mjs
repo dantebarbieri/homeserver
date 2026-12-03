@@ -1,15 +1,16 @@
-import { holidaysFor } from "./engine/index.mjs";
+import { holidayTemplate, holidaysFor } from "./engine/index.mjs";
 
 // Mutates only the editor's draft. Advancing the last stored year also makes
-// every intervening year authoritative, so preserve its dates first.
-export function writeHoliday(settings, previousDate, replacement) {
+// every intervening year authoritative, so preserve its dates first. `template`
+// is the plan's holiday calendar (PwC by default).
+export function writeHoliday(settings, previousDate, replacement, template = holidayTemplate) {
   const year = date => Number(date.slice(0,4));
   const dates = settings.holidays;
   const latest = dates.reduce((max,h) => Math.max(max,year(h.date)),0);
   const through = Math.max(previousDate ? year(previousDate) : 0,replacement ? year(replacement.date) : 0);
   if (latest) {
     for (let y = latest+1; y <= through; y++) {
-      dates.push(...holidaysFor(settings,y).map(h => ({...h,source:"template"})));
+      dates.push(...holidaysFor(settings,y,template).map(h => ({...h,source:"template"})));
     }
   }
   const index = previousDate ? dates.findIndex(h => h.date === previousDate) : -1;

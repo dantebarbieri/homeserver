@@ -90,6 +90,7 @@ services:
     image: qbit-port-sync
     build:
       context: dockerfiles/port-sync
+    init: true
     network_mode: "container:vpn-netns"
     environment:
       QUSER: ${QUSER}
@@ -109,6 +110,42 @@ services:
     depends_on:
       gluetun:
         condition: service_healthy
+      vpn-netns:
+        condition: service_started
+      qbittorrent:
+        condition: service_healthy
+
+  # Reserve WAN upload bandwidth for remote Plex/Jellyfin without stopping downloads.
+  # Uses qBittorrent's existing loopback auth bypass, just like its health check.
+  media-upload-guard:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: media-upload-guard
+    build:
+      context: dockerfiles/media-upload-guard
+    container_name: media-upload-guard
+    init: true
+    network_mode: "container:vpn-netns"
+    user: "${HOST_UID}:${HOST_GID}"
+    environment:
+      SLSKD_API_KEY: ${SLSKD_API_KEY}
+      SLSKD_USERNAME: ${SLSKD_WEB_USERNAME}
+      SLSKD_PASSWORD: ${SLSKD_WEB_PASSWORD}
+      JELLYFIN_API_KEY: ${HOMEPAGE_VAR_JELLYFIN_KEY}
+    volumes:
+      - media-upload-guard-state:/state
+      - "${DATA}/plex/config/Library/Application Support/Plex Media Server/Preferences.xml:/plex/Preferences.xml:ro"
+      - ./dockerfiles/media-upload-guard/resolv.conf:/etc/resolv.conf:ro
+      - type: bind
+        source: /run/media-upload-guard
+        target: /backup-state
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
       vpn-netns:
         condition: service_started
       qbittorrent:
@@ -177,6 +214,9 @@ services:
     depends_on:
       gluetun-slskd:
         condition: service_healthy
+        # A recreated tunnel strands slskd's Soulseek session in "Disconnecting"
+        # (its reconnect never fires), so restart slskd along with it.
+        restart: true
       slskd-netns:
         condition: service_started
     restart: always
@@ -189,6 +229,7 @@ services:
     build:
       context: dockerfiles/slskd-port-sync
     container_name: slskd-port-sync
+    init: true
     network_mode: "container:slskd-netns"
     environment:
       SLSKD_API_KEY: ${SLSKD_API_KEY}
@@ -310,7 +351,7 @@ services:
     environment:
       NETNS_CONTAINER: vpn-netns
       NETNS_SERVICE: vpn-netns
-      SIBLING_SERVICES: gluetun qbittorrent qbit-port-sync qbit-manage
+      SIBLING_SERVICES: gluetun qbittorrent qbit-port-sync qbit-manage media-upload-guard
       COMPOSE_DIR: /compose
       DEBOUNCE: "30"
       SETTLE: "3"
@@ -339,6 +380,7 @@ volumes:
   gluetun-slskd-tmp:
   qbit-ntfy-outbox:
   slskd-ntfy-outbox:
+  media-upload-guard-state:
 
 networks:
   proxy:

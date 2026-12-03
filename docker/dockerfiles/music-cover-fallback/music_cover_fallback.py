@@ -1,4 +1,5 @@
 """Supply missing album artwork as shared cover.jpg files; never edit audio or replace artwork."""
+from datetime import datetime, timedelta
 import hashlib
 import io
 import json
@@ -24,10 +25,15 @@ LOG = logging.getLogger("music-cover-fallback")
 STATE = Path(os.environ.get("STATE_DIR", "/state"))
 MUSIC = Path(os.environ.get("MUSIC_ROOT", "/music"))
 LIDARR_ROOT = PurePosixPath(os.environ.get("LIDARR_MUSIC_ROOT", "/data/media/music"))
-INTERVAL = int(os.environ.get("INTERVAL", "86400"))
+# Local time of the daily run: after the 03:00-05:10 backups and the 04:00 auto-update, which
+# restarts Lidarr and Plex.
+RUN_AT = os.environ.get("RUN_AT", "05:45")
+DAY = 86400
 ENABLED = os.environ.get("ENABLED") == "1"
 DRY = os.environ.get("DRY") == "1"
 ONCE = os.environ.get("ONCE") == "1"
+FAIL_ALERT_CYCLES = int(os.environ.get("FAIL_ALERT_CYCLES", "2"))
+RETRY = 900
 MAX_BYTES = 10 * 1024 * 1024
 MAX_API_BYTES = 32 * 1024 * 1024
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
@@ -443,6 +449,25 @@ def notify(title, body):
     start_outbox(STATE, url, topic).submit(title, body, tags="musical_note,warning")
 
 
+def report_failure(error, failures):
+    """Alerts once `failures` runs in a row have failed, so Lidarr or Plex restarting during the 04:00
+    auto-update heals on the retry without a notification. The same error repeats at most every 6 hours."""
+    if DRY or failures < FAIL_ALERT_CYCLES:
+        return
+    msg = f"{type(error).__name__}: {error}"[:300]
+    try:
+        with (STATE / "last_error.json").open() as f:
+            last = json.load(f)
+        if last["msg"] == msg and 0 <= time.time() - last["at"] < 6 * 3600:
+            return
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    notify("Music cover fallback failed",
+           f"{failures} runs in a row failed. See docker logs music-cover-fallback; "
+           "no existing artwork was replaced.")
+    save_state("last_error.json", {"msg": msg, "at": time.time()})
+
+
 def healthcheck():
     if not ENABLED:
         print("disabled; awaiting setup and preview")
@@ -450,10 +475,30 @@ def healthcheck():
     try:
         with (STATE / "last_ok.json").open() as f:
             age = time.time() - json.load(f)["at"]
-        return 0 if 0 <= age < 2 * INTERVAL + 900 else 1
+        return 0 if 0 <= age < 2 * DAY + RETRY else 1
     except (OSError, ValueError, KeyError, TypeError) as e:
         print("no valid successful run:", e)
         return 1
+
+
+def next_run_delay(last_success):
+    """Seconds until the next RUN_AT, or 0 when the latest scheduled run hasn't succeeded since."""
+    hour, minute = (int(part) for part in RUN_AT.split(":"))
+    now = datetime.fromtimestamp(time.time())
+    slot = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if slot > now:
+        slot -= timedelta(days=1)
+    if last_success < slot.timestamp():
+        return 0
+    return max(0, (slot + timedelta(days=1)).timestamp() - time.time())
+
+
+def last_success():
+    try:
+        with (STATE / "last_ok.json").open() as f:
+            return float(json.load(f)["at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
 
 
 def main():
@@ -476,27 +521,34 @@ def main():
         STATE.mkdir(parents=True, exist_ok=True)
         lock = (STATE / "run.lock").open("a")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    failures = 0
+    # A restart (such as the nightly update) waits for RUN_AT unless that run was missed.
+    delay = 0 if ONCE or DRY else next_run_delay(last_success())
     while True:
-        delay = INTERVAL
+        if delay:
+            LOG.info("next cover fallback run at %s",
+                     time.strftime("%Y-%m-%d %H:%M %Z", time.localtime(time.time() + delay)))
+            time.sleep(delay)
         try:
             run()
+            failures = 0
             if not DRY:
                 save_state("last_ok.json", {"at": time.time()})
-        except Exception:
+        except Exception as error:
             LOG.exception("cover fallback run failed")
-            if not DRY:
-                try:
-                    notify("Music cover fallback failed", "See docker logs music-cover-fallback; no existing artwork was replaced.")
-                except Exception:
-                    LOG.exception("failure notification could not be delivered")
+            failures += 1
+            try:
+                report_failure(error, failures)
+            except Exception:
+                LOG.exception("failure notification could not be delivered")
             if ONCE:
                 return 1
-            delay = min(INTERVAL, 900)
+            delay = RETRY
             LOG.warning("retrying failed cover fallback run in %s seconds", delay)
         else:
             if ONCE:
                 return 0
-        time.sleep(delay)
+            delay = next_run_delay(time.time())
 
 
 if __name__ == "__main__":

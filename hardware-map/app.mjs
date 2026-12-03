@@ -447,11 +447,12 @@ function applyFanMotion(fan, fraction) {
 
 function renderCaseFanMotion() {
   document.documentElement.classList.toggle("fan-rotation-enabled", fanRotationEnabled);
+  metricUI?.setAirflowMotion(fanRotationEnabled);
   $("fan-rotation-toggle").setAttribute("aria-pressed", String(fanRotationEnabled));
   $("fan-rotation-toggle").textContent = `Fan motion ${fanRotationEnabled ? "on" : "off"}`;
   $("fan-rotation-toggle").title = reducedMotion.matches && !fanRotationEnabled
-    ? "Reduced motion is enabled. Turn on to animate fans for this session."
-    : "Toggle animation without changing fan speeds";
+    ? "Reduced motion is enabled. Turn on to animate fans and airflow trails for this session."
+    : "Toggle fan and airflow animation without changing fan speeds";
   for (const [index, fan] of [...$("board").querySelectorAll(".fan-face")].entries()) {
     const rpm = index < 6 ? metricFanFrame?.hubRpm : metricFanFrame?.rearRpm;
     const stage = fanMotionForSpeed(Number.isFinite(rpm) ? rpm / (index < 6 ? 1700 : 2000) : null);
@@ -492,8 +493,8 @@ function renderBoard() {
   });
   enclosure.append(svgElement("rect", { x: 35, y: 65, width: 1365, height: 725, rx: 9, class: "chassis-shell part-outline" }));
   for (const y of [81, 774]) enclosure.append(svgElement("path", { d: `M50 ${y} H1383`, class: "chassis-rail" }));
-  for (const x of [45, 1388]) {
-    for (const y of [105, 745]) enclosure.append(svgElement("circle", { cx: x, cy: y, r: 4, class: "chassis-screw" }));
+  for (const y of [73, 782]) {
+    for (const x of [103, 1332]) enclosure.append(svgElement("circle", { cx: x, cy: y, r: 4, class: "chassis-screw" }));
   }
   board.append(enclosure);
   board.append(svgElement("text", { x: 55, y: 38, class: "scene-heading" }, "ROSEWILL / RSV-L4500U"));
@@ -550,9 +551,9 @@ function renderBoard() {
     network.append(svgElement("text", { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 + 3, class: "hardware-label centered" }, id === "IPMI_LAN1" ? "BMC" : id));
   }
   hardware.append(network);
-  const lan = hardwarePart("lan-controller", "rear-io", "Intel X550 / onboard LAN controller", "Original chip outline near PCIE5/PCIE6 follows the official motherboard layout; position and size are schematic. This is a controller reference, not a verified location for the BMC Onboard LAN Temp sensor package.", [], {
+  const lan = hardwarePart("lan-controller", "rear-io", "Intel X550 / onboard LAN controller", "Original chip outline near PCIE5/PCIE6 follows the official motherboard layout; position and size are schematic. The BMC Onboard LAN Temp reading is this chip's own on-die thermal diode.", [], {
     model: "Intel X550 · onboard dual-port 10GbE controller", capacity: "Shared controller context, not per-port temperature",
-    status: "Controller identified in official ROMED8-2T manual; exact thermal sensor implementation unverified",
+    status: "Controller identified in official ROMED8-2T manual; BMC firmware 02.02.00 reads its on-die diode through a W83773G remote-diode monitor",
     note: "The temperature badge references this controller rather than the RJ45 jacks. Physical LAN1/LAN2-to-Linux-interface pairing remains unassigned.",
   });
   lan.append(svgElement("rect", { x: 1260, y: 275, width: 42, height: 43, rx: 2, class: "lan-chip part-outline" }));

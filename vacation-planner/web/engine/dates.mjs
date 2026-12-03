@@ -99,3 +99,19 @@ export function addMonths(date, count) {
 export function addYears(date, count) {
   return addMonths(date, count * 12);
 }
+
+// The nth ISO weekday of a month; n = -1 is the last one.
+export function nthWeekday(year, month, isoWeekday, n) {
+  if (n > 0) {
+    const first = makeDate(year, month, 1);
+    return addDays(first, ((isoWeekday - weekday(first) + 7) % 7) + (n - 1) * 7);
+  }
+  const last = makeDate(year, month, daysInMonth(year, month));
+  return addDays(last, -((weekday(last) - isoWeekday + 7) % 7));
+}
+
+// Saturday holidays are observed Friday, Sunday holidays Monday.
+export function observed(date) {
+  const day = weekday(date);
+  return day === 6 ? addDays(date, -1) : day === 7 ? addDays(date, 1) : date;
+}

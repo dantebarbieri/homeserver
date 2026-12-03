@@ -106,6 +106,20 @@ class HealthcheckTests(unittest.TestCase):
             ntfy.assert_not_called()
             self.assertFalse(self.state.exists())
 
+    def test_failure_alerts_only_when_the_next_run_also_fails(self):
+        side_effect = [RuntimeError("Plex restarting"), None, RuntimeError("offline"),
+                       RuntimeError("offline"), RuntimeError("offline"), KeyboardInterrupt]
+        with patch.multiple(sync, ND_USER="listener", ND_PASS="test-password", STATE=str(self.state),
+                            NTFY_URL="", NTFY_TOPIC="", ONCE=False, DRY=False), \
+                patch.object(sync.signal, "signal"), \
+                patch.object(sync, "run", side_effect=side_effect), \
+                patch.object(sync.time, "sleep"), patch.object(sync, "log"), \
+                patch.object(sync, "ntfy", return_value=True) as ntfy:
+            with self.assertRaises(KeyboardInterrupt):
+                sync.main()
+        ntfy.assert_called_once()
+        self.assertIn("2 runs in a row", ntfy.call_args.args[1])
+
     def test_health_window_uses_configured_interval(self):
         for interval in (60, 900):
             limit = 2 * interval + 900

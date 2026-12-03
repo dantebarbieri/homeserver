@@ -3,6 +3,7 @@
 The engine is pure ES modules with no dependencies. Import everything from
 `./engine/index.mjs`. It never reads the clock: always pass `today` (the
 browser's local date, `YYYY-MM-DD`). Rule sources: `../../docs/PTO-RULES.md`.
+The Microsoft DTO tracker has its own module and contract: [`DTO.md`](DTO.md).
 
 ```js
 import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, holidayTemplate, newId } from "./engine/index.mjs";
@@ -14,7 +15,9 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, h
   Compare them as strings. Every date the engine returns is inside that range;
   default and clamped horizons end at `MAX_DATE` at the latest.
   Helpers: `addDays`, `diffDays`, `weekday` (1 = Mon ... 7 = Sun), `isDate`,
-  `clampDate`, `addMonths`, `endOfYear` from `dates.mjs`.
+  `clampDate`, `addMonths`, `endOfYear`, `nthWeekday(year, month, weekday, n)`
+  (n = -1 for the last) and `observed(date)` (Saturday → Friday, Sunday →
+  Monday) from `dates.mjs`.
 - Hours are numbers. Output hours are rounded to 2 decimals.
 - A balance is the **end-of-day** balance. Within a day the engine applies
   adjustments, then vacation usage, then accrual, so time taken on or before a
@@ -28,9 +31,11 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, h
 | `migrate(raw, today)` | Current-schema state from any stored document or `null`. Fills missing fields and ids. Throws `RangeError` if `raw.schemaVersion` is newer than the app (show "reload the page"), `TypeError` if it isn't an object |
 | `validate(state)` | `{ ok, errors: [{ path, message }] }`, e.g. `path: "vacations[2].end"`. Never throws |
 | `forecast(state, { today, through?, includeTentative? })` | See below. Returns `{ ok: false, errors }` if `validate` fails |
+| `yearTotals(result)` | Calendar-year rows of an `ok` forecast (see Year totals) |
 | `vacationDays(vacation, settings)` | `{ hours, workdays, days }` (same `days` as in the forecast), for live previews while editing |
 | `holidayTemplate(year)` | `[{ date, name, source: "template" }]` to add another year of template holidays |
-| `holidaysFor(settings, year)` | The holidays the engine applies in that calendar year: stored ones, or estimates (see Holidays) |
+| `holidaysFor(settings, year, template?)` | The holidays the engine applies in that calendar year: stored ones, or estimates from `template` (default `holidayTemplate`; see Holidays) |
+| `holidayMap(settings, forYear?)` | A lazy calendar (`get`, `has`, `estimated`, `source` by date) for `vacationDays`; `forYear(year)` defaults to `holidaysFor` |
 | `newId(prefix)` | A random id for new list items |
 
 `through` defaults to Dec 31 of the year after next (2026-11-30 gives 2028-12-31: always at least two years ahead), extended to 31 days after the last vacation's end. It is clamped to at least `today` and the anchor date, to at most 2200-12-31, and to 4000 days after `today` (the anchor is never after today, so an old checkpoint still forecasts today; the series then starts at that checkpoint). `includeTentative` defaults to `true`.
@@ -84,6 +89,7 @@ import { defaultState, migrate, validate, forecast, vacationDays, holidaysFor, h
     hoursPerDay: null,          // null = settings.hoursPerDay; applies to workdays only
     totalHours: null,           // non-null: overrides everything, spread evenly over workdays
     dayHours: { "YYYY-MM-DD": 4 }, // per-day overrides inside start..end (any day, incl. weekends; 0 skips)
+    linkId: null,               // non-null: the same trip on the other plan has this id (string ≤ 100 chars, unique per plan)
   }],
 }
 ```
@@ -162,6 +168,23 @@ with no holidays; arrays shortened):
 }
 ```
 
+### Year totals
+
+`yearTotals(result)` turns an `ok` forecast into one row per calendar year, oldest first, for the year-by-year table:
+
+```js
+{ year,
+  taken,      // vacation hours on or before today, including days before the anchor (real history)
+  planned,    // vacation hours after today, up to `through`
+  tentative,  // the tentative part of planned
+  from, to,   // first and last forecast day in the year; null for years before the anchor
+  accrued, adjusted, forfeited, // series totals for from..to; null before the anchor
+  earned,     // accrued + forfeited: every credit before the cap, so earned − forfeited is what reached the balance
+  endBalance } // balance on `to` (Dec 31 unless the forecast starts or ends mid-year); null before the anchor
+```
+
+A year has a row if it has any forecast day or any vacation hour up to `through`. Balances before the anchor are unknown, so only `taken` covers earlier years.
+
 ## Warnings
 
 Every warning has `id` (stable across runs for the same cause; use it as a
@@ -188,14 +211,20 @@ fields listed below.
 
 Same origin, behind Authelia; no CORS. JSON bodies are UTF-8.
 
+The server keeps one independent document per plan: `/api/state` is the PwC
+plan (this schema) and `/api/microsoft/state` is the Microsoft DTO plan
+(`DTO.md`, its own `schemaVersion` 1). Both behave as below, with separate
+revisions, history and backups. Linked trips are written by the browser, one
+plan at a time; the server never edits one plan because of the other.
+
 | Request | Response |
 |---|---|
-| `GET /api/state` | `200 { revision, savedAt, savedBy, state }`. Before the first save: `revision: 0`, `savedAt`, `savedBy` and `state` are `null` |
+| `GET /api/state` (or `/api/microsoft/state`) | `200 { revision, savedAt, savedBy, state }`. Before the first save: `revision: 0`, `savedAt`, `savedBy` and `state` are `null` |
 | `PUT /api/state` with `Content-Type: application/json` and `{ baseRevision, state }` | `200 { revision, savedAt, savedBy }`, where `revision = baseRevision + 1` |
 | | `409 { error, revision, savedAt, savedBy, state }` if `baseRevision` isn't the current revision (someone else saved first: show their state, then reapply or discard local edits), or if the stored state has a newer `schemaVersion` than the one sent (reload the page) |
 | | `400` invalid JSON or shape (body must be exactly `{ baseRevision, state }`; `state` an object with an integer `schemaVersion` ≥ 1), `403` cross-site `Origin` / `Sec-Fetch-Site`, `411` no `Content-Length`, `413` body over 1 MiB, `415` wrong content type, `422` `schemaVersion` newer than the server supports |
 | any | `503 { error }` when stored state is unreadable and no backup could be restored, or the state directory isn't writable; `404` unknown path; `405` other methods |
-| `GET /healthz` | `200 { ok: true }` when the state directory is writable and readable, else `503` |
+| `GET /healthz` | `200 { ok: true }` when every plan's state directory is writable and readable, else `503` |
 
 Error bodies are always `{ error: string, ... }`.
 
