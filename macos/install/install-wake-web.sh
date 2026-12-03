@@ -106,6 +106,7 @@ mkdir -p /usr/local/libexec /usr/local/bin
 sudo -u "$account" sh -c "[ -e $home/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -C wake-web@no-face -f $home/id_ed25519"
 # Read as the account (root must not follow a link it planted); publish the
 # public half where the admin can read it without sudo.
+# shellcheck disable=SC2024  # root writes the copy into its own temp dir
 sudo -u "$account" cat "$home/id_ed25519.pub" > "$work/id_ed25519.pub"
 install -o root -g wheel -m 0644 "$work/id_ed25519.pub" "$share/id_ed25519.pub"
 
