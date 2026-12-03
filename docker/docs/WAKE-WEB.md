@@ -50,8 +50,8 @@ changes, and no Caddy.
 
 ## Failover
 
-The PWA is served by calcifer. The app's service worker caches it, and its
-`/api/health` reports `WAKE_WEB_FALLBACK_URL`. When calcifer's API stops
+The PWA is served by calcifer. The app's service worker caches its shell, and
+`/api/config` reports `WAKE_WEB_FALLBACK_URL`. When calcifer's API stops
 answering, the PWA switches to the No-Face URL, whose CORS allows
 `https://wake.danteb.com` (`--allowed-origin`). This only works while the
 iPhone is on the tailnet, which is why the fallback needs no login: Tailscale

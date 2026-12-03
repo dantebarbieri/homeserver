@@ -85,8 +85,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 curl -fsSL --proto '=https' "$url" -o "$work/wake-web.tar.gz"
 tar -xzf "$work/wake-web.tar.gz" -C "$work"
-new="$(find "$work" -type f -name wake-web -perm -u+x | head -n 1)"
-[[ -n "$new" ]] || { echo "No wake-web binary in the release." >&2; exit 1; }
+new="$work/wake-web-aarch64-apple-darwin/wake-web"
+[[ -f "$new" && -x "$new" ]] || { echo "No wake-web binary at ${new#"$work"/} in the release." >&2; exit 1; }
 
 # Root-owned directories only; files inside $home are written by the account.
 install -d -o "$account" -g wheel -m 0700 "$home"
