@@ -126,17 +126,28 @@ function trips() {
     if (!groups.has(y)) groups.set(y, []);
     groups.get(y).push(t);
   }
+  // Past years start collapsed; keep any the user opened across re-renders.
+  const opened = new Set([...$("vacations").querySelectorAll("details.year[open]")].map(d => d.dataset.year));
+  const thisYear = day.slice(0, 4);
   $("vacations").innerHTML = [...groups].map(([y, list]) => {
     const total = result.years.find(r => String(r.year) === y)?.totalHours;
-    return `<h3 class="group">${e(y)}<span>${total == null ? "" : `${hours(total)} in ${e(y)}`}</span></h3>` + list.map(t => {
+    const sum = total == null ? "" : `${hours(total)} in ${e(y)}`;
+    let warned = false;
+    const rows = list.map(t => {
       const name = t.label || "Trip";
       const tag = t.when === "past" ? "Taken" : t.when === "now" ? "Underway" : title(t.status);
       const split = Object.keys(t.years).length > 1 ? Object.entries(t.years).map(([yy, h]) => `${hours(h)} in ${yy}`).join(" · ")
         : `${t.workdays} ${t.workdays === 1 ? "workday" : "workdays"}`;
+      const notes = tripWarnings(result.warnings, t.id);
+      if (notes.length) warned = true;
       return row(`<strong>${e(name)}</strong><span class="secondary">${dateSpan(t.start, t.end)}</span><span class="tag">${tag}</span>${t.linkId ? ` <span class="tag" title="Also on ${PARTNER}">Linked</span>` : ""}`,
         `<strong>${hours(t.hours)}</strong><span class="secondary">${e(split)}</span>`, editButton("vacations", byId.get(t.id), name))
-        + tripWarnings(result.warnings, t.id).map(warning).join("");
+        + notes.map(warning).join("");
     }).join("");
+    if (y >= thisYear) return `<h3 class="group">${e(y)}<span>${sum}</span></h3>` + rows;
+    const open = opened.has(y) || warned || list.some(t => t.when !== "past");
+    const count = `${list.length} ${list.length === 1 ? "trip" : "trips"}`;
+    return `<details class="year" data-year="${e(y)}"${open ? " open" : ""}><summary><h3>${e(y)}</h3><span>${sum ? `${sum} · ` : ""}${count}</span></summary>${rows}</details>`;
   }).join("") || empty(`No trips yet. Add past trips back to ${dateLabel(state.settings.hireDate)} to see your history.`);
 }
 const policyNames = { legacy:"Accrued PTO", mixed:"DTO from Jan 16", dto:"DTO" };
