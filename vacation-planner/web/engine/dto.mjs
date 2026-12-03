@@ -23,16 +23,16 @@ export function defaultTiers() {
   return [[0, 120], [6, 160], [12, 200], [18, 240]].map(([afterYears, hoursPerYear]) => ({ id: newId("tier"), afterYears, hoursPerYear }));
 }
 
-// Estimated US Microsoft holidays: the ten on holidays.microsoft.com, with
-// weekend rules inferred from it (Saturday -> Friday, Sunday -> Monday; the
-// Christmas pair shifts together). Juneteenth is not a Microsoft holiday.
+// Estimated US Microsoft holidays: the ten on holidays.microsoft.com, with the
+// weekend rules Microsoft has used (Saturday -> Friday, Sunday -> Monday). The
+// Christmas pair follows the 2022, 2023 and 2027 calendars; see DTO.md.
+// Juneteenth is not a Microsoft holiday.
 export function dtoHolidayTemplate(year) {
-  const christmas = makeDate(year, 12, 25);
-  const day = weekday(christmas);
-  const [eve, xmas] = day === 6 ? [makeDate(year, 12, 23), makeDate(year, 12, 24)]
-    : day === 7 ? [makeDate(year, 12, 23), makeDate(year, 12, 26)]
-      : day === 1 ? [makeDate(year, 12, 22), christmas]
-        : [makeDate(year, 12, 24), christmas];
+  const day = weekday(makeDate(year, 12, 25));
+  const [eveDay, eveName, xmasDay] = day === 6 ? [24, "Christmas Eve", 27]
+    : day === 7 ? [23, "Christmas Eve", 26]
+      : day === 1 ? [26, "Day after Christmas", 25]
+        : [24, "Christmas Eve", 25];
   const thanksgiving = nthWeekday(year, 11, 4, 4);
   const named = [
     [observed(makeDate(year, 1, 1)), "New Year's Day"],
@@ -44,8 +44,8 @@ export function dtoHolidayTemplate(year) {
     [nthWeekday(year, 9, 1, 1), "Labor Day"],
     [thanksgiving, "Thanksgiving Day"],
     [addDays(thanksgiving, 1), "Day after Thanksgiving"],
-    [eve, "Christmas Eve"],
-    [xmas, "Christmas Day"],
+    [makeDate(year, 12, eveDay), eveName],
+    [makeDate(year, 12, xmasDay), "Christmas Day"],
   ];
   const seen = new Set();
   return named
