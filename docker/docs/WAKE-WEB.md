@@ -148,9 +148,9 @@ which covers that. If the snippet ever drops below 180 s, lower
 In the BMC web UI (`https://ipmi.danteb.com`), go to Settings → User
 Management. Add a user `wake` with privilege **Operator** on LAN channel 1 and a
 random 16-character password (the BMC's limit is 16 bytes). Operator can power
-on but can't change BMC settings or users. It's used only by No-Face, and wake
-must open the session at that level (`ipmitool -L OPERATOR`), because ipmitool
-asks for ADMINISTRATOR by default.
+on but can't change BMC settings or users. It's used only by No-Face. ipmitool
+asks for ADMINISTRATOR by default, so wake (v0.3.1 and later) passes
+`-L OPERATOR`; `WAKE_IPMI_PRIVILEGE` overrides it.
 
 ### 5. No-Face: fallback
 
@@ -198,7 +198,7 @@ address:
 Notes:
 
 - The forced commands match wake's
-  [`src/presets.rs` at v0.3.0](https://github.com/dantebarbieri/wake/blob/v0.3.0/src/presets.rs)
+  [`src/presets.rs` at v0.3.1](https://github.com/dantebarbieri/wake/blob/v0.3.1/src/presets.rs)
   exactly. If a later wake changes one, update the line.
 - wake pins its built-in host keys in a temporary `known_hosts`, so no
   `known_hosts` setup is needed. It writes that file to calcifer's

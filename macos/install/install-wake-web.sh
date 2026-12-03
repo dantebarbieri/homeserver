@@ -86,8 +86,14 @@ sudo -u "$account" /opt/homebrew/bin/ipmitool -V >/dev/null
 # Check the download before anything is replaced.
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-curl -fsSL --proto '=https' "$url" -o "$work/wake-web.tar.gz"
-tar -xzf "$work/wake-web.tar.gz" -C "$work"
+tarball="$work/${url##*/}"
+curl -fsSL --proto '=https' "$url" -o "$tarball"
+curl -fsSL --proto '=https' "$url.sha256" -o "$tarball.sha256"
+(cd "$work" && shasum -a 256 -c "${tarball##*/}.sha256" >/dev/null) || {
+    echo "The wake-web download doesn't match its published checksum." >&2
+    exit 1
+}
+tar -xzf "$tarball" -C "$work"
 new="$work/wake-web-aarch64-apple-darwin/wake-web"
 [[ -f "$new" && -x "$new" ]] || { echo "No wake-web binary at ${new#"$work"/} in the release." >&2; exit 1; }
 
