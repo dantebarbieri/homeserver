@@ -30,7 +30,8 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
-    path = [ pkgs.openssh ];
+    # wake reads this machine's own uptime with `sh -c`, found through PATH.
+    path = [ pkgs.openssh pkgs.bash ];
     environment = {
       # 0.0.0.0 because br-wake-web only exists once Docker starts; the
       # firewall rule above is what limits who can connect.
