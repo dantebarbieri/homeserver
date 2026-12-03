@@ -303,8 +303,9 @@ No-Face recovery routes.
   (only a URI SAN) can never pass, or skips verification entirely
   (`https+insecure://`). It cannot pin a certificate (`ipn/ipnlocal/serve.go`
   in 1.104.7 sets only `InsecureSkipVerify`), so a Serve URL would stop anyone
-  checking that the page really comes from the modem. No-Face has no Serve
-  config. Use the [verified NPM portal](../docker/docs/DEVICE-ADMIN.md) or,
+  checking that the page really comes from the modem. The only Serve config on
+  No-Face is [wake-web's](#wake-from-my-iphone-even-with-the-server-down), on
+  its own loopback service. Use the [verified NPM portal](../docker/docs/DEVICE-ADMIN.md) or,
   for direct recovery, check the device certificate fingerprint.
 - `/usr/local/bin/wake` is the `aarch64-apple-darwin` release of
   [dantebarbieri/wake](https://github.com/dantebarbieri/wake), installed by
@@ -318,6 +319,44 @@ No-Face recovery routes.
   disconnected and the PC was on Wi-Fi (`.190`), so a magic packet could not
   wake it. No-Face itself can only be woken from sleep (never from shutdown),
   and `pmset` has `sleep 0`, so its preset mostly reports status.
+
+## Wake from my iPhone, even with the server down
+
+**Intent** (*Dante*, 2026-12-02): "a wake pwa for my iphone so i can remotely
+check status and issue wakes without needing to ssh first", behind Authelia
+"since we dont want anyone public to be waking my devices", with No-Face as
+the fallback when calcifer is down. *Dante* chose Tailscale for the
+fallback (no public exposure, no new port forwards), a separate BMC
+operator account for No-Face's power-on, and the same sleep targets as the
+`wake` CLI.
+
+**Current** ([full design](../docker/docs/WAKE-WEB.md))
+
+- `/usr/local/bin/wake-web` is the `aarch64-apple-darwin` release of
+  [dantebarbieri/wake-web](https://github.com/dantebarbieri/wake-web), run by
+  the LaunchDaemon `com.danteb.wake-web` as the hidden, non-SSH account
+  `_wakeweb` through [`wake-web/wake-web-run.sh`](wake-web/wake-web-run.sh).
+  It listens on `127.0.0.1:8787` only. Installed and updated by rerunning
+  [`install/install-wake-web.sh`](install/install-wake-web.sh); there is no
+  auto-update yet.
+- Tailscale Serve publishes it at `https://no-face.<tailnet>.ts.net`
+  (tailnet only, never Funnel). This is No-Face's only Serve config; the
+  modem decision above is unaffected. Serve adds `Tailscale-User-Login`, which
+  wake-web requires (`--require-remote-user`), and wake-web's CORS allows
+  `https://wake.danteb.com` so the PWA can fail over to it.
+- Accepted risk (agent): any local account can reach the loopback port and
+  set that header, so a compromised `_studio` could wake or sleep machines,
+  never more. A Unix-socket listener readable only by `tailscaled` would close
+  this if wake-web adds one.
+- `/etc/wake-web/env` (`_wakeweb`, 0400) holds `WAKE_IPMI_USER` and
+  `IPMI_PASSWORD` for the BMC's operator-privilege account (*Dante*), used
+  only to power calcifer on. Homebrew `ipmitool` and its dependencies carry
+  `_wakeweb` runtime ACLs like `_studio`'s; rerun the installer after
+  `brew upgrade`.
+- `/var/lib/wake-web/id_ed25519` is No-Face's own sleep/uptime key. Its public
+  half sits only on the targets, restricted to `from="192.168.50.80"`.
+- Without calcifer, `*.home.arpa` doesn't resolve. Sleep and uptime need
+  wake-web to fall back to its presets' IPs; magic packets and IPMI don't.
 
 ## Offload speech-to-text (Whisper)
 
@@ -713,6 +752,7 @@ keeping storage, databases, *arr apps, DNS, NPM and auth on the server.
 | `macos/install/` | `install-tdarr-node.sh` installs or updates the Studio's Tdarr node and is safe to rerun: it checks and builds everything before replacing anything, builds the launcher only when missing, and has the worker write its own files, so root never writes inside the worker's tree (Linux-tested only so far). The other installers are historical one-time scripts from 2026-11-13, not ready-to-rerun provisioning: their staging inputs and comparison models were removed; reusable sources are in `macos/` and `macos/ai/` |
 | `macos/checks/` | Isolation checks: worker boundaries, share access, Tdarr node authentication |
 | `macos/install/install-tailscale.sh` | Tailscale installer (`wake` has its own installer in [dantebarbieri/wake](https://github.com/dantebarbieri/wake)) |
+| `macos/install/install-wake-web.sh`, `macos/wake-web/` | wake-web fallback installer, LaunchDaemon and wrapper |
 | `macos/ai/` | Whisper adapter, Ollama and Whisper plists, `_bazarr` sshd drop-in and provisioning script, comparison/review helpers, model evaluation and `COMPARISON.md` findings |
 | `docker/compose.studio.yml` | Server Samba share and relays (opt-in profile `studio-transfer`) |
 | `docker/compose.ai.yml`, `docker/dockerfiles/studio-whisper-tunnel/` | Bazarr's SSH forward to the Studio's Whisper adapter |
@@ -730,6 +770,7 @@ keeping storage, databases, *arr apps, DNS, NPM and auth on the server.
 | Maintenance forwarding account | `_arrmaint`, `/etc/ssh/sshd_config.d/003-arr-maint-forwarding.conf`, `/etc/ssh/arr-maint-forwarding-keys`, membership in `com.apple.access_ssh` | [Transport removal](ai/README.md#ollama-transport) |
 | Tailscale | `com.tailscale.tailscaled`, `/usr/local/bin/tailscaled`, state in `/Library/Tailscale/`; Homebrew `tailscale` | `sudo tailscale logout`, `sudo tailscaled uninstall-system-daemon`, `brew uninstall tailscale`, delete the machine in the admin console |
 | wake | `/usr/local/bin/wake`, `com.danteb.wake-update` (`/Library/LaunchDaemons/com.danteb.wake-update.plist`), `/var/log/wake-update.log` | `curl -fsSL https://raw.githubusercontent.com/dantebarbieri/wake/main/install/install.sh \| sudo sh -s -- --uninstall` |
+| wake-web (not yet installed) | `/usr/local/bin/wake-web`, `/usr/local/libexec/wake-web-run`, `com.danteb.wake-web`, `/var/log/wake-web/`, `/etc/wake-web/env` (BMC credentials), `/var/lib/wake-web/` (SSH key), account `_wakeweb`, its ACLs on Homebrew `ipmitool`, the Tailscale Serve config | `sudo bash macos/install/install-wake-web.sh --uninstall`, then the steps it prints; delete the BMC operator account and the key's lines on the targets |
 | Tunnel and mounts | `com.danteb.studio-transfer`; mounts under `/private/var/lib/studio-worker/mounts/` | Unmount, `bootout`, delete the plist |
 | Native Tdarr node (production TV encoder since 2026-11-22; auto-resumes) | `com.danteb.studio-tdarr` (plist in `/Library/LaunchDaemons`), the launcher and session script `/Library/PrivilegedHelperTools/com.danteb.studio-tdarr-{launcher,session}`, `/var/log/studio-tdarr`, worker `tdarr/` (node, `Custom/` modules and any `Custom.superseded.*` the installer moved aside), the launcher's Full Disk Access entry in System Settings | `sudo bash macos/install/install-tdarr-node.sh --stop` boots it out, disables it, waits up to a minute for the node, its encoders and any share probe to exit and lists whatever is left (exit 3). To remove it, delete those files (`Custom.superseded.*` is root-owned and needs `sudo`) and the launcher's Full Disk Access entry; optionally `sudo launchctl enable system/com.danteb.studio-tdarr` to clear the disabled flag |
 | Isolated Tdarr lab (removed 2026-11-13) | `/Library/LaunchDaemons/com.danteb.tdarr-lab-node.plist`, `/Library/LaunchDaemons/com.danteb.tdarr-lab-mount-media.plist`, `/Library/LaunchDaemons/com.danteb.tdarr-lab-mount-cache.plist`; `/var/lib/studio-worker/tdarr-lab-SfSmBI8k`; `/var/log/tdarr-lab-SfSmBI8k` | Removed after explicit authorization. Preflight found regular files/directories only, no symlinks or special files; post-check confirmed all five targets absent |

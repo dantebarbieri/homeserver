@@ -443,6 +443,11 @@
         siteMonitor: https://chasex.danteb.com
         server: my-docker
         container: server-atlas
+    - Wake:
+        icon: mdi-power
+        href: https://wake.danteb.com
+        description: Wake, Sleep & Uptime (native service)
+        siteMonitor: https://wake.danteb.com
     - Grafana:
         icon: grafana.svg
         href: https://grafana.danteb.com

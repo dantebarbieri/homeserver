@@ -21,6 +21,7 @@ services:
     networks:
       - proxy
       - npm-internal
+      - wake-web
     volumes:
       - ${DATA}/nginxproxymanager/data:/data
       - ${DATA}/nginxproxymanager/letsencrypt:/etc/letsencrypt
@@ -114,3 +115,13 @@ networks:
         - subnet: fd2b:92df:1a5b:22::/64
   npm-internal:
   proxy:
+  # NPM's only route to the native wake-web service (nixos/modules/wake-web.nix),
+  # which needs host networking for Wake-on-LAN broadcasts. The host firewall
+  # opens port 8787 on this bridge alone; NPM forwards to its gateway.
+  wake-web:
+    driver_opts:
+      com.docker.network.bridge.name: br-wake-web
+    ipam:
+      config:
+        - subnet: 10.253.240.48/29
+          gateway: 10.253.240.49

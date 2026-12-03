@@ -54,6 +54,13 @@ class HealthCleanupTests(unittest.TestCase):
                     inherit (c.systemd.services.tailscaled) wantedBy after requires;
                     setScript = c.systemd.services.tailscaled-set.script;
                   };
+                  wakeWeb = {
+                    inherit (c.systemd.services.wake-web) environment;
+                    inherit (c.systemd.services.wake-web.serviceConfig)
+                      User CapabilityBoundingSet;
+                    globalTcp = c.networking.firewall.allowedTCPPorts;
+                    bridgeTcp = c.networking.firewall.interfaces."br-wake-web".allowedTCPPorts;
+                  };
                   socketConsumerUnit = {
                     inherit (c.systemd.services.docker-socket-consumers)
                       wantedBy after requires partOf serviceConfig unitConfig;
@@ -203,6 +210,17 @@ class HealthCleanupTests(unittest.TestCase):
         # These must reach the generated service even with interactive login.
         for flag in ("--accept-dns=false", "--accept-routes=false", "--ssh=false"):
             self.assertIn(flag, shlex.split(tailscale["setScript"]))
+
+    def test_wake_web_is_reachable_only_through_npm_and_authelia(self):
+        wake = self.config["wakeWeb"]
+        # Host-networked for WoL, so the firewall is the only thing keeping the
+        # LAN and tailnet from bypassing NPM's Authelia gate.
+        self.assertNotIn(8787, wake["globalTcp"])
+        self.assertEqual(wake["bridgeTcp"], [8787])
+        self.assertEqual(wake["environment"]["WAKE_WEB_REQUIRE_REMOTE_USER"], "true")
+        self.assertEqual(wake["environment"]["WAKE_WEB_INSTANCE"], "calcifer")
+        self.assertEqual(wake["User"], "wake-web")
+        self.assertEqual(wake["CapabilityBoundingSet"], "")
 
     def test_home_manager_owns_personal_shell_and_git(self):
         home = self.config["home"]

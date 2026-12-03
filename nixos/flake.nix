@@ -22,6 +22,12 @@
       url = "github:dantebarbieri/wake";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # wake.danteb.com PWA + API built on the `wake` crate (modules/wake-web.nix);
+    # the Mac Studio runs the release binary as the tailnet fallback.
+    wake-web = {
+      url = "github:dantebarbieri/wake-web";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
