@@ -353,10 +353,13 @@ operator account for No-Face's power-on, and the same sleep targets as the
   only to power calcifer on. Homebrew `ipmitool` and its dependencies carry
   `_wakeweb` runtime ACLs like `_studio`'s; rerun the installer after
   `brew upgrade`.
-- `/var/lib/wake-web/id_ed25519` is No-Face's own sleep/uptime key. Its public
-  half sits only on the targets, restricted to `from="192.168.50.80"`.
-- Without calcifer, `*.home.arpa` doesn't resolve. Sleep and uptime need
-  wake-web to fall back to its presets' IPs; magic packets and IPMI don't.
+- `/var/lib/wake-web/id_ed25519` is No-Face's own sleep/uptime key. It has no
+  passphrase because wake runs SSH with `BatchMode=yes`. Its public half sits
+  only on the targets, restricted to `from="192.168.50.80"`. `TMPDIR` points
+  at the same 0700 directory, so wake's temporary pinned `known_hosts` stays
+  out of the shared `/tmp`.
+- Without calcifer, `*.home.arpa` doesn't resolve; wake (v0.2.0+) then uses
+  the preset's LAN IP and keeps `HostKeyAlias`.
 
 ## Offload speech-to-text (Whisper)
 

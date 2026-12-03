@@ -64,9 +64,8 @@ What still works with calcifer down:
   fallback.
 - **Waking totoro/jiji**: magic packets don't need DNS.
 - **Sleep and uptime**: these SSH to `*.home.arpa`, which only calcifer's
-  AdGuard resolves. They work only if wake-web falls back to its presets' IP
-  addresses (requested from the app). Otherwise they report unreachable
-  until calcifer is back.
+  AdGuard resolves. Since wake v0.2.0 the library then falls back to the
+  preset's LAN IP and keeps `HostKeyAlias`, so both keep working.
 
 If the phone opens `wake.danteb.com` fresh, without a cached PWA, while
 calcifer is down, nothing loads. Open the No-Face URL directly instead; it
@@ -173,9 +172,12 @@ lists every piece.
 
 ### 6. Target accounts
 
-Each instance has its own key, and private keys never leave their host. Add
-the public keys with restrictions. Sleep needs a shell command, so totoro and
-jiji can only restrict the source address:
+Each instance has its own passphrase-less key (wake runs SSH with
+`BatchMode=yes`, so it can't prompt), and private keys never leave their host.
+Every machine either instance checks or sleeps must authorize both keys, or
+that machine shows uptime as unknown. Add the public keys with restrictions.
+Sleep needs a shell command, so totoro and jiji can only restrict the source
+address:
 
 | Target | File | Line |
 |---|---|---|
@@ -186,8 +188,12 @@ jiji can only restrict the source address:
 
 Notes:
 
-- Copy each forced command exactly from wake's `src/presets.rs`. If wake
-  changes a command, update the line.
+- The forced commands match wake's
+  [`src/presets.rs` at v0.2.0](https://github.com/dantebarbieri/wake/blob/v0.2.0/src/presets.rs)
+  exactly. If a later wake changes one, update the line.
+- wake pins its built-in host keys in a temporary `known_hosts`, so no
+  `known_hosts` setup is needed. It writes that file to calcifer's
+  `PrivateTmp` and to No-Face's private `TMPDIR`.
 - `restrict` disables forwarding and PTYs, and wake uses `-T`.
 - The calcifer line goes in Nix, like every other key there, once the No-Face
   key exists.

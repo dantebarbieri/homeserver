@@ -20,6 +20,9 @@
         <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>HOME</key>
         <string>/var/lib/wake-web</string>
+        <!-- wake writes its pinned known_hosts here; keep it out of /tmp. -->
+        <key>TMPDIR</key>
+        <string>/var/lib/wake-web/</string>
     </dict>
     <key>WorkingDirectory</key>
     <string>/var/lib/wake-web</string>
