@@ -62,7 +62,8 @@ class ServerSetupTests(unittest.TestCase):
         aliases = yaml.safe_load(text)["aliases"]
         self.assertEqual(aliases["austin"], ["mvtp austin --unsafe"])
         self.assertEqual(aliases["cities"], ["mv list"])
-        self.assertEqual(set(aliases), set(CONFIG["worlds"]) | {"cities"})
+        self.assertEqual(aliases["places"], ["help places $1"])
+        self.assertEqual(set(aliases), set(CONFIG["worlds"]) | {"cities", "places"})
 
     def test_server_commands_border_every_area_and_spawn_new_players_home(self):
         with tempfile.TemporaryDirectory() as saves:
@@ -148,11 +149,15 @@ class PlaceTests(unittest.TestCase):
             saves = Path(tmp)
             self.world(saves)
             private = saves / "places.json"
-            private.write_text(json.dumps({"capetown": {"home": {"at": [1 - 3.5 / 32, 5.5 / 32]}}}))
-            config = {"worlds": {"capetown": {"places": {"far": {"at": [5, 5]}}}}, "first_spawn": "capetown"}
+            private.write_text(json.dumps({"capetown": {"home": {"at": [1 - 3.5 / 32, 5.5 / 32], "label": "Home"}}}))
+            config = {"worlds": {"capetown": {"alias": "Cape Town", "places": {"far": {"at": [5, 5]}}}},
+                      "first_spawn": "capetown"}
             aliases = yaml.safe_load(cities.commands_yml(config, saves, private))["aliases"]
-            self.assertEqual(aliases["home"], ["mvtp e:capetown:5.5,-11,3.5:0:180 --unsafe"])
+            # A place brings everyone online along.
+            self.assertEqual(aliases["home"], ["mvtp @a e:capetown:5.5,-11,3.5:0:180 --unsafe"])
             self.assertNotIn("far", aliases)  # outside every area
+            topic = yaml.safe_load(cities.help_yml(config, saves, private))["general-topics"]["places"]
+            self.assertEqual(topic["fullText"].splitlines()[1:], ["&6Cape Town: &e/capetown", "  &e/home &fHome"])
             private.write_text(json.dumps({"capetown": {"capetown": {"at": [0.5, 0.5]}}}))
             with self.assertRaises(SystemExit):
                 cities.commands_yml(config, saves, private)

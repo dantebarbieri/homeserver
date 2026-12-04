@@ -69,8 +69,9 @@ for w; do
     cp -a "$pack" /data/cities/datapacks/arnis_tall
 done
 python3 /cities/cities.py commands-yml --saves /import --places /import/places.json > /data/commands.yml
+python3 /cities/cities.py help-yml --saves /import --places /import/places.json 2>/dev/null > /data/help.yml
 python3 /cities/cities.py server-commands --saves /import "$@" > /data/cities-setup.rcon
-chown -R 1000:1000 /data/cities /data/commands.yml /data/cities-setup.rcon "${@/#//data/}"
+chown -R 1000:1000 /data/cities /data/commands.yml /data/help.yml /data/cities-setup.rcon "${@/#//data/}"
 EOF
 
 docker compose up -d "$SERVICE"

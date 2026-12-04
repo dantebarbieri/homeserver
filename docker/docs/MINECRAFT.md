@@ -139,11 +139,17 @@ through Monterey and Carmel down the Big Sur coast to McWay Falls). New players 
   `/aquarium` (Monterey Bay Aquarium), `/loverspoint`, `/pebblebeach`, `/lonecypress`,
   `/carmel`, `/pointlobos`, `/bixby` (Bixby Creek Bridge), `/pointsur` (the
   lighthouse), `/bigsur` (Pfeiffer Big Sur State Park), `/mcway` (McWay Falls, Julia
-  Pfeiffer Burns State Park), `/aptos`. They are `places` in `cities.json`, as latitude and longitude.
+  Pfeiffer Burns State Park), `/aptos`. They are `places` in `cities.json`, as
+  latitude and longitude, with a `label`. A place shortcut takes **everyone
+  online** to the same spot (`/mvtp @a e:... --unsafe`), so a tour stays
+  together; a city command moves only you.
+- `/places [page]` lists every city and place shortcut, including private ones,
+  through a Bukkit help topic in the generated `/data/help.yml`.
 
 Private places, such as homes, stay out of this public repository: they go in
 `/srv/docker/data/minecraft-cities/worlds/places.json`, keyed by world, in the
-same form (`{"austin": {"dantehome": {"at": [lat, lon]}}}`). After editing it,
+same form (`{"austin": {"dantehome": {"at": [lat, lon], "label": "Dante's home"}}}`).
+Avoid `&` in labels: Bukkit reads it as a colour code. After editing it,
 `minecraft-cities/install-worlds.sh /srv/docker/data/minecraft-cities/worlds`
 (no world names) rewrites the shortcuts and restarts the server. The height
 comes from the generated world, so a place outside every area is left out.
@@ -172,7 +178,7 @@ minecraft-cities/install-worlds.sh /srv/docker/data/minecraft-cities/worlds aust
 
 `install-worlds.sh` verifies the map ids, replaces the named worlds (anything
 built in them is lost), copies their maps and datapack into the lobby, writes
-`commands.yml` with the travel shortcuts and imports each world over RCON with
+`commands.yml` with the travel shortcuts and `help.yml` with `/places`, and imports each world over RCON with
 its settings and a border around its areas. The server restarts once.
 
 ### Client
