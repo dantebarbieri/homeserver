@@ -4,7 +4,7 @@
 database_path: "{datadir}/data.sqlite"
 render_distance: 1024
 distant_generation_enabled: true
-full_data_request_concurrency_limit: 20
+client_lod_request_concurrency_limit: 20
 real_time_updates_enabled: true
 real_time_update_radius: 128
 login_data_sync_enabled: true
@@ -48,4 +48,4 @@ scheduler_threads: 3
 
 check_for_updates: false
 
-config_version: 10
+config_version: 12
