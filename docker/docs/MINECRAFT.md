@@ -135,9 +135,11 @@ through Monterey and Carmel down the Big Sur coast to McWay Falls). New players 
 - Place shortcuts land on top of a named spot: `/capitol` (south lawn, facing the
   Capitol), `/hmns` (Houston Museum of Natural Science), `/medicalcenter`,
   `/zachry`, `/b42` (Microsoft Building 42), `/tablemountain`, `/robbenisland`,
-  `/capepoint`, `/stellenbosch`, `/aquarium` (Monterey Bay Aquarium), `/pebblebeach`,
-  `/carmel`, `/pointlobos`, `/bixby` (Bixby Creek Bridge), `/bigsur` (Pfeiffer Big
-  Sur), `/mcway` (McWay Falls), `/aptos`. They are `places` in `cities.json`, as latitude and longitude.
+  `/capepoint`, `/stellenbosch`, `/wharf` (Monterey's Old Fisherman's Wharf),
+  `/aquarium` (Monterey Bay Aquarium), `/loverspoint`, `/pebblebeach`, `/lonecypress`,
+  `/carmel`, `/pointlobos`, `/bixby` (Bixby Creek Bridge), `/pointsur` (the
+  lighthouse), `/bigsur` (Pfeiffer Big Sur State Park), `/mcway` (McWay Falls, Julia
+  Pfeiffer Burns State Park), `/aptos`. They are `places` in `cities.json`, as latitude and longitude.
 
 Private places, such as homes, stay out of this public repository: they go in
 `/srv/docker/data/minecraft-cities/worlds/places.json`, keyed by world, in the
