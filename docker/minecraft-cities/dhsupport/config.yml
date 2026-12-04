@@ -43,8 +43,9 @@ update_events:
   - org.bukkit.event.block.BlockPistonRetractEvent
   - org.bukkit.event.world.StructureGrowEvent
 
-# Leaves CPU and memory for the game on an 8-CPU, 6 GB heap server.
-scheduler_threads: 3
+# Leaves 2 of the server's 8 CPUs for the game. A `dhs pregen` job holds one of
+# these threads while it runs, so run one job at a time (pregen-lods.sh).
+scheduler_threads: 6
 
 check_for_updates: false
 
