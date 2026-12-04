@@ -92,11 +92,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796335316,
-        "narHash": "sha256-H7qXeU98urbrXA9C4Qbp4aSmm2H91MzQM6ZqeEh7muk=",
+        "lastModified": 1796342360,
+        "narHash": "sha256-KwXzLxg3mFkx5dTDHu+wH4/WA+/zUtYVey+s6olofgA=",
         "owner": "dantebarbieri",
         "repo": "wake-web",
-        "rev": "ce74e313a887423ac56b17ce9020d709b54a352a",
+        "rev": "76b171e8b07bb6b15aa3899dc3ad2ff578244011",
         "type": "github"
       },
       "original": {
