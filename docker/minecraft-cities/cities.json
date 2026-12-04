@@ -3,7 +3,7 @@
   "first_spawn": "austin",
   "worlds": {
     "seattle": {
-      "places": {"b42": {"at": [47.63888, -122.13306]}},
+      "places": {"b42": {"at": [47.63888, -122.13306], "label": "Microsoft Building 42"}},
       "alias": "Seattle",
       "map_id_block": 1,
       "spawn": [47.6423, -122.1368],
@@ -14,7 +14,7 @@
       ]
     },
     "austin": {
-      "places": {"capitol": {"at": [30.2730, -97.7404], "facing": "north"}},
+      "places": {"capitol": {"at": [30.2730, -97.7404], "label": "Texas Capitol", "facing": "north"}},
       "alias": "Austin",
       "map_id_block": 2,
       "spawn": [30.2738, -97.7405],
@@ -32,7 +32,7 @@
       ]
     },
     "collegestation": {
-      "places": {"zachry": {"at": [30.62151, -96.34038]}},
+      "places": {"zachry": {"at": [30.62151, -96.34038], "label": "Zachry Engineering Center, TAMU"}},
       "alias": "College Station",
       "map_id_block": 4,
       "spawn": [30.6152, -96.3408],
@@ -42,8 +42,8 @@
     },
     "houston": {
       "places": {
-        "hmns": {"at": [29.7219, -95.3896]},
-        "medicalcenter": {"at": [29.7070, -95.4000]}
+        "hmns": {"at": [29.7219, -95.3896], "label": "Houston Museum of Natural Science"},
+        "medicalcenter": {"at": [29.7070, -95.4000], "label": "Texas Medical Center"}
       },
       "alias": "Houston",
       "map_id_block": 6,
@@ -54,10 +54,10 @@
     },
     "capetown": {
       "places": {
-        "tablemountain": {"at": [-33.9575, 18.4033]},
-        "robbenisland": {"at": [-33.8070, 18.3710]},
-        "capepoint": {"at": [-34.3568, 18.4970]},
-        "stellenbosch": {"at": [-33.9380, 18.8610]}
+        "tablemountain": {"at": [-33.9575, 18.4033], "label": "Table Mountain"},
+        "robbenisland": {"at": [-33.8070, 18.3710], "label": "Robben Island"},
+        "capepoint": {"at": [-34.3568, 18.4970], "label": "Cape Point"},
+        "stellenbosch": {"at": [-33.9380, 18.8610], "label": "Stellenbosch"}
       },
       "alias": "Cape Town",
       "map_id_block": 5,
@@ -75,18 +75,18 @@
     },
     "monterey": {
       "places": {
-        "wharf": {"at": [36.6045, -121.8930]},
-        "aquarium": {"at": [36.6177, -121.9010]},
-        "loverspoint": {"at": [36.6258, -121.9163]},
-        "pebblebeach": {"at": [36.5683, -121.9497]},
-        "lonecypress": {"at": [36.5695, -121.9652]},
-        "carmel": {"at": [36.5552, -121.9233]},
-        "pointlobos": {"at": [36.5147, -121.9428]},
-        "bixby": {"at": [36.3716, -121.9019]},
-        "pointsur": {"at": [36.3064, -121.9015]},
-        "bigsur": {"at": [36.2533, -121.7833]},
-        "mcway": {"at": [36.1578, -121.6724]},
-        "aptos": {"at": [36.9779, -121.9014]}
+        "wharf": {"at": [36.6045, -121.8930], "label": "Old Fisherman's Wharf"},
+        "aquarium": {"at": [36.6177, -121.9010], "label": "Monterey Bay Aquarium"},
+        "loverspoint": {"at": [36.6258, -121.9163], "label": "Lovers Point"},
+        "pebblebeach": {"at": [36.5683, -121.9497], "label": "Pebble Beach"},
+        "lonecypress": {"at": [36.5695, -121.9652], "label": "The Lone Cypress"},
+        "carmel": {"at": [36.5552, -121.9233], "label": "Carmel-by-the-Sea"},
+        "pointlobos": {"at": [36.5147, -121.9428], "label": "Point Lobos"},
+        "bixby": {"at": [36.3716, -121.9019], "label": "Bixby Creek Bridge"},
+        "pointsur": {"at": [36.3064, -121.9015], "label": "Point Sur Lighthouse"},
+        "bigsur": {"at": [36.2533, -121.7833], "label": "Pfeiffer Big Sur State Park"},
+        "mcway": {"at": [36.1578, -121.6724], "label": "McWay Falls, Julia Pfeiffer Burns"},
+        "aptos": {"at": [36.9779, -121.9014], "label": "Aptos Village"}
       },
       "alias": "Monterey",
       "map_id_block": 7,

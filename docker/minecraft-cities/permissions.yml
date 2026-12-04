@@ -2,10 +2,14 @@
 # /data/permissions.yml. Every whitelisted player gets this node, so anyone
 # can move between the cities without being an operator.
 cities.travel:
-  description: Travel between the city worlds with /mvtp, /mvspawn and /<city>.
+  description: Travel between the city worlds with /mvtp, /mvspawn, /<city> and /<place>.
   default: true
   children:
     multiverse.teleport.self.w: true
+    # Place shortcuts (/capitol) bring everyone online: mvtp @a to an exact spot.
+    multiverse.teleport.self.e: true
+    multiverse.teleport.other.e: true
+    minecraft.command.selector: true
     multiverse.core.spawn.self: true
     multiverse.core.list.worlds: true
     multiverse.core.coord: true

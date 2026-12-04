@@ -12,6 +12,7 @@ Standard library only:
   ./cities.py generate --arnis ~/arnis --saves ~/city-worlds seattle capetown
   ./cities.py verify --saves ~/city-worlds
   ./cities.py commands-yml --saves ~/city-worlds --places ~/city-worlds/places.json
+  ./cities.py help-yml --saves ~/city-worlds --places ~/city-worlds/places.json
 """
 
 from __future__ import annotations
@@ -366,7 +367,7 @@ def places(config: dict, private: Path | None = None) -> dict[str, tuple[str, di
             if world not in config["worlds"]:
                 raise SystemExit(f"{private}: unknown world {world}")
             found.update({name: (world, place) for name, place in named.items()})
-    clash = set(found) & (set(config["worlds"]) | {"cities"})
+    clash = set(found) & (set(config["worlds"]) | {"cities", "places"})
     if clash:
         raise SystemExit(f"places named like a world: {', '.join(sorted(clash))}")
     return found
@@ -384,9 +385,23 @@ def place_destination(saves: Path, world: str, place: dict) -> str | None:
     return f"e:{world}:{x + 0.5},{y},{z + 0.5}:0:{FACING[place.get('facing', 'north')]}"
 
 
+def shortcuts(config: dict, saves: Path | None, private: Path | None) -> dict[str, tuple[str, dict, str]]:
+    """Each place that lands on a generated block: name -> (world, place, destination)."""
+    found = {}
+    for name, (world, place) in places(config, private).items() if saves else ():
+        dest = place_destination(saves, world, place)
+        if dest is None:
+            print(f"/{name}: no block at {place['at']} in {world}; left out", file=sys.stderr)
+            continue
+        found[name] = (world, place, dest)
+    return found
+
+
 def commands_yml(config: dict, saves: Path | None = None, private: Path | None = None) -> str:
     """Bukkit command aliases, so /austin works like /mvtp austin and /capitol lands at the Capitol.
 
+    A city takes only the player who asks; a place takes everyone online, so friends
+    touring together arrive at the same spot. /places pages through help.yml.
     --unsafe: Arnis puts the spawn at ground height, which can be inside a building, and
     Multiverse then refuses the trip. Everyone is in creative, so a wall cannot hurt them.
     Places need the generated worlds (saves) to find their blocks; places outside them are left out.
@@ -394,14 +409,23 @@ def commands_yml(config: dict, saves: Path | None = None, private: Path | None =
     lines = ["# Written by install-worlds.sh from cities.json; edits are overwritten.", "aliases:"]
     for name in config["worlds"]:
         lines += [f"  {name}:", f"  - mvtp {name} --unsafe"]
-    lines += ["  cities:", "  - mv list"]
-    for name, (world, place) in places(config, private).items() if saves else ():
-        dest = place_destination(saves, world, place)
-        if dest is None:
-            print(f"/{name}: no block at {place['at']} in {world}; left out", file=sys.stderr)
-            continue
-        lines += [f"  {name}:", f"  - mvtp {dest} --unsafe"]
+    lines += ["  cities:", "  - mv list", "  places:", "  - help places $1"]
+    for name, (_, _, dest) in shortcuts(config, saves, private).items():
+        lines += [f"  {name}:", f"  - mvtp @a {dest} --unsafe"]
     return "\n".join(lines) + "\n"
+
+
+def help_yml(config: dict, saves: Path | None = None, private: Path | None = None) -> str:
+    """Bukkit help.yml with a "places" topic, which /help pages as /places [page]."""
+    found = shortcuts(config, saves, private)
+    text = ["&7A place takes everyone online; a city only you."]
+    for world, w in config["worlds"].items():
+        text.append(f"&6{w['alias']}: &e/{world}")
+        text += [f"  &e/{name} &f{place.get('label', '')}".rstrip()
+                 for name, (in_world, place, _) in found.items() if in_world == world]
+    topic = {"shortText": "Teleport shortcuts: /places [page]", "fullText": "\n".join(text)}
+    return ("# Written by install-worlds.sh from cities.json; edits are overwritten.\n"
+            + json.dumps({"general-topics": {"places": topic}}, indent=2, ensure_ascii=False) + "\n")
 
 
 def world_border(world_dir: Path, margin: int = 32) -> tuple[float, float, int] | None:
@@ -464,6 +488,9 @@ def main(argv: list[str] | None = None) -> None:
     cmd = sub.add_parser("commands-yml", help="print the Bukkit commands.yml with /<world> and /<place> shortcuts")
     cmd.add_argument("--saves", type=Path, help="generated worlds, to find the places in")
     cmd.add_argument("--places", type=Path, help="private places file, used if it exists")
+    hlp = sub.add_parser("help-yml", help="print the Bukkit help.yml that /places pages through")
+    hlp.add_argument("--saves", type=Path, help="generated worlds, to find the places in")
+    hlp.add_argument("--places", type=Path, help="private places file, used if it exists")
     srv = sub.add_parser("server-commands", help="print the RCON commands that set up installed worlds")
     srv.add_argument("worlds", nargs="*")
     srv.add_argument("--saves", type=Path, required=True)
@@ -482,6 +509,8 @@ def main(argv: list[str] | None = None) -> None:
         generate(args, config)
     elif args.command == "commands-yml":
         print(commands_yml(config, args.saves, args.places), end="")
+    elif args.command == "help-yml":
+        print(help_yml(config, args.saves, args.places), end="")
     elif args.command == "server-commands":
         print("\n".join(server_commands(config, args.saves, args.worlds)))
     else:
