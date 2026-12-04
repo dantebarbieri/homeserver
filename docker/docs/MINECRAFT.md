@@ -183,7 +183,15 @@ copied in at every start (`APPLY_EXTRA_FILES` takes a directory, not a file): it
 never generates chunks and rebuilds LODs from the blocks, since
 Arnis's height maps don't fit the tall worlds. LODs are built on demand and
 stored in `plugins/DHSupport/data.sqlite`; `rcon-cli dhs status` shows progress.
-The plugin is pinned by URL because its Modrinth listing stops at 26.2.
+Distant Horizons 3.3 and later speak protocol 16, which only the plugin's 0.15
+development build supports (release 0.14.0 makes clients report "Server is
+outdated"). The jar lives in `/srv/docker/data/minecraft-cities/plugins/`, which
+the server copies into its plugins at every start. To update it, replace the jar
+there with the
+[latest development build](https://gitlab.com/distant-horizons-team/distant-horizons-server-plugin/-/jobs/artifacts/develop/download?job=build),
+delete the old jar from the volume's `plugins/` and recreate the server. Once a
+release supports 26.3 on Modrinth, add `distant-horizons-support` to
+`MODRINTH_PROJECTS` instead.
 
 ### Resources and backups
 
