@@ -125,16 +125,19 @@ update. It replaced RLCraft on December 3, 2026. Creative, peaceful, whitelisted
 Each city is its own world, listed in `docker/minecraft-cities/cities.json`:
 Austin, Houston (Downtown through the Museum District and Medical Center to the
 Galleria), Seattle (Microsoft campus, Bellevue, Lake Washington, downtown),
-College Station, The Woodlands and Cape Town. New players start in Austin
+College Station, The Woodlands, Cape Town and Monterey (Aptos and Day Valley
+through Monterey and Carmel down the Big Sur coast to McWay Falls). New players start in Austin
 (`first_spawn`). Anyone on the whitelist can travel:
 
 - `/cities` lists the worlds; `/austin`, `/houston`, `/seattle`, `/capetown`,
-  `/collegestation`, `/woodlands` go to one (`/mvtp <world> --unsafe`).
+  `/collegestation`, `/woodlands`, `/monterey` go to one (`/mvtp <world> --unsafe`).
 - `/mvspawn` returns to the current city's spawn.
 - Place shortcuts land on top of a named spot: `/capitol` (south lawn, facing the
   Capitol), `/hmns` (Houston Museum of Natural Science), `/medicalcenter`,
   `/zachry`, `/b42` (Microsoft Building 42), `/tablemountain`, `/robbenisland`,
-  `/capepoint`, `/stellenbosch`. They are `places` in `cities.json`, as latitude and longitude.
+  `/capepoint`, `/stellenbosch`, `/aquarium` (Monterey Bay Aquarium), `/pebblebeach`,
+  `/carmel`, `/pointlobos`, `/bixby` (Bixby Creek Bridge), `/bigsur` (Pfeiffer Big
+  Sur), `/mcway` (McWay Falls), `/aptos`. They are `places` in `cities.json`, as latitude and longitude.
 
 Private places, such as homes, stay out of this public repository: they go in
 `/srv/docker/data/minecraft-cities/worlds/places.json`, keyed by world, in the

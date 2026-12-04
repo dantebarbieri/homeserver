@@ -72,6 +72,30 @@
         {"name": "Cape Point and the Cape of Good Hope", "bbox": [-34.365, 18.360, -34.250, 18.520]},
         {"name": "Stellenbosch", "bbox": [-33.965, 18.830, -33.910, 18.890]}
       ]
+    },
+    "monterey": {
+      "places": {
+        "aquarium": {"at": [36.6177, -121.9010]},
+        "pebblebeach": {"at": [36.5683, -121.9497]},
+        "carmel": {"at": [36.5552, -121.9233]},
+        "pointlobos": {"at": [36.5147, -121.9428]},
+        "bixby": {"at": [36.3716, -121.9019]},
+        "bigsur": {"at": [36.2533, -121.7833]},
+        "mcway": {"at": [36.1578, -121.6724]},
+        "aptos": {"at": [36.9779, -121.9014]}
+      },
+      "alias": "Monterey",
+      "map_id_block": 7,
+      "spawn": [36.6045, -121.8935],
+      "areas": [
+        {"name": "Monterey, Cannery Row, Pacific Grove, Pebble Beach, Carmel and Point Lobos", "bbox": [36.500, -121.980, 36.650, -121.780]},
+        {"name": "Seaside, Marina and Fort Ord", "bbox": [36.650, -121.840, 36.800, -121.730]},
+        {"name": "Moss Landing, Pajaro Dunes and Watsonville", "bbox": [36.800, -121.880, 36.930, -121.720]},
+        {"name": "Aptos, Rio del Mar, Seacliff and Day Valley", "bbox": [36.930, -121.950, 37.030, -121.800]},
+        {"name": "Carmel Highlands, Garrapata and Bixby Bridge", "bbox": [36.360, -121.960, 36.500, -121.860]},
+        {"name": "Point Sur, Pico Blanco and Big Sur Valley", "bbox": [36.230, -121.920, 36.360, -121.760]},
+        {"name": "Nepenthe, Partington Cove and McWay Falls", "bbox": [36.140, -121.820, 36.230, -121.650]}
+      ]
     }
   }
 }

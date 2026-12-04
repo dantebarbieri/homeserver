@@ -169,7 +169,7 @@ services:
       DIFFICULTY: peaceful
       SPAWN_MONSTERS: false
       PVP: false
-      MOTD: "§6§lCities§r Minecraft Server\nAustin, Houston, Seattle, Cape Town and more"
+      MOTD: "§6§lCities§r Minecraft Server\nAustin, Houston, Seattle, Cape Town, Monterey and more"
       ENABLE_WHITELIST: true
       WHITELIST: DanteVB
       EXISTING_WHITELIST_FILE: MERGE
