@@ -178,8 +178,9 @@ Sodium and Distant Horizons are optional client-side extras.
 
 The server runs DH Support, the Distant Horizons server plugin, so a client with
 Distant Horizons gets far terrain from the server instead of only the chunks it
-has loaded. Its settings are `docker/minecraft-cities/dhsupport.yml`, copied in at
-every start: it never generates chunks and rebuilds LODs from the blocks, since
+has loaded. Its settings are `docker/minecraft-cities/dhsupport/config.yml`,
+copied in at every start (`APPLY_EXTRA_FILES` takes a directory, not a file): it
+never generates chunks and rebuilds LODs from the blocks, since
 Arnis's height maps don't fit the tall worlds. LODs are built on demand and
 stored in `plugins/DHSupport/data.sqlite`; `rcon-cli dhs status` shows progress.
 The plugin is pinned by URL because its Modrinth listing stops at 26.2.
