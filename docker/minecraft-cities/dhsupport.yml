@@ -1,0 +1,51 @@
+# DH Support (Distant Horizons server plugin), copied to
+# plugins/DHSupport/config.yml at every start. Defaults and option descriptions:
+# https://gitlab.com/distant-horizons-team/distant-horizons-server-plugin/-/blob/main/src/main/resources/config.yml
+database_path: "{datadir}/data.sqlite"
+render_distance: 1024
+distant_generation_enabled: true
+full_data_request_concurrency_limit: 20
+real_time_updates_enabled: true
+real_time_update_radius: 128
+login_data_sync_enabled: true
+login_data_sync_radius: 128
+login_data_sync_rc_limit: 50
+max_data_transfer_speed: 0
+
+# The cities are pre-built by Arnis; anything outside them is empty.
+generate_new_chunks: false
+generate_new_chunks_warning: false
+
+lod_refresh_interval: 15
+# FullBuilder scans whole columns, which the tall worlds need.
+builder_type: FullBuilder
+# Arnis's height maps don't fit the 4,064-block-tall worlds.
+trust_height_map: false
+builder_resolution: 2
+
+material_map:
+  bamboo: air
+  seagrass: water
+  tall_seagrass: water
+  kelp: water
+  kelp_plant: water
+
+# The void lobby has nothing to show.
+worlds:
+  cities:
+    distant_generation_enabled: false
+
+update_events:
+  - org.bukkit.event.block.BlockPlaceEvent
+  - org.bukkit.event.block.BlockBreakEvent
+  - org.bukkit.event.block.BlockExplodeEvent
+  - org.bukkit.event.block.BlockPistonExtendEvent
+  - org.bukkit.event.block.BlockPistonRetractEvent
+  - org.bukkit.event.world.StructureGrowEvent
+
+# Leaves CPU and memory for the game on an 8-CPU, 6 GB heap server.
+scheduler_threads: 3
+
+check_for_updates: false
+
+config_version: 10

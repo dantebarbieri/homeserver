@@ -155,6 +155,10 @@ services:
       MODRINTH_PROJECTS: |
         multiverse-core
         viaversion
+      # DH Support sends Distant Horizons clients far terrain. Its Modrinth
+      # listing stops at 26.2, so it's pinned by URL; it uses only the Bukkit API.
+      PLUGINS: https://cdn.modrinth.com/data/IjY7seTG/versions/R1UjEyjz/DistantHorizonsSupport-0.14.0.jar
+      APPLY_EXTRA_FILES: plugins/DHSupport/config.yml</cities/dhsupport.yml
       # The main world is an empty void lobby that only holds what Paper keeps
       # globally: the arnis_tall datapack and every city's map items.
       LEVEL: cities
@@ -165,7 +169,7 @@ services:
       DIFFICULTY: peaceful
       SPAWN_MONSTERS: false
       PVP: false
-      MOTD: "§6§lCities§r Minecraft Server\nSeattle, Austin, The Woodlands, College Station, Cape Town"
+      MOTD: "§6§lCities§r Minecraft Server\nAustin, Houston, Seattle, Cape Town and more"
       ENABLE_WHITELIST: true
       WHITELIST: DanteVB
       EXISTING_WHITELIST_FILE: MERGE

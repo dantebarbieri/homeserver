@@ -40,6 +40,18 @@
         {"name": "Texas A&M, Northgate and College Station", "bbox": [30.575, -96.375, 30.640, -96.300]}
       ]
     },
+    "houston": {
+      "places": {
+        "hmns": {"at": [29.7219, -95.3896]},
+        "medicalcenter": {"at": [29.7070, -95.4000]}
+      },
+      "alias": "Houston",
+      "map_id_block": 6,
+      "spawn": [29.7604, -95.3698],
+      "areas": [
+        {"name": "Downtown, Midtown, Museum District, Hermann Park, Medical Center, Rice, Montrose, the Heights, Galleria and NRG", "bbox": [29.675, -95.465, 29.810, -95.330]}
+      ]
+    },
     "capetown": {
       "places": {
         "tablemountain": {"at": [-33.9575, 18.4033]},
