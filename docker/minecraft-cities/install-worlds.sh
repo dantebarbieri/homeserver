@@ -4,12 +4,14 @@
 #
 #   minecraft-cities/install-worlds.sh /srv/docker/data/minecraft-cities/worlds austin seattle
 #
-# Reinstalling a world replaces it: anything built there since is lost.
+# Reinstalling a world replaces it: anything built there since is lost. With no worlds
+# named, it only rewrites the /<world> and /<place> shortcuts. Private places (homes)
+# go in places.json next to the worlds, never in the repository; see docs/MINECRAFT.md.
 # The server restarts once. COMPOSE_PROJECT_NAME and SERVICE override the target, for tests.
 set -euo pipefail
 
 SERVICE=${SERVICE:-minecraft-cities-server}
-[ $# -ge 2 ] || { sed -n '2,9p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,12p' "$0"; exit 2; }
 SRC=$(realpath "$1"); shift
 for w in "$@"; do
     for f in level.dat arnis_one_world.json; do
@@ -66,7 +68,7 @@ for w; do
     mkdir -p /data/cities/datapacks
     cp -a "$pack" /data/cities/datapacks/arnis_tall
 done
-python3 /cities/cities.py commands-yml > /data/commands.yml
+python3 /cities/cities.py commands-yml --saves /import --places /import/places.json > /data/commands.yml
 python3 /cities/cities.py server-commands --saves /import "$@" > /data/cities-setup.rcon
 chown -R 1000:1000 /data/cities /data/commands.yml /data/cities-setup.rcon "${@/#//data/}"
 EOF

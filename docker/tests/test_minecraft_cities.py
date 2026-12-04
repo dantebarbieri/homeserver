@@ -84,5 +84,79 @@ class ServerSetupTests(unittest.TestCase):
         self.assertFalse(any(c.startswith("mv config first-spawn") for c in cmds))
 
 
+def nbt(kind: int, value) -> bytes:
+    """Encode an NBT payload; compounds are dicts of name -> (kind, value), lists are (item kind, values)."""
+    if kind in cities.SCALARS:
+        return struct.pack(cities.SCALARS[kind], value)
+    if kind == 12:
+        return struct.pack(f">i{len(value)}q", len(value), *value)
+    if kind == 8:
+        raw = value.encode()
+        return struct.pack(">H", len(raw)) + raw
+    if kind == 9:
+        item, values = value
+        return struct.pack(">bi", item, len(values)) + b"".join(nbt(item, v) for v in values)
+    out = b""
+    for name, (child, v) in value.items():
+        out += bytes([child]) + nbt(8, name) + nbt(child, v)
+    return out + b"\0"
+
+
+def block_states(palette: list[str], data: list[int] | None = None) -> dict:
+    states = {"palette": (9, (10, [{"Name": (8, n)} for n in palette]))}
+    if data is not None:
+        states["data"] = (12, data)
+    return states
+
+
+class PlaceTests(unittest.TestCase):
+    def world(self, saves: Path) -> Path:
+        """One area, 32x32 blocks from 0,0, over latitude 0..1 and longitude 0..1."""
+        world = saves / "capetown"
+        (world / "region").mkdir(parents=True)
+        area = {"min_x": 0, "min_z": 0, "max_x": 31, "max_z": 31, "min_lat": 0, "max_lat": 1, "min_lon": 0, "max_lon": 1}
+        (world / "arnis_one_world.json").write_text(json.dumps({"areas": [area]}))
+        # Chunk 0,0: solid stone section at Y -2 (blocks -32..-17), and above it a section
+        # (Y -1, blocks -16..-1) holding stone only at y -12 in column x 5, z 3.
+        index = 4 * 256 + 3 * 16 + 5
+        data = [0] * 256
+        data[index // 16] = 1 << (index % 16 * 4)
+        sections = [
+            {"Y": (1, -2), "block_states": (10, block_states(["minecraft:stone"]))},
+            {"Y": (1, -1), "block_states": (10, block_states(["minecraft:air", "minecraft:stone"], data))},
+            {"Y": (1, 0), "block_states": (10, block_states(["minecraft:air"]))},
+        ]
+        chunk = b"\x0a" + nbt(8, "") + nbt(10, {"sections": (9, (10, sections))})
+        chunks = [(0, cities.COMPRESSION_ZLIB, chunk)] + [None] * 1023
+        cities.write_region(world / "region" / "r.0.0.mca", chunks, bytes(cities.SECTOR))
+        return world
+
+    def test_place_stands_on_the_highest_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            saves = Path(tmp)
+            world = self.world(saves)
+            self.assertEqual(cities.surface_y(world, 5, 3), -11)
+            self.assertEqual(cities.surface_y(world, 6, 3), -16)
+            # Latitude grows north, block z grows south.
+            self.assertEqual(cities.block_xz(world, 1 - 3.5 / 32, 5.5 / 32), (5, 3))
+            self.assertIsNone(cities.block_xz(world, 2, 0.5))
+            dest = cities.place_destination(saves, "capetown", {"at": [1 - 3.5 / 32, 5.5 / 32], "facing": "east"})
+            self.assertEqual(dest, "e:capetown:5.5,-11,3.5:0:-90")
+
+    def test_private_places_join_the_shortcuts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            saves = Path(tmp)
+            self.world(saves)
+            private = saves / "places.json"
+            private.write_text(json.dumps({"capetown": {"home": {"at": [1 - 3.5 / 32, 5.5 / 32]}}}))
+            config = {"worlds": {"capetown": {"places": {"far": {"at": [5, 5]}}}}, "first_spawn": "capetown"}
+            aliases = yaml.safe_load(cities.commands_yml(config, saves, private))["aliases"]
+            self.assertEqual(aliases["home"], ["mvtp e:capetown:5.5,-11,3.5:0:180 --unsafe"])
+            self.assertNotIn("far", aliases)  # outside every area
+            private.write_text(json.dumps({"capetown": {"capetown": {"at": [0.5, 0.5]}}}))
+            with self.assertRaises(SystemExit):
+                cities.commands_yml(config, saves, private)
+
+
 if __name__ == "__main__":
     unittest.main()

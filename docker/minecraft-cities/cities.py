@@ -11,7 +11,7 @@ Standard library only:
   ./cities.py list
   ./cities.py generate --arnis ~/arnis --saves ~/city-worlds seattle capetown
   ./cities.py verify --saves ~/city-worlds
-  ./cities.py commands-yml
+  ./cities.py commands-yml --saves ~/city-worlds --places ~/city-worlds/places.json
 """
 
 from __future__ import annotations
@@ -255,16 +255,152 @@ def verify(args: argparse.Namespace, config: dict) -> None:
         raise SystemExit("\n".join(errors))
 
 
-def commands_yml(config: dict) -> str:
-    """Bukkit command aliases, so /austin works like /mvtp austin.
+def read_nbt(data: bytes):
+    """Uncompressed NBT to Python values; just enough to read chunk sections."""
+    pos = 0
+
+    def take(fmt: str):
+        nonlocal pos
+        value = struct.unpack_from(fmt, data, pos)
+        pos += struct.calcsize(fmt)
+        return value if len(value) > 1 else value[0]
+
+    def string() -> str:
+        nonlocal pos
+        n = take(">H")
+        pos += n
+        return data[pos - n : pos].decode("utf-8", "replace")
+
+    def payload(kind: int):
+        nonlocal pos
+        if kind in SCALARS:
+            return take(SCALARS[kind])
+        if kind in ARRAYS:
+            n = take(">i")
+            fmt = f">{n}{ARRAYS[kind]}"
+            values = list(struct.unpack_from(fmt, data, pos))
+            pos += struct.calcsize(fmt)
+            return values
+        if kind == 8:
+            return string()
+        if kind == 9:
+            item, n = take(">bi")
+            return [payload(item) for _ in range(n)]
+        if kind == 10:
+            out = {}
+            while (child := take(">b")) != 0:
+                key = string()
+                out[key] = payload(child)
+            return out
+        raise ValueError(f"unknown NBT tag {kind}")
+
+    kind = take(">b")
+    string()
+    return payload(kind)
+
+
+SCALARS = {1: ">b", 2: ">h", 3: ">i", 4: ">q", 5: ">f", 6: ">d"}
+ARRAYS = {7: "b", 11: "i", 12: "q"}
+AIR = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
+FACING = {"south": 0, "west": 90, "north": 180, "east": -90}
+
+
+def block_xz(world_dir: Path, lat: float, lon: float) -> tuple[int, int] | None:
+    """The block at a latitude and longitude, from the areas Arnis recorded."""
+    manifest = world_dir / "arnis_one_world.json"
+    if not manifest.exists():
+        return None
+    for a in json.loads(manifest.read_text()).get("areas", []):
+        if a["min_lat"] <= lat <= a["max_lat"] and a["min_lon"] <= lon <= a["max_lon"]:
+            x = a["min_x"] + (lon - a["min_lon"]) / (a["max_lon"] - a["min_lon"]) * (a["max_x"] - a["min_x"] + 1)
+            z = a["min_z"] + (a["max_lat"] - lat) / (a["max_lat"] - a["min_lat"]) * (a["max_z"] - a["min_z"] + 1)
+            return int(x // 1), int(z // 1)
+    return None
+
+
+def surface_y(world_dir: Path, x: int, z: int) -> int | None:
+    """The first free block above the highest solid one in a column, read from the region file.
+
+    Arnis' heightmaps assume a 384-block world and Paper discards them, so the block data is read directly.
+    """
+    path = world_dir / "region" / f"r.{x >> 9}.{z >> 9}.mca"
+    if not path.exists():
+        return None
+    raw = path.read_bytes()
+    i = ((x >> 4) & 31) + ((z >> 4) & 31) * 32
+    loc = int.from_bytes(raw[i * 4 : i * 4 + 3], "big")
+    if not loc:
+        return None
+    p = loc * SECTOR
+    length, kind = struct.unpack_from(">IB", raw, p)
+    body = raw[p + 5 : p + 4 + length]
+    chunk = read_nbt(zlib.decompress(body) if kind == COMPRESSION_ZLIB else gzip.decompress(body) if kind == COMPRESSION_GZIP else body)
+    sections = chunk.get("sections") or chunk.get("Level", {}).get("Sections", [])
+    column = (z & 15) * 16 + (x & 15)
+    for section in sorted(sections, key=lambda s: s["Y"], reverse=True):
+        states = section.get("block_states")
+        if not states:
+            continue
+        palette = [b["Name"] for b in states["palette"]]
+        if all(name in AIR for name in palette):
+            continue
+        data = states.get("data")
+        bits = max(4, (len(palette) - 1).bit_length())
+        per_long = 64 // bits
+        for y in range(15, -1, -1):
+            index = y * 256 + column
+            if data:
+                value = ((data[index // per_long] & 0xFFFFFFFFFFFFFFFF) >> (index % per_long * bits)) & ((1 << bits) - 1)
+            else:
+                value = 0
+            if palette[value] not in AIR:
+                return section["Y"] * 16 + y + 1
+    return None
+
+
+def places(config: dict, private: Path | None = None) -> dict[str, tuple[str, dict]]:
+    """Named spots from cities.json, plus private ones (homes) kept out of the repository."""
+    found = {name: (world, place) for world, w in config["worlds"].items() for name, place in w.get("places", {}).items()}
+    if private and private.exists():
+        for world, named in json.loads(private.read_text()).items():
+            if world not in config["worlds"]:
+                raise SystemExit(f"{private}: unknown world {world}")
+            found.update({name: (world, place) for name, place in named.items()})
+    clash = set(found) & (set(config["worlds"]) | {"cities"})
+    if clash:
+        raise SystemExit(f"places named like a world: {', '.join(sorted(clash))}")
+    return found
+
+
+def place_destination(saves: Path, world: str, place: dict) -> str | None:
+    """A Multiverse exact destination standing on top of whatever is at the place."""
+    xz = block_xz(saves / world, *place["at"])
+    if xz is None:
+        return None
+    x, z = xz
+    y = surface_y(saves / world, x, z)
+    if y is None:
+        return None
+    return f"e:{world}:{x + 0.5},{y},{z + 0.5}:0:{FACING[place.get('facing', 'north')]}"
+
+
+def commands_yml(config: dict, saves: Path | None = None, private: Path | None = None) -> str:
+    """Bukkit command aliases, so /austin works like /mvtp austin and /capitol lands at the Capitol.
 
     --unsafe: Arnis puts the spawn at ground height, which can be inside a building, and
     Multiverse then refuses the trip. Everyone is in creative, so a wall cannot hurt them.
+    Places need the generated worlds (saves) to find their blocks; places outside them are left out.
     """
     lines = ["# Written by install-worlds.sh from cities.json; edits are overwritten.", "aliases:"]
     for name in config["worlds"]:
         lines += [f"  {name}:", f"  - mvtp {name} --unsafe"]
     lines += ["  cities:", "  - mv list"]
+    for name, (world, place) in places(config, private).items() if saves else ():
+        dest = place_destination(saves, world, place)
+        if dest is None:
+            print(f"/{name}: no block at {place['at']} in {world}; left out", file=sys.stderr)
+            continue
+        lines += [f"  {name}:", f"  - mvtp {dest} --unsafe"]
     return "\n".join(lines) + "\n"
 
 
@@ -325,9 +461,11 @@ def main(argv: list[str] | None = None) -> None:
     gen.add_argument("--dry-run", action="store_true")
     ver = sub.add_parser("verify", help="check the generated worlds' map ids")
     ver.add_argument("--saves", type=Path, required=True)
-    sub.add_parser("commands-yml", help="print the Bukkit commands.yml with a /<world> shortcut per world")
+    cmd = sub.add_parser("commands-yml", help="print the Bukkit commands.yml with /<world> and /<place> shortcuts")
+    cmd.add_argument("--saves", type=Path, help="generated worlds, to find the places in")
+    cmd.add_argument("--places", type=Path, help="private places file, used if it exists")
     srv = sub.add_parser("server-commands", help="print the RCON commands that set up installed worlds")
-    srv.add_argument("worlds", nargs="+")
+    srv.add_argument("worlds", nargs="*")
     srv.add_argument("--saves", type=Path, required=True)
     args = parser.parse_args(argv)
     config = load_config()
@@ -343,7 +481,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "generate":
         generate(args, config)
     elif args.command == "commands-yml":
-        print(commands_yml(config), end="")
+        print(commands_yml(config, args.saves, args.places), end="")
     elif args.command == "server-commands":
         print("\n".join(server_commands(config, args.saves, args.worlds)))
     else:
