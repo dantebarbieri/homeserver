@@ -123,16 +123,18 @@ update. It replaced RLCraft on December 3, 2026. Creative, peaceful, whitelisted
 `docker compose exec minecraft-cities-server rcon-cli whitelist add <name>`).
 
 Each city is its own world, listed in `docker/minecraft-cities/cities.json`:
-Austin, Seattle (Microsoft campus, Bellevue, Lake Washington, downtown), College
-Station, The Woodlands and Cape Town. New players start in Austin
+Austin, Houston (Downtown through the Museum District and Medical Center to the
+Galleria), Seattle (Microsoft campus, Bellevue, Lake Washington, downtown),
+College Station, The Woodlands and Cape Town. New players start in Austin
 (`first_spawn`). Anyone on the whitelist can travel:
 
-- `/cities` lists the worlds; `/austin`, `/seattle`, `/capetown`,
+- `/cities` lists the worlds; `/austin`, `/houston`, `/seattle`, `/capetown`,
   `/collegestation`, `/woodlands` go to one (`/mvtp <world> --unsafe`).
 - `/mvspawn` returns to the current city's spawn.
 - Place shortcuts land on top of a named spot: `/capitol` (south lawn, facing the
-  Capitol), `/zachry`, `/b42` (Microsoft Building 42), `/tablemountain`,
-  `/robbenisland`. They are `places` in `cities.json`, as latitude and longitude.
+  Capitol), `/hmns` (Houston Museum of Natural Science), `/medicalcenter`,
+  `/zachry`, `/b42` (Microsoft Building 42), `/tablemountain`, `/robbenisland`,
+  `/capepoint`, `/stellenbosch`. They are `places` in `cities.json`, as latitude and longitude.
 
 Private places, such as homes, stay out of this public repository: they go in
 `/srv/docker/data/minecraft-cities/worlds/places.json`, keyed by world, in the
@@ -173,6 +175,14 @@ its settings and a border around its areas. The server restarts once.
 Vanilla Minecraft at the server's version (26.3), with no mods. In Prism Launcher,
 give the instance 6-8 GB of memory: the worlds are about 4,000 blocks tall.
 Sodium and Distant Horizons are optional client-side extras.
+
+The server runs DH Support, the Distant Horizons server plugin, so a client with
+Distant Horizons gets far terrain from the server instead of only the chunks it
+has loaded. Its settings are `docker/minecraft-cities/dhsupport.yml`, copied in at
+every start: it never generates chunks and rebuilds LODs from the blocks, since
+Arnis's height maps don't fit the tall worlds. LODs are built on demand and
+stored in `plugins/DHSupport/data.sqlite`; `rcon-cli dhs status` shows progress.
+The plugin is pinned by URL because its Modrinth listing stops at 26.2.
 
 ### Resources and backups
 
