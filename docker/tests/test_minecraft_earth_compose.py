@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 with (ROOT / "compose.gaming.yml").open(encoding="utf-8") as compose_file:
     GAMING = yaml.safe_load(compose_file)
 SERVICES = GAMING["services"]
-MINECRAFT = ("minecraft-server", "matcha-minecraft-server", "rlcraft-minecraft-server")
+MINECRAFT = ("minecraft-server", "matcha-minecraft-server", "minecraft-cities-server")
 
 
 class EarthMinecraftServerTests(unittest.TestCase):

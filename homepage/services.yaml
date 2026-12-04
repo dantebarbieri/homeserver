@@ -653,15 +653,15 @@
         widget:
             type: minecraft
             url: udp://{{HOMEPAGE_VAR_MATCHA_MC_IP_OR_DOMAIN}}:{{HOMEPAGE_VAR_MATCHA_MC_PORT}}
-    - RL Craft Minecraft:
+    - Cities Minecraft:
         icon: minecraft.svg
-        href: https://mcsrvstat.us/server/rlcraft.danteb.com
-        description: rlcraft.danteb.com
+        href: https://mcsrvstat.us/server/cities.danteb.com
+        description: cities.danteb.com (real cities at 1:1)
         server: my-docker
-        container: rlcraft-minecraft-server
+        container: minecraft-cities-server
         widget:
             type: minecraft
-            url: udp://{{HOMEPAGE_VAR_RLCRAFT_MC_IP_OR_DOMAIN}}:{{HOMEPAGE_VAR_RLCRAFT_MC_PORT}}
+            url: udp://{{HOMEPAGE_VAR_CITIES_MC_IP_OR_DOMAIN}}:{{HOMEPAGE_VAR_CITIES_MC_PORT}}
     - Hytale:
         icon: hytale.webp
         href: https://hytale-servers.com/server/dante-s-hytale-server

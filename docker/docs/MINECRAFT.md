@@ -6,11 +6,11 @@ All three Minecraft servers are intentional and use separate named volumes:
 |---|---|---|---|
 | Earth Platform (NeoForge) | `minecraft-server` | `compose_minecraft-earth-server` | 36677 |
 | Matcha Flavored (Fabric) | `matcha-minecraft-server` | `compose_matcha-minecraft-server` | 36678 |
-| RLCraft | `rlcraft-minecraft-server` | `compose_rlcraft-minecraft-server` | 36676 |
+| Cities (Paper) | `minecraft-cities-server` | `compose_minecraft-cities-server` | 36676 |
 
 Earth installs only from its release `.mrpack` (see below). Matcha owns the
-Matcha datapack, Easy Shulker Boxes and Bundle Upgrade configuration. RLCraft
-uses its existing CurseForge configuration. Use the main Compose entry point; do
+Matcha datapack, Easy Shulker Boxes and Bundle Upgrade configuration. Cities
+gets its worlds from `docker/minecraft-cities/` (see below). Use the main Compose entry point; do
 not share or rename these world volumes.
 
 ## Former Hardcore world: stale Matcha files
@@ -32,7 +32,7 @@ The saved world's `Data.DataPacks.Enabled` list was changed from
 `["vanilla", "file/Matcha_Flavoured.zip"]` to `["vanilla"]` with a typed NBT editor.
 All other NBT values and the file's ownership/mode were checked unchanged before
 startup. Region/player files were not edited or regenerated. Matcha and RLCraft
-were not restarted.
+(since replaced by Cities) were not restarted.
 
 When removing any future unwanted datapack, back up and stop the affected server
 first. Removing just its ZIP can leave a stale enabled-pack reference in
@@ -63,7 +63,7 @@ Use the same release on the client: import
 [GitHub release](https://github.com/pirut/earth-platform/releases) into Prism
 Launcher or the Modrinth App, set the instance's memory to 6 GB, then join
 `mc.danteb.com`. Shaders are optional for joining; the Earth Platform version must
-match the server. The vanilla, Matcha and RLCraft clients cannot join.
+match the server. The vanilla, Matcha and Cities clients cannot join.
 
 GitHub releases can be replaced, so check the download: `combined-90`'s NeoForge
 `.mrpack` (Minecraft 1.21.1, NeoForge 21.1.259) has SHA-256
@@ -103,7 +103,7 @@ docker run --rm --network none -v compose_minecraft-earth-server:/world:ro \
 docker compose up -d minecraft-server
 ```
 
-Like Matcha and RLCraft, the world is not backed up automatically. Terrain
+Like Matcha and Cities, the world is not backed up automatically. Terrain
 regenerates from Earth data; only player edits would be lost.
 
 ### Old Hardcore world
@@ -112,3 +112,64 @@ The Hardcore world stays on disk, unmounted, in the `compose_minecraft-server`
 volume (2.5 GB), with a cold copy in `/data/minecraft-backups/`. To restore
 Hardcore, revert the Compose change that replaced it. Once nobody needs it:
 `docker volume rm compose_minecraft-server`.
+
+## Cities
+
+`minecraft-cities-server` (`cities.danteb.com`, port 36676) serves real cities at
+1:1, with buildings and interiors, to an **unmodded** Java client: Paper with
+Multiverse-Core, plus ViaVersion so newer clients can join after a Minecraft
+update. It replaced RLCraft on December 3, 2026. Creative, peaceful, whitelisted
+(`DanteVB`; add others with
+`docker compose exec minecraft-cities-server rcon-cli whitelist add <name>`).
+
+Each city is its own world, listed in `docker/minecraft-cities/cities.json`:
+Austin, Seattle (Microsoft campus, Bellevue, Lake Washington, downtown), College
+Station, The Woodlands and Cape Town. New players start in Austin
+(`first_spawn`). Anyone on the whitelist can travel:
+
+- `/cities` lists the worlds; `/austin`, `/seattle`, `/capetown`,
+  `/collegestation`, `/woodlands` go to one (`/mvtp <world> --unsafe`).
+- `/mvspawn` returns to the current city's spawn.
+
+The main world, `cities`, is an empty void lobby. Paper keeps two things
+globally in it: the `arnis_tall` datapack that makes the worlds tall enough for
+real elevation, and every world's map items (street signs, info boards).
+
+### Generating and installing worlds
+
+Worlds are generated off the server with
+[Arnis](https://github.com/louis-e/arnis) (the version in `cities.json`), then
+copied over. `cities.py` runs Arnis once per area and moves each world's map ids
+into its own block of a million, so worlds don't overwrite each other's maps.
+Rerunning skips areas a world already has; adding an area to `cities.json` and
+rerunning extends the world.
+
+```bash
+# On a fast machine (about 5 s and 15 MB per km²):
+docker/minecraft-cities/cities.py generate --arnis ~/arnis --saves ~/city-worlds austin
+rsync -a ~/city-worlds/austin calcifer:/srv/docker/data/minecraft-cities/worlds/
+# On calcifer:
+z /srv/homeserver/docker
+minecraft-cities/install-worlds.sh /srv/docker/data/minecraft-cities/worlds austin
+```
+
+`install-worlds.sh` verifies the map ids, replaces the named worlds (anything
+built in them is lost), copies their maps and datapack into the lobby, writes
+`commands.yml` with the travel shortcuts and imports each world over RCON with
+its settings and a border around its areas. The server restarts once.
+
+### Client
+
+Vanilla Minecraft at the server's version (26.3), with no mods. In Prism Launcher,
+give the instance 6-8 GB of memory: the worlds are about 4,000 blocks tall.
+Sodium and Distant Horizons are optional client-side extras.
+
+### Resources and backups
+
+6 GiB heap inside a 10 GiB limit and 8 CPUs, view distance 10. The worlds are
+pre-generated, so nothing is downloaded at runtime; about 15 GB for all five
+cities. They are not backed up: regenerate them from `cities.json`. The copies
+under `/srv/docker/data/minecraft-cities/worlds` are a ready reinstall source.
+
+RLCraft's world stays on disk, unmounted, in `compose_rlcraft-minecraft-server`.
+Once nobody needs it: `docker volume rm compose_rlcraft-minecraft-server`.

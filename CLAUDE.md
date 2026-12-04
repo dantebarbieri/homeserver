@@ -72,7 +72,7 @@ Some Docker Compose services build from repos outside this monorepo. Their paths
 | `compose.auth.yml` | authelia, postgres, redis |
 | `compose.dashboards.yml` | homepage, homepage-socket-proxy, dashdot |
 | `compose.downloads.yml` | vpn-netns, gluetun, qbittorrent, slskd-netns, gluetun-slskd, slskd, sabnzbd, flaresolverr, qbit-manage |
-| `compose.gaming.yml` | minecraft, rlcraft, hytale, satisfactory |
+| `compose.gaming.yml` | minecraft (Earth), matcha-minecraft, minecraft-cities, hytale, satisfactory |
 | `compose.git.yml` | forgejo, postgres |
 | `compose.immich.yml` | immich-server, immich-machine-learning, redis, postgres |
 | `compose.matrix.yml` | synapse, element, coturn, livekit, lk-jwt-service, postgres |
