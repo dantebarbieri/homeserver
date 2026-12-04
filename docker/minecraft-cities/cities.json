@@ -3,6 +3,7 @@
   "first_spawn": "austin",
   "worlds": {
     "seattle": {
+      "places": {"b42": {"at": [47.63888, -122.13306]}},
       "alias": "Seattle",
       "map_id_block": 1,
       "spawn": [47.6423, -122.1368],
@@ -13,6 +14,7 @@
       ]
     },
     "austin": {
+      "places": {"capitol": {"at": [30.2730, -97.7404], "facing": "north"}},
       "alias": "Austin",
       "map_id_block": 2,
       "spawn": [30.2738, -97.7405],
@@ -30,6 +32,7 @@
       ]
     },
     "collegestation": {
+      "places": {"zachry": {"at": [30.62151, -96.34038]}},
       "alias": "College Station",
       "map_id_block": 4,
       "spawn": [30.6152, -96.3408],
@@ -38,6 +41,10 @@
       ]
     },
     "capetown": {
+      "places": {
+        "tablemountain": {"at": [-33.9575, 18.4033]},
+        "robbenisland": {"at": [-33.8070, 18.3710]}
+      },
       "alias": "Cape Town",
       "map_id_block": 5,
       "spawn": [-33.9045, 18.4206],

@@ -130,6 +130,16 @@ Station, The Woodlands and Cape Town. New players start in Austin
 - `/cities` lists the worlds; `/austin`, `/seattle`, `/capetown`,
   `/collegestation`, `/woodlands` go to one (`/mvtp <world> --unsafe`).
 - `/mvspawn` returns to the current city's spawn.
+- Place shortcuts land on top of a named spot: `/capitol` (south lawn, facing the
+  Capitol), `/zachry`, `/b42` (Microsoft Building 42), `/tablemountain`,
+  `/robbenisland`. They are `places` in `cities.json`, as latitude and longitude.
+
+Private places, such as homes, stay out of this public repository: they go in
+`/srv/docker/data/minecraft-cities/worlds/places.json`, keyed by world, in the
+same form (`{"austin": {"dantehome": {"at": [lat, lon]}}}`). After editing it,
+`minecraft-cities/install-worlds.sh /srv/docker/data/minecraft-cities/worlds`
+(no world names) rewrites the shortcuts and restarts the server. The height
+comes from the generated world, so a place outside every area is left out.
 
 The main world, `cities`, is an empty void lobby. Paper keeps two things
 globally in it: the `arnis_tall` datapack that makes the worlds tall enough for
