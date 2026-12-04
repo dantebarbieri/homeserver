@@ -186,9 +186,11 @@ copied in at every start (`APPLY_EXTRA_FILES` takes a directory, not a file): it
 never generates chunks and rebuilds LODs from the blocks, since
 Arnis's height maps don't fit the tall worlds. LODs are built on demand and
 stored in `plugins/DHSupport/data.sqlite`; `rcon-cli dhs status` shows progress.
-To build a whole world's LODs ahead of time, for example after installing one, run
-`minecraft-cities/pregen-lods.sh [worlds...]` from `docker/` (usage in the script).
-It runs one `dhs pregen` job at a time: each job holds one of the plugin's worker
+To build LODs ahead of time, for example after installing a world, run
+`minecraft-cities/pregen-lods.sh --spots` from `docker/` (usage in the script): it
+covers about 1 km, then 2 km, around every world spawn and place shortcut, roughly
+4 and then 13 minutes a spot. `pregen-lods.sh [worlds...]` does whole worlds, which
+takes about 10 hours for Austin and longer for the larger worlds. It runs one `dhs pregen` job at a time: each job holds one of the plugin's worker
 threads while it waits, so concurrent jobs can take them all and deadlock LOD
 building, for players too, until the server restarts.
 Distant Horizons 3.3 and later speak protocol 16, which only the plugin's 0.15
