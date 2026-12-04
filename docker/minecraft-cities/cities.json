@@ -17,7 +17,8 @@
       "map_id_block": 2,
       "spawn": [30.2738, -97.7405],
       "areas": [
-        {"name": "Downtown, UT and North Austin to the Domain", "bbox": [30.245, -97.770, 30.410, -97.690]}
+        {"name": "Downtown, UT and North Austin to the Domain", "bbox": [30.245, -97.770, 30.410, -97.690]},
+        {"name": "North Austin from the Domain to Parmer Lane", "bbox": [30.410, -97.770, 30.455, -97.690]}
       ]
     },
     "woodlands": {
