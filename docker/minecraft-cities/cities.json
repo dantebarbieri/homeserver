@@ -1,0 +1,49 @@
+{
+  "arnis_version": "3.5.0",
+  "first_spawn": "austin",
+  "worlds": {
+    "seattle": {
+      "alias": "Seattle",
+      "map_id_block": 1,
+      "spawn": [47.6423, -122.1368],
+      "areas": [
+        {"name": "Microsoft campus, Overlake and Bellevue", "bbox": [47.598, -122.215, 47.660, -122.115]},
+        {"name": "Downtown Seattle, Space Needle, Pike Place and stadiums", "bbox": [47.586, -122.365, 47.632, -122.320]},
+        {"name": "Lake Washington, SR 520 and I-90 bridges, Montlake and UW", "bbox": [47.586, -122.320, 47.665, -122.215]}
+      ]
+    },
+    "austin": {
+      "alias": "Austin",
+      "map_id_block": 2,
+      "spawn": [30.2738, -97.7405],
+      "areas": [
+        {"name": "Downtown, UT and North Austin to the Domain", "bbox": [30.245, -97.770, 30.410, -97.690]}
+      ]
+    },
+    "woodlands": {
+      "alias": "The Woodlands",
+      "map_id_block": 3,
+      "spawn": [30.1612, -95.4625],
+      "areas": [
+        {"name": "The Woodlands", "bbox": [30.103, -95.601, 30.231, -95.434]}
+      ]
+    },
+    "collegestation": {
+      "alias": "College Station",
+      "map_id_block": 4,
+      "spawn": [30.6152, -96.3408],
+      "areas": [
+        {"name": "Texas A&M, Northgate and College Station", "bbox": [30.575, -96.375, 30.640, -96.300]}
+      ]
+    },
+    "capetown": {
+      "alias": "Cape Town",
+      "map_id_block": 5,
+      "spawn": [-33.9045, 18.4206],
+      "areas": [
+        {"name": "City Bowl, Table Mountain, Atlantic Seaboard and Southern Suburbs to Muizenberg", "bbox": [-34.110, 18.360, -33.880, 18.530]},
+        {"name": "Robben Island", "bbox": [-33.822, 18.355, -33.788, 18.385]}
+      ]
+    }
+  }
+}

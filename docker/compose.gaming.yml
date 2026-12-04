@@ -1,5 +1,5 @@
 # Game servers
-# minecraft-server, matcha-minecraft-server, rlcraft-minecraft-server, hytale-server, satisfactory-server
+# minecraft-server, matcha-minecraft-server, minecraft-cities-server, hytale-server, satisfactory-server
 
 services:
   hytale-server:
@@ -128,38 +128,64 @@ services:
       - minecraft-earth-server:/data
       - ./minecraft-earth:/config:ro
 
-  rlcraft-minecraft-server:
+  # Real cities at 1:1 with buildings, for unmodded Java clients: Arnis worlds
+  # (github.com/louis-e/arnis), one Multiverse world per city on Paper.
+  # Replaced RLCraft; worlds are generated off-server and installed with
+  # minecraft-cities/install-worlds.sh. See docs/MINECRAFT.md.
+  minecraft-cities-server:
     extends:
       file: compose.common.yml
       service: common-service
-    image: itzg/minecraft-server:java8
-    container_name: rlcraft-minecraft-server
+    image: itzg/minecraft-server:java25
+    container_name: minecraft-cities-server
     tty: true
     stdin_open: true
+    stop_grace_period: 180s
+    mem_limit: 10g
+    memswap_limit: 10g
+    cpus: 8
     ports:
       - "36676:25565/tcp"
       - "36676:25565/udp"
     environment:
       EULA: true
-      MODE: "survival"
-      MOTD: "§aRL Craft§r server running Minecraft §c§o%VERSION%§r."
-      DIFFICULTY: "hard"
-      OPS: |
-        DanteVB
-        Otakeb
-        Heruth99
-      ICON: "https://media.forgecdn.net/avatars/thumbnails/468/243/64/64/637751369169569212.png"
-      OVERRIDE_ICON: true
+      TYPE: PAPER
+      VERSION: "26.3"
+      # ViaVersion lets newer clients join before Paper catches up.
+      MODRINTH_PROJECTS: |
+        multiverse-core
+        viaversion
+      # The main world is an empty void lobby that only holds what Paper keeps
+      # globally: the arnis_tall datapack and every city's map items.
+      LEVEL: cities
+      LEVEL_TYPE: minecraft:flat
+      GENERATOR_SETTINGS: '{"layers":[{"block":"minecraft:air","height":1}],"biome":"minecraft:the_void"}'
+      GENERATE_STRUCTURES: false
+      MODE: creative
+      DIFFICULTY: peaceful
+      SPAWN_MONSTERS: false
+      PVP: false
+      MOTD: "§6§lCities§r Minecraft Server\nSeattle, Austin, The Woodlands, College Station, Cape Town"
+      ENABLE_WHITELIST: true
+      WHITELIST: DanteVB
+      EXISTING_WHITELIST_FILE: MERGE
+      OPS: DanteVB
+      MAX_PLAYERS: 8
       ENABLE_QUERY: true
-      ENABLE_COMMAND_BLOCK: true
-      VIEW_DISTANCE: 16
-      MEMORY: 12G
+      VIEW_DISTANCE: 10
+      SIMULATION_DISTANCE: 4
+      MEMORY: 6G
       USE_AIKAR_FLAGS: true
-      TYPE: "AUTO_CURSEFORGE"
-      CF_API_KEY: ${CF_API_KEY}
-      CF_SLUG: rlcraft
+      ALLOW_FLIGHT: true
+      STOP_SERVER_ANNOUNCE_DELAY: 60
+      STOP_DURATION: 150
+      MAX_TICK_TIME: -1
+      LOG_TIMESTAMP: true
+      LOG_IPS: true
     volumes:
-      - rlcraft-minecraft-server:/data
+      - minecraft-cities-server:/data
+      - ./minecraft-cities/permissions.yml:/data/permissions.yml:ro
+      - ./minecraft-cities:/cities:ro
 
   satisfactory-server:
     extends:
@@ -193,4 +219,5 @@ volumes:
   hytale-server:
   matcha-minecraft-server:
   minecraft-earth-server:
-  rlcraft-minecraft-server:
+  # RLCraft's old world stays on disk as compose_rlcraft-minecraft-server.
+  minecraft-cities-server:

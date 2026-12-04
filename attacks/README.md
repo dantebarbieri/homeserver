@@ -86,7 +86,7 @@ This is a network classification, not proof of identity or permission.
 Other legitimate public clients can still appear.
 
 **Poller** marks game-server status checkers: server lists and uptime trackers that
-contact a game port (Hytale, Satisfactory 7778, Minecraft, RLCraft) on a steady timer.
+contact a game port (Hytale, Satisfactory 7778, Minecraft Cities and Earth) on a steady timer.
 Three contacts from one address to one port whose two gaps are 2–60 minutes and agree
 to within 20% (or 30 s) confirm a poller. After that, a contact is a poll only if it
 lands on the timer: a whole number of intervals after the last poll (so a missed poll

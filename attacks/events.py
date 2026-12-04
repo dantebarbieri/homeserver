@@ -64,7 +64,7 @@ PORTS = {
     28: ("ssh", "SSH"), 2222: ("git", "Forgejo SSH"),
     32400: ("plex", "Plex"), 8324: ("plex", "Plex companion"),
     32469: ("plex", "Plex DLNA"),
-    36676: ("minecraft", "Minecraft"), 36677: ("minecraft", "RLCraft"),
+    36676: ("minecraft", "Minecraft Cities"), 36677: ("minecraft", "Minecraft Earth"),
     5205: ("game", "Hytale"), 7778: ("game", "Satisfactory"),
     29778: ("game", "Satisfactory messaging"),
 }

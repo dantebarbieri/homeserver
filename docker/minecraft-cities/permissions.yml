@@ -1,0 +1,12 @@
+# Bukkit permissions for minecraft-cities-server, mounted read-only at
+# /data/permissions.yml. Every whitelisted player gets this node, so anyone
+# can move between the cities without being an operator.
+cities.travel:
+  description: Travel between the city worlds with /mvtp, /mvspawn and /<city>.
+  default: true
+  children:
+    multiverse.teleport.self.w: true
+    multiverse.core.spawn.self: true
+    multiverse.core.list.worlds: true
+    multiverse.core.coord: true
+    multiverse.help: true
