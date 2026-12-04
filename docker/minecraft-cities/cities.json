@@ -43,14 +43,22 @@
     "capetown": {
       "places": {
         "tablemountain": {"at": [-33.9575, 18.4033]},
-        "robbenisland": {"at": [-33.8070, 18.3710]}
+        "robbenisland": {"at": [-33.8070, 18.3710]},
+        "capepoint": {"at": [-34.3568, 18.4970]},
+        "stellenbosch": {"at": [-33.9380, 18.8610]}
       },
       "alias": "Cape Town",
       "map_id_block": 5,
       "spawn": [-33.9045, 18.4206],
       "areas": [
         {"name": "City Bowl, Table Mountain, Atlantic Seaboard and Southern Suburbs to Muizenberg", "bbox": [-34.110, 18.360, -33.880, 18.530]},
-        {"name": "Robben Island", "bbox": [-33.822, 18.355, -33.788, 18.385]}
+        {"name": "Robben Island", "bbox": [-33.822, 18.355, -33.788, 18.385]},
+        {"name": "Hout Bay, Llandudno and Chapman's Peak", "bbox": [-34.110, 18.300, -33.880, 18.360]},
+        {"name": "Cape Flats: Athlone, the airport, Bellville, Mitchells Plain and Khayelitsha", "bbox": [-34.110, 18.530, -33.880, 18.720]},
+        {"name": "Table View, Milnerton, Century City and Durbanville", "bbox": [-33.880, 18.440, -33.760, 18.720]},
+        {"name": "Noordhoek, Kommetjie, Fish Hoek and Simon's Town", "bbox": [-34.250, 18.300, -34.110, 18.530]},
+        {"name": "Cape Point and the Cape of Good Hope", "bbox": [-34.365, 18.360, -34.250, 18.520]},
+        {"name": "Stellenbosch", "bbox": [-33.965, 18.830, -33.910, 18.890]}
       ]
     }
   }
