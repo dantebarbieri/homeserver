@@ -17,7 +17,7 @@ for w in "$@"; do
     done
 done
 
-rcon() { docker compose exec -T "$SERVICE" rcon-cli "$@"; }
+rcon() { docker compose exec -T "$SERVICE" rcon-cli -- "$*"; }
 
 wait_healthy() {
     local id status
