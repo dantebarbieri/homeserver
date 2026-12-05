@@ -224,7 +224,7 @@ class SpotifyAuthTests(unittest.TestCase):
 class MusicBrainzTests(unittest.TestCase):
     def test_retries_rate_limit(self):
         answers = [sync.HTTPError(503, "musicbrainz.org"),
-                   {"recordings": [{"isrcs": ["X1"], "releases": []}]}]
+                   {"recordings": [{"id": "r1", "isrcs": ["X1"], "releases": []}]}]
 
         def http(*a, **kw):
             r = answers.pop(0)
