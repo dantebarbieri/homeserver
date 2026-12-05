@@ -136,11 +136,14 @@ class FakeLidarr:
 
 
 class FakeMB:
-    def __init__(self, recordings):
-        self.recs = recordings
+    def __init__(self, recordings, by_name=()):
+        self.recs, self.named = recordings, list(by_name)
 
     def recordings(self, isrc):
         return self.recs
+
+    def by_name(self, t):
+        return self.named
 
 
 REC = [{"id": "rec", "groups": [G("rg-single", primary="Single"), G("rg-album")]}]
@@ -195,6 +198,13 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(r.fetch(S("Song"), r.in_lidarr(S("Song")))[0], "unresolved")
         self.assertEqual(lidarr.calls, [])
 
+    def test_falls_back_to_name_when_isrc_unknown(self):
+        lidarr = FakeLidarr(lookups={"rg-album": [{"title": "Alb", "artistId": 4}]})
+        r = sync.Resolver({"found": {}, "isrc": {}}, {}, lidarr, FakeMB([], by_name=REC))
+        self.assertEqual(r.fetch(S("Song"), r.in_lidarr(S("Song")))[0], "pending")
+        self.assertEqual(lidarr.calls[0][0], "add")
+        self.assertEqual(r.state["isrc"]["USX1"]["recordings"], [])
+
 
 class SpotifyAuthTests(unittest.TestCase):
     def test_renews_once_then_gives_up(self):
@@ -247,6 +257,27 @@ class MusicBrainzTests(unittest.TestCase):
             with self.assertRaises(sync.HTTPError):
                 sync.MusicBrainz().recordings("X1")
         self.assertEqual(len(calls), 1)
+
+    def test_by_name_needs_artist_length_and_version(self):
+        def R(title, artist="Jack & Jack", length=211000):
+            return {"id": title + artist, "title": title, "length": length,
+                    "artist-credit": [{"name": artist}], "releases": []}
+
+        found = [R("Day Dreaming"), R("Day Dreaming", "Someone Else"), R("Day Dreaming", length=240000),
+                 R("Day Dreaming (Acoustic Version)"), R("Day Dreaming (Live)", length=None)]
+        queries = []
+
+        def query(q):
+            queries.append(q)
+            return found
+
+        mb = sync.MusicBrainz()
+        with patch.object(mb, "query", query):
+            got = mb.by_name(S('Day Dreaming', ("Jack & Jack",), duration=212000))
+            loose = mb.by_name(S('Day Dreaming - Radio Edit', ("Jack & Jack",), duration=212000))
+        self.assertEqual([r["id"] for r in got], ["Day DreamingJack & Jack"])
+        self.assertEqual([r["id"] for r in loose], ["Day DreamingJack & Jack", "Day Dreaming (Acoustic Version)Jack & Jack"])
+        self.assertEqual(queries[0], 'recording:"day dreaming" AND artist:"Jack & Jack"')
 
 
 class RunTests(unittest.TestCase):

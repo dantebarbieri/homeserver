@@ -701,7 +701,9 @@ name, ID or link). It mirrors Anjali's collaborative **Wedding DnA** into
   so there is one place to sign in. Spotify only returns the songs of playlists
   that account owns or collaborates on.
 - Songs are found in Plex by title, artist and duration (within 5 s), else by
-  ISRC → MusicBrainz recording → the Lidarr album holding that file.
+  ISRC → MusicBrainz recording → the Lidarr album holding that file. A song
+  whose ISRC MusicBrainz doesn't know is looked up by title and artist instead
+  (same artist, length within 5 s).
 - The Plex playlist is set to the found songs in Spotify's order. The mirror
   owns it: songs removed in Spotify are removed, and edits in Plex or Navidrome
   are overwritten. It refuses to empty a playlist of 5+ songs.
@@ -710,8 +712,9 @@ name, ID or link). It mirrors Anjali's collaborative **Wedding DnA** into
   Lidarr downloads whole albums; the song joins the playlist once Plex has
   scanned it. Unfinished searches are retried daily.
 - The Spotify playlists are added to the import list's selected playlists too.
-- ntfy (`homeserver-alerts`) is told once per song that can't be added (no
-  ISRC, unknown to MusicBrainz or Lidarr) or is still missing after
+- ntfy (`homeserver-alerts`) is told once per song that can't be added (not in
+  MusicBrainz, so Lidarr can't get it, or in a Lidarr album whose chosen
+  release lacks it) or is still missing after
   `PENDING_ALERT_HOURS` (48). Add those by hand, e.g. through
   [Soulseek](#soulseek-slskd--soularr) or [purchased FLACs](#5-purchased-flacs).
 - If Spotify rejects the login, the run fails without touching Plex and ntfy

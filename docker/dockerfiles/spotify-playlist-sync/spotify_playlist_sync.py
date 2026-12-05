@@ -6,7 +6,8 @@ included). Every INTERVAL seconds:
   - Spotify is read with the login of Lidarr's Spotify import list (Lidarr stays the only place to
     sign in). Spotify only returns the tracks of playlists the user owns or collaborates on.
   - Each song is found in the Plex library: a remembered match, then title, artist and duration,
-    then ISRC -> MusicBrainz recording -> the Lidarr album holding that recording's file.
+    then ISRC (or, if MusicBrainz lacks it, title and artist) -> MusicBrainz recording -> the Lidarr
+    album holding that recording's file.
   - The Plex playlist is set to the found songs in Spotify's order. It belongs to this mirror:
     edits made in Plex or Navidrome are overwritten, and songs removed in Spotify are removed.
   - With ADD_ALBUMS=1, a missing song's album is added to Lidarr (or monitored) and searched for;
@@ -321,31 +322,53 @@ class MusicBrainz:
     def __init__(self):
         self.last = 0.0
 
-    def recordings(self, isrc):
+    def query(self, q):
         for attempt in range(4):
             time.sleep(max(0.0, 1.1 - (time.monotonic() - self.last)))     # MusicBrainz allows 1 request/s
             self.last = time.monotonic()
             try:
-                data = http("GET", self.URL, {"query": f"isrc:{isrc}", "fmt": "json", "limit": 25})
-                break
+                return http("GET", self.URL, {"query": q, "fmt": "json", "limit": 25}).get("recordings", [])
             except HTTPError as e:
                 # 503 is MusicBrainz's rate-limit answer; it asks clients to back off and retry.
                 if e.code != 503 or attempt == 3:
                     raise
                 time.sleep(5 * 2 ** attempt)
-        out = []
-        for rec in data.get("recordings", []):
-            if isrc not in [i.upper() for i in rec.get("isrcs") or []]:
+
+    def recordings(self, isrc):
+        return [self.shape(r) for r in self.query(f"isrc:{isrc}")
+                if isrc in [i.upper() for i in r.get("isrcs") or []]]
+
+    def by_name(self, t):
+        """Recordings MusicBrainz lists without the song's ISRC: credited to one of its artists, no more
+        than 5 s off in length, and the same title; failing that, the same base title at a known length."""
+        def phrase(s):
+            return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        artists = [norm(a) for a in t["artists"] if norm(a)]
+        if not artists or not base(t["name"]):
+            return []
+        exact, loose = [], []
+        for r in self.query(f"recording:{phrase(base(t['name']))} AND artist:{phrase(t['artists'][0])}"):
+            credits = [norm(c.get("name") or (c.get("artist") or {}).get("name"))
+                       for c in r.get("artist-credit") or [] if isinstance(c, dict)]
+            gap = abs((r.get("length") or 0) - t["duration"]) if r.get("length") and t["duration"] else None
+            if not any(c in artists for c in credits) or (gap is not None and gap > DURATION_SLACK_MS):
                 continue
-            groups = []
-            for rel in rec.get("releases", []):
-                g = rel.get("release-group") or {}
-                if g.get("id"):
-                    groups.append({"id": g["id"], "title": g.get("title", ""), "primary": g.get("primary-type", ""),
-                                   "secondary": g.get("secondary-types", []),
-                                   "official": rel.get("status") == "Official"})
-            out.append({"id": rec["id"], "groups": groups})
-        return out
+            if norm(r.get("title")) == norm(t["name"]):
+                exact.append(self.shape(r))
+            elif base(r.get("title")) == base(t["name"]) and gap is not None:
+                loose.append(self.shape(r))
+        return exact or loose
+
+    @staticmethod
+    def shape(rec):
+        groups = []
+        for rel in rec.get("releases", []):
+            g = rel.get("release-group") or {}
+            if g.get("id"):
+                groups.append({"id": g["id"], "title": g.get("title", ""), "primary": g.get("primary-type", ""),
+                               "secondary": g.get("secondary-types", []),
+                               "official": rel.get("status") == "Official"})
+        return {"id": rec["id"], "groups": groups}
 
 
 class Plex:
@@ -427,20 +450,26 @@ class Resolver:
         self.state, self.library, self.lidarr, self.mb = state, library, lidarr, mb
         self.idx = index_library(library)
 
-    def recordings(self, isrc):
-        cached = self.state["isrc"].get(isrc)
-        # Known recordings rarely change; an unknown ISRC is retried daily in case it gets added.
+    def recordings(self, t):
+        """The song's MusicBrainz recordings: by ISRC, else by title and artist."""
+        recs = self.cached(t["isrc"], lambda: self.mb.recordings(t["isrc"])) if t["isrc"] else []
+        if not recs:
+            key = f"name:{norm(t['artists'][0]) if t['artists'] else ''}|{norm(t['name'])}|{t['duration'] // 1000}"
+            recs = self.cached(key, lambda: self.mb.by_name(t))
+        return recs
+
+    def cached(self, key, lookup):
+        cached = self.state["isrc"].get(key)
+        # Known recordings rarely change; an unknown song is retried daily in case it gets added.
         if cached and 0 <= time.time() - cached["at"] < (30 * DAY if cached["recordings"] else DAY):
             return cached["recordings"]
-        recs = self.mb.recordings(isrc)
-        self.state["isrc"][isrc] = {"at": time.time(), "recordings": recs}
+        recs = lookup()
+        self.state["isrc"][key] = {"at": time.time(), "recordings": recs}
         return recs
 
     def in_lidarr(self, t):
         """[(album, its tracks of this recording)] for the song's albums already in Lidarr."""
-        if not t["isrc"]:
-            return []
-        recs = self.recordings(t["isrc"])
+        recs = self.recordings(t)
         rec_ids = {r["id"] for r in recs}
         hits = []
         for g in release_groups(recs, t["album"]):
@@ -469,11 +498,10 @@ class Resolver:
 
     def fetch(self, t, hits):
         """Gets the song's album into Lidarr and searched for. Returns (status, detail)."""
-        if not t["isrc"]:
-            return "unresolved", "Spotify gives no ISRC to look it up by"
-        recs = self.recordings(t["isrc"])
+        recs = self.recordings(t)
         if not recs:
-            return "unresolved", f"MusicBrainz has no recording with ISRC {t['isrc']}"
+            return "unresolved", ("not in MusicBrainz (" + (f"no ISRC {t['isrc']}, " if t["isrc"] else "")
+                                  + "no title/artist match), so Lidarr can't download it")
         dry = "DRY " if DRY else ""
         holding = [album for album, tracks in hits if tracks]
         for album, tracks in hits:
