@@ -221,6 +221,34 @@ class SpotifyAuthTests(unittest.TestCase):
         self.assertEqual(seen, ["Bearer old", ("renew", "Lidarr/3.1"), "Bearer new"])
 
 
+class MusicBrainzTests(unittest.TestCase):
+    def test_retries_rate_limit(self):
+        answers = [sync.HTTPError(503, "musicbrainz.org"),
+                   {"recordings": [{"isrcs": ["X1"], "releases": []}]}]
+
+        def http(*a, **kw):
+            r = answers.pop(0)
+            if isinstance(r, Exception):
+                raise r
+            return r
+
+        with patch.object(sync, "http", http), patch.object(sync.time, "sleep"):
+            sync.MusicBrainz().recordings("X1")
+        self.assertEqual(answers, [])
+
+    def test_other_errors_are_not_retried(self):
+        calls = []
+
+        def http(*a, **kw):
+            calls.append(1)
+            raise sync.HTTPError(400, "musicbrainz.org")
+
+        with patch.object(sync, "http", http), patch.object(sync.time, "sleep"):
+            with self.assertRaises(sync.HTTPError):
+                sync.MusicBrainz().recordings("X1")
+        self.assertEqual(len(calls), 1)
+
+
 class RunTests(unittest.TestCase):
     def test_mirror_order_and_wanted(self):
         class Plex(FakePlex):

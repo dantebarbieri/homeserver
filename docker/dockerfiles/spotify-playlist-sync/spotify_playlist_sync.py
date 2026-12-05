@@ -322,9 +322,17 @@ class MusicBrainz:
         self.last = 0.0
 
     def recordings(self, isrc):
-        time.sleep(max(0.0, 1.1 - (time.monotonic() - self.last)))     # MusicBrainz allows 1 request/s
-        self.last = time.monotonic()
-        data = http("GET", self.URL, {"query": f"isrc:{isrc}", "fmt": "json", "limit": 25})
+        for attempt in range(4):
+            time.sleep(max(0.0, 1.1 - (time.monotonic() - self.last)))     # MusicBrainz allows 1 request/s
+            self.last = time.monotonic()
+            try:
+                data = http("GET", self.URL, {"query": f"isrc:{isrc}", "fmt": "json", "limit": 25})
+                break
+            except HTTPError as e:
+                # 503 is MusicBrainz's rate-limit answer; it asks clients to back off and retry.
+                if e.code != 503 or attempt == 3:
+                    raise
+                time.sleep(5 * 2 ** attempt)
         out = []
         for rec in data.get("recordings", []):
             if isrc not in [i.upper() for i in rec.get("isrcs") or []]:
