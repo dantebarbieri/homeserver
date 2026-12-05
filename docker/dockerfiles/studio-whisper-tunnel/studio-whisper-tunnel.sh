@@ -6,8 +6,8 @@ set -eu
 state=/state
 port="${STUDIO_PORT:-9000}"
 case "$port" in
-    9000|11434) ;;
-    *) echo "STUDIO_PORT must be 9000 (Whisper) or 11434 (Ollama)." >&2; exit 1 ;;
+    9000|9100|11434) ;;
+    *) echo "STUDIO_PORT must be 9000 (Whisper), 9100 (clean edits) or 11434 (Ollama)." >&2; exit 1 ;;
 esac
 for file in id_ed25519 known_hosts; do
     if [ ! -r "$state/$file" ]; then

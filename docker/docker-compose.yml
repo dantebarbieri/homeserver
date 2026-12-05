@@ -47,6 +47,10 @@ networks:
     ipam:
       config:
         - subnet: 10.253.240.16/29
+  clean-edit:
+    ipam:
+      config:
+        - subnet: 10.253.240.56/29
 
 # Centralized secrets for security visibility
 secrets:

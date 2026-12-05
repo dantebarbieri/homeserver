@@ -741,7 +741,61 @@ health requires a successful run within two intervals plus 15 minutes.
 | Plex playlist | Source |
 |---------------|--------|
 | Wedding Ceremony | Made by hand from **Wedding**: Getti Melam and the nadhaswaram pieces, in ceremony order |
-| Wedding Reception | Mirrors Spotify **Wedding DnA** (reception and first dance) |
+| Wedding Reception | Mirrors Spotify **Wedding DnA** (reception and first dance), then **Wedding Reception Picks**, with clean edits swapped in |
+| Wedding Reception Picks | Made by hand in Plexamp/Navidrome: Dante's own additions (`PLEX_EXTRAS`) |
+| Wedding Reception Candidates | Every love song in the library, for browsing (`CANDIDATES_PLAYLIST`) |
+
+**Wedding Reception Picks.** To add a song to the reception, put it in
+**Wedding Reception Picks**. The playlist must have exactly that name; create
+it in Plexamp by adding a song to a new playlist. Its songs are appended
+after the Spotify ones, in its order, and duplicates are skipped. The mirror
+never edits Picks.
+
+**Clean edits** (`CLEAN_PLAYLISTS`). Children will be at the reception, so
+explicit songs in Wedding Reception are replaced:
+
+- **Which songs.** A song is replaced if Spotify marks it explicit or its
+  lyrics sidecar (`.lrc`/`.txt`) contains a `CLEAN_WORDS` entry. Picks with
+  no lyrics are also checked.
+- **Official versions first.** If the library already has a clean, radio or
+  edited version of the same title by the same artist, that is played.
+- **Otherwise, muted.** The song goes to the Studio's
+  [clean-edit API](../../macos/clean-edit/README.md), which mutes each listed
+  word with the song's own instrumental so the beat carries on. Words are
+  muted, not replaced.
+- **Where edits go.** Edits are FLACs in
+  `/data/shared/media/music/Clean Edits/` (album "Clean Edits", outside
+  Lidarr), with bleeped copies of the lyrics. Plex scans them and the
+  playlist plays the edit; the original file is never modified.
+- **When.** Each run spends at most `CLEAN_BUDGET` (20 min) making edits.
+  Failed edits are retried after 6 h. An edit is made again if the source
+  file or the word list changes.
+- **ntfy alerts.** ntfy says "clean edits need a listen" when:
+  - the lyrics list more swears than were muted;
+  - an explicit song had nothing muted;
+  - an edit failed twice.
+
+  Listen to those songs, or swap them for another version in Picks.
+
+**Wedding Reception Candidates.** Each song is classified once by the
+Studio's Ollama (`qwen3.5:9b-q4_K_M`, using title, artist and lyrics) as
+romantic, longing, heartbreak or not love. The playlist holds the romantic
+and longing songs, sorted by artist, album and title.
+
+- **Left out:** songs already in Reception, Picks or Ceremony (including clean
+  edits of them).
+- **Your removals stick.** Remove a song from Candidates and it stays out.
+  Add it back and it is welcome again.
+- **Filling up.** Classifying spends up to `CANDIDATES_BUDGET` (10 min) per run,
+  so the full library fills in over a few runs. A song classified without
+  lyrics is retried a week after it gets lyrics.
+- **Cache.** Answers are cached in `love.json`. The cache is redone when the
+  prompt version or model changes.
+- **If Ollama is down** (the `arr-ai` profile is off or the Studio is asleep),
+  the playlist keeps what is already classified.
+
+To move a song from Candidates to the reception, add it to Picks. It then
+leaves Candidates on the next run.
 
 **Wedding** itself is unchanged. The venue has no service, so before the
 day download both playlists in Plexamp (playlist → *Download*) and/or a

@@ -16,9 +16,21 @@ included). Every INTERVAL seconds:
 Songs that can't be added, or are still missing after PENDING_ALERT_HOURS, are alerted once via
 ntfy. DRY=1 only logs; ONCE=1 runs once. A failed run is only alerted after FAIL_ALERT_CYCLES runs
 in a row fail.
+
+Optional extras:
+  - PLEX_EXTRAS ("mirrored playlist=Plex playlist" pairs) appends a hand-curated Plex playlist's
+    songs after the Spotify ones.
+  - CLEAN_PLAYLISTS (";"-separated mirrored playlist names) swaps explicit songs for clean
+    versions: a clean or radio edit already in the library, else a copy with CLEAN_WORDS muted by
+    the Studio's clean-edit API (CLEAN_EDIT_URL), saved under CLEAN_FOLDER in the music library.
+  - CANDIDATES_PLAYLIST fills a Plex playlist with every library love song (the Studio's Ollama at
+    OLLAMA_URL classifies each one once) that isn't in CANDIDATES_EXCLUDE playlists. Songs removed
+    from it in Plex stay out.
 """
-import json, os, re, signal, sys, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request
+import hashlib, json, os, re, signal, sys, time, traceback, unicodedata
+import urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
+from http.client import HTTPException as BadResponse
 import xml.etree.ElementTree as ET
 
 PLAYLISTS = os.environ.get("SPOTIFY_PLAYLISTS", "")
@@ -36,6 +48,23 @@ PENDING_ALERT_HOURS = float(os.environ.get("PENDING_ALERT_HOURS", "48"))
 DRY = os.environ.get("DRY") == "1"
 ONCE = os.environ.get("ONCE") == "1"
 FAIL_ALERT_CYCLES = int(os.environ.get("FAIL_ALERT_CYCLES", "2"))
+PLEX_EXTRAS = os.environ.get("PLEX_EXTRAS", "")
+PLEX_MUSIC = os.environ.get("PLEX_MUSIC_ROOT", "/data/media/music").rstrip("/")
+MUSIC_DIR = os.environ.get("MUSIC_DIR", "/music").rstrip("/")
+CLEAN_PLAYLISTS = {n.strip() for n in os.environ.get("CLEAN_PLAYLISTS", "").split(";") if n.strip()}
+CLEAN_EDIT_URL = os.environ.get("CLEAN_EDIT_URL", "").rstrip("/")
+CLEAN_WORDS = os.environ.get("CLEAN_WORDS", (
+    "fuck* motherfuck* shit* bullshit* bitch* nigga* nigger* cunt* cock cocks dick dicks pussy pussies "
+    "asshole* tits titties whore* hoe hoes slut* goddamn*")).replace(",", " ").split()
+CLEAN_FOLDER = os.environ.get("CLEAN_FOLDER", "Clean Edits")
+CLEAN_ALBUM = os.environ.get("CLEAN_ALBUM", "Clean Edits")
+CLEAN_BUDGET = int(os.environ.get("CLEAN_BUDGET", "1200"))      # seconds of clean-edit jobs per run
+CLEAN_RETRY_HOURS = float(os.environ.get("CLEAN_RETRY_HOURS", "6"))
+CANDIDATES_PLAYLIST = os.environ.get("CANDIDATES_PLAYLIST", "")
+CANDIDATES_EXCLUDE = [n.strip() for n in os.environ.get("CANDIDATES_EXCLUDE", "").split(";") if n.strip()]
+CANDIDATES_BUDGET = int(os.environ.get("CANDIDATES_BUDGET", "600"))  # seconds of classifying per run
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "").rstrip("/")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:9b-q4_K_M")
 CLIENT = "spotify-playlist-sync"
 UA = f"homeserver-{CLIENT}/1.0 ( https://github.com/dantebarbieri/homeserver )"
 DAY = 86400
@@ -77,9 +106,9 @@ def http(method, url, params=None, headers=None, body=None, timeout=60, tries=3)
                 raise HTTPError(e.code, host) from None
             wait = e.headers.get("Retry-After", "")
             time.sleep(min(int(wait), 60) if wait.isdigit() else 2 ** (attempt + 1))
-        except (urllib.error.URLError, TimeoutError) as e:
+        except (OSError, BadResponse) as e:   # URLError, timeouts, and a tunnel dropping the connection
             if attempt == tries - 1:
-                raise RuntimeError(f"request to {host} failed: {e}") from None
+                raise RuntimeError(f"request to {host} failed: {e!r}") from None
             time.sleep(2 ** (attempt + 1))
 
 
@@ -89,8 +118,11 @@ def load_state():
             state = json.load(f)
     except FileNotFoundError:
         state = {}
-    for key in ("found", "playlists", "isrc", "wanted"):
+    for key in ("found", "playlists", "isrc", "wanted", "clean"):
         state.setdefault(key, {})
+    state.setdefault("candidates", {})
+    for key in ("written", "rejected"):
+        state["candidates"].setdefault(key, {})
     return state
 
 
@@ -161,13 +193,13 @@ def release_groups(recordings, spotify_album):
         TYPE_ORDER.get(g["primary"], 3)))
 
 
-def parse_pairs(spec):
+def parse_pairs(spec, var="SPOTIFY_PLAYLISTS"):
     pairs = []
     for part in spec.split(";"):
         if part.strip():
             source, sep, target = part.partition("=")
             if not sep or not source.strip() or not target.strip():
-                raise ValueError(f"SPOTIFY_PLAYLISTS entry {part.strip()!r} is not 'Spotify playlist=Plex name'")
+                raise ValueError(f"{var} entry {part.strip()!r} is not 'source=Plex playlist'")
             pairs.append((source.strip(), target.strip()))
     return pairs
 
@@ -311,7 +343,7 @@ class Spotify:
             out.append({"id": t["id"], "name": t.get("name", ""),
                         "artists": [a.get("name", "") for a in t.get("artists") or []],
                         "album": (t.get("album") or {}).get("name", ""),
-                        "duration": int(t.get("duration_ms") or 0),
+                        "duration": int(t.get("duration_ms") or 0), "explicit": bool(t.get("explicit")),
                         "isrc": ((t.get("external_ids") or {}).get("isrc") or "").upper()})
         return out
 
@@ -396,6 +428,14 @@ class Plex:
             if len(items) < page or start >= mc.get("totalSize", sys.maxsize):
                 return
 
+    def scan(self, path):
+        """Asks Plex to scan one folder of its music library."""
+        for sec in self.req("GET", "/library/sections")["MediaContainer"].get("Directory", []):
+            roots = [loc.get("path", "").rstrip("/") for loc in sec.get("Location", [])]
+            if sec.get("type") == "artist" and any(path.startswith(r + "/") for r in roots if r):
+                self.req("GET", f"/library/sections/{sec['key']}/refresh", {"path": path})
+                return
+
     def tracks(self):
         out = {}
         for sec in self.req("GET", "/library/sections")["MediaContainer"].get("Directory", []):
@@ -439,6 +479,419 @@ class Plex:
         return pid
 
 
+# --- clean edits --------------------------------------------------------------------------------
+
+CLEAN_MARK = re.compile(r"\b(clean|radio edit|radio version|edited|censored)\b", re.I)
+CENSORED = re.compile(r"[a-z]+\*+[a-z]*")       # "f**k", "sh*t": a word already bleeped in lyrics
+TOKEN = re.compile(r"[A-Za-z*]+")
+TIMESTAMP = re.compile(r"\[[^\]]*\]")
+LYRICS_EXT = (".lrc", ".txt")
+SIDECAR_EXT = (".lrc", ".txt", ".yaml", ".yml")
+MAX_LYRICS = 256 * 1024
+SCAN_POLLS, SCAN_POLL_SECONDS = 8, 15
+
+
+def clean_dir():
+    return f"{PLEX_MUSIC}/{CLEAN_FOLDER}"
+
+
+def is_clean_edit(path):
+    return path.startswith(clean_dir() + "/")
+
+
+def local(path):
+    """The container path of a Plex library path; None outside the music library."""
+    return MUSIC_DIR + path[len(PLEX_MUSIC):] if path.startswith(PLEX_MUSIC + "/") else None
+
+
+def listed(token, words=None):
+    token = token.lower()
+    if CENSORED.fullmatch(token):
+        return True
+    return any(token == w or (w.endswith("*") and token.startswith(w[:-1]))
+               for w in (x.lower() for x in words or CLEAN_WORDS))
+
+
+def swears(text, words=None):
+    return sum(listed(t, words) for t in TOKEN.findall(text or ""))
+
+
+def censor(text, words=None):
+    """Lyrics with each listed word bleeped to its first letter: "fucking" -> "f******"."""
+    return TOKEN.sub(lambda m: m.group() if CENSORED.fullmatch(m.group().lower()) or not listed(m.group(), words)
+                     else m.group()[0] + "*" * (len(m.group()) - 1), text)
+
+
+def sidecars(audio, exts):
+    """Files beside a local audio file with its name and one of exts, as music-lyrics-fallback names them."""
+    folder, name = os.path.split(audio)
+    stem = os.path.splitext(name)[0].casefold()
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    return sorted(os.path.join(folder, n) for n in names
+                  if os.path.splitext(n)[0].casefold() == stem and os.path.splitext(n)[1].casefold() in exts)
+
+
+def lyrics(path):
+    """A library song's lyrics from its .lrc or .txt sidecar, without timestamps; None without one."""
+    audio = local(path)
+    for f in sidecars(audio, LYRICS_EXT) if audio else []:
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                text = fh.read(MAX_LYRICS)
+        except OSError:
+            continue
+        text = "\n".join(x for x in (TIMESTAMP.sub("", line).strip() for line in text.splitlines()) if x)
+        if text:
+            return text
+    return None
+
+
+def same_artist(a, b):
+    x, y = set(norm(a).split()), set(norm(b).split())
+    return bool(x and y) and 2 * len(x & y) >= min(len(x), len(y))
+
+
+def official_clean(path, library, idx):
+    """A clean or radio edit of the song by the same artist elsewhere in the library."""
+    t = library[path]
+    for p in idx.get(base(t["title"]), []):
+        o = library[p]
+        if p != path and same_artist(o["artist"], t["artist"]) and (
+                CLEAN_MARK.search(o["title"]) or CLEAN_MARK.search(o["album"])):
+            return p
+    return None
+
+
+def write_atomic(dest, data):
+    tmp = os.path.join(os.path.dirname(dest), "." + os.path.basename(dest) + ".tmp")
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, dest)
+
+
+class CleanEditAPI:
+    """The Studio's clean-edit API (macos/clean-edit), reached through the studio-clean-edit tunnel."""
+
+    def __init__(self, url):
+        self.url = url
+
+    def clean(self, audio, options):
+        """(FLAC bytes, or None when no listed word was heard; the job report)."""
+        with open(audio, "rb") as f:
+            data = f.read()
+        req = urllib.request.Request(self.url + "/clean", data, {
+            "Content-Type": "application/octet-stream", "User-Agent": UA,
+            "X-Clean-Options": json.dumps(options, ensure_ascii=True)}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=25 * 60) as r:
+                report = json.loads(r.headers.get("X-Clean-Report") or "{}")
+                return (r.read() if r.status == 200 else None), report
+        except urllib.error.HTTPError as e:
+            raise HTTPError(e.code, "the clean-edit API") from None
+        except (OSError, BadResponse) as e:
+            raise RuntimeError(f"the clean-edit API is unreachable ({e!r})") from None
+        except ValueError:
+            raise RuntimeError("the clean-edit API sent an unreadable report") from None
+
+
+class Cleaner:
+    """Swaps a playlist's explicit songs for clean versions, making them on the Studio when needed."""
+
+    def __init__(self, state, plex, library, api=None):
+        self.state, self.plex, self.library = state["clean"], plex, library
+        self.api = api or (CleanEditAPI(CLEAN_EDIT_URL) if CLEAN_EDIT_URL else None)
+        self.idx = index_library({p: t for p, t in library.items() if not is_clean_edit(p)})
+        self.words = hashlib.sha1(" ".join(sorted(CLEAN_WORDS)).encode()).hexdigest()[:8]
+        self.deadline = time.monotonic() + CLEAN_BUDGET
+        self.stopped = False
+
+    def stamp(self, path):
+        st = os.stat(local(path))
+        return f"{st.st_size}:{int(st.st_mtime)}:{self.words}"
+
+    def choose(self, path, explicit):
+        """(the path to play, or a job to make a clean edit). explicit is None for non-Spotify songs."""
+        t = self.library[path]
+        if is_clean_edit(path) or CLEAN_MARK.search(t["title"]) or CLEAN_MARK.search(t["album"]):
+            return path, None
+        text = lyrics(path)
+        hits = swears(text)
+        # A song from outside Spotify without lyrics can't be judged, so the Studio listens to it.
+        if not (explicit or hits or (explicit is None and text is None)):
+            return path, None
+        official = official_clean(path, self.library, self.idx)
+        if official:
+            return official, None
+        try:
+            stamp = self.stamp(path)
+        except (OSError, TypeError):
+            return path, None     # outside the mounted music library
+        e = self.state.get(path)
+        if e and e.get("stamp") == stamp:
+            if e["status"] == "edit" and os.path.exists(local(e["file"])):
+                return (e["file"] if e["file"] in self.library else path), None
+            if e["status"] == "none" or (e["status"] == "failed" and time.time() < e["retry"]):
+                return path, None
+        return path, {"path": path, "stamp": stamp, "lyrics": hits, "explicit": bool(explicit)}
+
+    def substitute(self, paths, explicit):
+        jobs = [job for _, job in (self.choose(p, explicit.get(p)) for p in paths) if job]
+        made = self.make(jobs)
+        unscanned = [e["file"] for e in self.state.values()
+                     if e.get("status") == "edit" and e["file"] not in self.library and os.path.exists(local(e["file"]))]
+        if unscanned and not DRY:
+            log(f"asking Plex to scan {len(unscanned)} clean edits ({made} new)")
+            self.plex.scan(clean_dir())
+            # Wait for new edits so they play from this run; older unscanned ones are left to Plex.
+            fresh = dict(self.library)
+            for _ in range(SCAN_POLLS if made else 0):
+                time.sleep(SCAN_POLL_SECONDS)
+                fresh = self.plex.tracks()
+                if all(f in fresh for f in unscanned):
+                    break
+            if made:
+                self.library.clear()
+                self.library.update(fresh)
+        self.censor_lyrics()
+        return [self.choose(p, explicit.get(p))[0] for p in paths]
+
+    def make(self, jobs):
+        made = 0
+        for job in jobs:
+            t = self.library[job["path"]]
+            name = f"{t['artist'].strip()} – {t['title']}"
+            if not self.api or self.stopped:
+                return made
+            if time.monotonic() > self.deadline:
+                log(f"clean-edit time is up for this run; {name} and others wait for the next one")
+                return made
+            if DRY:
+                log(f"DRY would make a clean edit of {name}")
+                continue
+            log(f"making a clean edit of {name}")
+            try:
+                data, report = self.api.clean(local(job["path"]), {
+                    "words": CLEAN_WORDS, "album": CLEAN_ALBUM, "album_artist": "Various Artists",
+                    "title_suffix": " (Clean Edit)"})
+            except HTTPError as e:
+                if e.code == 503:
+                    log("the clean-edit API is busy; trying again next run")
+                    self.stopped = True
+                    return made
+                self.fail(job, name, str(e))
+                continue
+            except (RuntimeError, OSError) as e:
+                self.fail(job, name, str(e))
+                self.stopped = True
+                return made
+            muted = len(report.get("muted") or [])
+            entry = {"stamp": job["stamp"], "name": name, "at": time.time(), "muted": muted,
+                     "lyrics": job["lyrics"], "explicit": job["explicit"], "status": "none"}
+            if data:
+                try:
+                    entry.update(status="edit", file=self.save(job["path"], data))
+                except OSError as e:
+                    self.fail(job, name, f"couldn't save the edit: {e}")
+                    continue
+                made += 1
+            if job["lyrics"] > muted:
+                entry["note"] = (f"muted {muted} of the {job['lyrics']} listed words in its lyrics; "
+                                 "listen to the clean edit")
+            elif job["explicit"] and not muted:
+                entry["note"] = "Spotify marks it explicit, but no listed word was heard; give it a listen"
+            log(f"{name}: muted {muted} words" + (f" ({entry['note']})" if entry.get("note") else ""))
+            self.state[job["path"]] = entry
+        return made
+
+    def fail(self, job, name, error):
+        old = self.state.get(job["path"]) or {}
+        fails = old.get("fails", 0) + 1 if old.get("status") == "failed" else 1
+        log(f"WARNING: clean edit of {name} failed: {error}")
+        self.state[job["path"]] = {
+            "stamp": job["stamp"], "name": name, "status": "failed", "fails": fails, "error": error[:200],
+            "retry": time.time() + CLEAN_RETRY_HOURS * 3600, "alerted": old.get("alerted", False),
+            **({"note": f"no clean edit yet ({error[:120]})"} if fails >= 2 else {})}
+
+    def save(self, path, data):
+        """Stores a clean edit in CLEAN_FOLDER, with its source's lyrics bleeped. Returns its Plex path."""
+        source = local(path)
+        rel = source[len(MUSIC_DIR) + 1:]
+        stem = os.path.splitext(os.path.basename(rel))[0]
+        tag = hashlib.sha1(path.encode()).hexdigest()[:6]
+        name = re.sub(r"[/\\\x00-\x1f]", "_", f"{rel.split('/')[0]} - {stem}")[:180] + f" ({tag})"
+        folder = os.path.join(MUSIC_DIR, CLEAN_FOLDER)
+        os.makedirs(folder, exist_ok=True)
+        dest = os.path.join(folder, name + ".flac")
+        write_atomic(dest, data)
+        for src in sidecars(source, LYRICS_EXT)[:1]:
+            with open(src, encoding="utf-8", errors="replace") as f:
+                write_atomic(os.path.join(folder, name + os.path.splitext(src)[1].lower()),
+                             censor(f.read(MAX_LYRICS)).encode())
+        return PLEX_MUSIC + dest[len(MUSIC_DIR):]
+
+    def censor_lyrics(self):
+        """Bleeps lyrics that appear beside clean edits later (music-lyrics-fallback fetches them)."""
+        for e in self.state.values():
+            if e.get("status") != "edit" or DRY:
+                continue
+            for f in sidecars(local(e["file"]), SIDECAR_EXT):
+                try:
+                    with open(f, encoding="utf-8") as fh:
+                        text = fh.read()
+                except (OSError, UnicodeDecodeError):
+                    continue
+                if censor(text) != text:
+                    log(f"bleeping {os.path.basename(f)}")
+                    write_atomic(f, censor(text).encode())
+
+    def alert(self):
+        due = [e for e in self.state.values() if e.get("note") and not e.get("alerted")]
+        if not due:
+            return
+        lines = [f"{e['name']}: {e['note']}" for e in due[:15]]
+        log("clean edits need attention:\n  " + "\n  ".join(lines))
+        if not DRY and ntfy(f"{len(due)} clean edits need a listen", "\n".join(lines)):
+            for e in due:
+                e["alerted"] = True
+
+
+# --- love-song candidates -----------------------------------------------------------------------
+
+LOVE_CATEGORIES = ("romantic", "longing", "heartbreak", "not_love")
+LOVE = ("romantic", "longing")
+LOVE_VERSION = "love-v1"
+LOVE_RECHECK = 7 * DAY        # how soon a song classified without lyrics is retried once it has them
+LOVE_SYSTEM = (
+    "You sort songs for a couple browsing their music library for wedding reception songs. Pick one "
+    "category. romantic: celebrates being in love, devotion, a partner, marriage or dancing with a "
+    "loved one. longing: a crush, wanting or missing someone, hoping for love. heartbreak: a breakup, "
+    "cheating, unrequited or lost love. not_love: anything else, including songs about family, "
+    "friends, parties, places or faith. Songs may be in any language; judge the meaning. Without "
+    "lyrics, judge only well-known songs or plain titles, and otherwise answer not_love.")
+
+
+class Ollama:
+    def __init__(self, url, model):
+        self.url, self.model = url, model
+
+    def classify(self, t, text):
+        song = f"Title: {t['title']}\nArtist: {t['artist'].strip()}\nAlbum: {t['album']}\n"
+        song += f"Lyrics:\n{text[:1500]}" if text else "Lyrics: unknown"
+        r = http("POST", self.url + "/api/chat", body={
+            "model": self.model, "stream": False, "think": False, "keep_alive": "1m",
+            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 32},
+            "format": {"type": "object", "additionalProperties": False, "required": ["category"],
+                       "properties": {"category": {"type": "string", "enum": list(LOVE_CATEGORIES)}}},
+            "messages": [{"role": "system", "content": LOVE_SYSTEM}, {"role": "user", "content": song}],
+        }, headers={"Host": "127.0.0.1:11434"}, timeout=120, tries=2)     # the tunnel keeps Ollama's Host check
+        if not r or r.get("done") is not True:
+            raise ValueError("incomplete model answer")
+        category = json.loads(r["message"]["content"]).get("category")
+        if category not in LOVE_CATEGORIES:
+            raise ValueError(f"unexpected category {category!r}")
+        return category
+
+
+def load_love():
+    try:
+        with open(os.path.join(STATE, "love.json")) as f:
+            cache = json.load(f)
+    except (FileNotFoundError, ValueError):
+        cache = {}
+    version = f"{LOVE_VERSION}|{OLLAMA_MODEL}"
+    return cache if cache.get("version") == version else {"version": version, "songs": {}}
+
+
+def classify_library(cache, library, model, now):
+    """Classifies unclassified songs until CANDIDATES_BUDGET runs out. Returns how many were done."""
+    songs, deadline, done, bad = cache["songs"], time.monotonic() + CANDIDATES_BUDGET, 0, 0
+    for path, t in library.items():
+        known = songs.get(path)
+        if is_clean_edit(path) or (known and (known[1] or now - known[2] < LOVE_RECHECK)):
+            continue
+        text = lyrics(path)
+        if known and not text:
+            known[2] = now
+            continue
+        if time.monotonic() > deadline:
+            break
+        try:
+            songs[path] = [model.classify(t, text), bool(text), now]
+            done += 1
+        except (ValueError, KeyError, TypeError) as e:
+            bad += 1
+            log(f"WARNING: couldn't classify {t['title']}: {e}")
+            if bad >= 5:
+                break
+        except (HTTPError, RuntimeError) as e:
+            log(f"WARNING: Ollama unavailable ({e}); candidates use the songs classified so far")
+            break
+    return done
+
+
+def playlist_pid(state, existing, name):
+    pid = state["playlists"].get(name)
+    return pid if pid in existing else next((k for k, title in existing.items() if title == name), None)
+
+
+def update_candidates(state, plex, library, used, model=None):
+    """Fills CANDIDATES_PLAYLIST with the library's love songs that aren't playing elsewhere. A song
+    removed from it in Plex (or Navidrome) is remembered and left out until it's added back."""
+    name, now, c = CANDIDATES_PLAYLIST, time.time(), state["candidates"]
+    model = model or (Ollama(OLLAMA_URL, OLLAMA_MODEL) if OLLAMA_URL else None)
+    existing = plex.playlists()
+    by_key = {t["key"]: p for p, t in library.items()}
+    excluded = set(used)
+    for other in CANDIDATES_EXCLUDE:
+        pid = playlist_pid(state, existing, other)
+        if pid:
+            excluded.update(by_key[k] for k in plex.items(pid) if k in by_key)
+    excluded.update(src for src, e in state["clean"].items() if e.get("file") in excluded)
+    pid = playlist_pid(state, existing, name)
+    if pid:
+        current = set(plex.items(pid))
+        for path, key in c["written"].items():
+            if key not in current and library.get(path, {}).get("key") == key and path not in excluded:
+                if path not in c["rejected"]:
+                    log(f"'{name}': {library[path]['title']} was removed; leaving it out")
+                c["rejected"].setdefault(path, now)
+        for path in list(c["rejected"]):
+            if library.get(path, {}).get("key") in current:
+                del c["rejected"][path]
+    cache = load_love()
+    try:
+        done = classify_library(cache, library, model, now) if model else 0
+    finally:
+        save_state("love.json", cache)
+    songs = cache["songs"]
+    chosen = sorted((p for p in library if (songs.get(p) or [None])[0] in LOVE and not is_clean_edit(p)
+                     and p not in excluded and p not in c["rejected"]),
+                    key=lambda p: (norm(library[p]["artist"]), norm(library[p]["album"]), norm(library[p]["title"])))
+    classified = sum(p in songs for p in library if not is_clean_edit(p))
+    log(f"'{name}': {len(chosen)} love songs; {classified} of {len(library)} songs classified "
+        f"({done} this run), {len(c['rejected'])} removed by you")
+    if not chosen and not songs:
+        log(f"'{name}': no songs classified yet; leaving the playlist alone")
+        return
+    if not DRY:
+        c["written"] = {}       # a write that fails halfway mustn't look like songs you removed
+    write_playlist(state, plex, name, [library[p]["key"] for p in chosen])
+    if not DRY:
+        c["written"] = {p: library[p]["key"] for p in chosen}
+
+
+def playlist_paths(plex, library, name):
+    """The library paths of a hand-made Plex playlist's songs, in its order."""
+    pid = next((k for k, title in plex.playlists().items() if title == name), None) if name else None
+    if pid is None:
+        return []
+    by_key = {t["key"]: p for p, t in library.items()}
+    return [by_key[k] for k in plex.items(pid) if k in by_key]
+
+
 # --- run ----------------------------------------------------------------------------------------
 
 def label(t):
@@ -448,7 +901,8 @@ def label(t):
 class Resolver:
     def __init__(self, state, library, lidarr, mb):
         self.state, self.library, self.lidarr, self.mb = state, library, lidarr, mb
-        self.idx = index_library(library)
+        # A clean edit only ever stands in for its source song.
+        self.idx = index_library({p: t for p, t in library.items() if not is_clean_edit(p)})
 
     def recordings(self, t):
         """The song's MusicBrainz recordings: by ISRC, else by title and artist."""
@@ -597,7 +1051,7 @@ def alert(state, now):
             w["alerted"] = True
 
 
-def run(plex=None, lidarr=None, spotify=None, mb=None):
+def run(plex=None, lidarr=None, spotify=None, mb=None, clean_api=None, ollama=None):
     state = load_state()
     save_state("state.json", state)     # fail early if state can't be saved
     lidarr = lidarr or Lidarr()
@@ -605,22 +1059,33 @@ def run(plex=None, lidarr=None, spotify=None, mb=None):
     plex, mb = plex or Plex(), mb or MusicBrainz()
     library = plex.tracks()
     resolver = Resolver(state, library, lidarr, mb)
-    now, ids, wanted = time.time(), [], {}
+    cleaner = Cleaner(state, plex, library, clean_api) if CLEAN_PLAYLISTS else None
+    extras = dict(parse_pairs(PLEX_EXTRAS, "PLEX_EXTRAS"))
+    now, ids, wanted, used = time.time(), [], {}, set()
     try:
         for source, name in parse_pairs(PLAYLISTS):
             pid = spotify.resolve(source)
             ids.append(pid)
             tracks = spotify.tracks(pid)
-            keys, missing = [], []
+            paths, explicit, missing = [], {}, []
             for t in tracks:
                 path, hits = resolver.find(t)
                 if not path:
                     missing.append((t, hits))
-                elif library[path]["key"] not in keys:
-                    keys.append(library[path]["key"])
+                    continue
+                if path not in paths:
+                    paths.append(path)
+                explicit[path] = explicit.get(path, False) or t.get("explicit", False)
             log(f"'{source}' -> '{name}': {len(tracks)} songs, {len(tracks) - len(missing)} in Plex, "
                 f"{len(missing)} missing")
-            write_playlist(state, plex, name, keys)
+            if extras.get(name):
+                extra = [p for p in playlist_paths(plex, library, extras[name]) if p not in paths]
+                log(f"'{extras[name]}' adds {len(extra)} songs to '{name}'")
+                paths += extra
+            used.update(paths)
+            if cleaner and name in CLEAN_PLAYLISTS:
+                paths = cleaner.substitute(paths, explicit)
+            write_playlist(state, plex, name, list(dict.fromkeys(library[p]["key"] for p in paths)))
             for t, hits in missing:
                 w = wanted.get(t["id"]) or state["wanted"].get(t["id"]) or {"since": now, "next": 0}
                 w.update(name=label(t), playlist=name)
@@ -635,6 +1100,10 @@ def run(plex=None, lidarr=None, spotify=None, mb=None):
         state["wanted"] = wanted
         ensure_import_list(lidarr, ids)
         alert(state, now)
+        if cleaner:
+            cleaner.alert()
+        if CANDIDATES_PLAYLIST:
+            update_candidates(state, plex, library, used, ollama)
     finally:
         save_state("state.json", state)
 
@@ -670,6 +1139,7 @@ def main():
         log("SPOTIFY_PLAYLISTS is empty; nothing to mirror (see docs/MUSIC.md)")
         signal.pause() if hasattr(signal, "pause") else time.sleep(sys.maxsize)
     parse_pairs(PLAYLISTS)
+    parse_pairs(PLEX_EXTRAS, "PLEX_EXTRAS")
     os.makedirs(STATE, exist_ok=True)
     failures = 0
     while True:

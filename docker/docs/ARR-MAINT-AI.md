@@ -102,7 +102,9 @@ Neither evaluation invokes a media/download API.
 
 See [Studio AI transport](../../macos/ai/README.md#ollama-transport).
 The `studio-ollama` service is an SSH local forward, not a public HTTP server.
-It shares `arr-ai` only with the three helpers. No ports are published.
+It shares `arr-ai` only with the three helpers and `spotify-playlist-sync`, which
+classifies love songs for the wedding candidates playlist. No ports are published.
+The `/29` is now full (`.22` is the last address), so a further client needs a larger subnet.
 Its independent `_arrmaint` identity can forward only to Studio
 `127.0.0.1:11434`, with no shell/session, other destination or admin access.
 The existing Bazarr/Whisper key and account retain their separate permissions.

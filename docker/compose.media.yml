@@ -150,6 +150,8 @@ services:
 
   # Mirrors Spotify playlists into Plex playlists (plex-navidrome-sync copies them to Navidrome) and
   # adds their missing albums to Lidarr. Reads Spotify with Lidarr's Spotify import list login.
+  # Wedding extras (docs/MUSIC.md): hand-picked songs, clean edits made on the Studio
+  # (studio-clean-edit), and a love-song candidates list classified by the Studio's Ollama.
   spotify-playlist-sync:
     extends:
       file: compose.common.yml
@@ -164,18 +166,29 @@ services:
       TZ: ${TZ}
       # "Spotify playlist=Plex playlist" pairs separated by ";"; a source may be a name, ID or link.
       SPOTIFY_PLAYLISTS: "Wedding DnA=Wedding Reception"
+      # "mirrored playlist=hand-made Plex playlist" pairs: its songs follow the Spotify ones.
+      PLEX_EXTRAS: "Wedding Reception=Wedding Reception Picks"
+      CLEAN_PLAYLISTS: "Wedding Reception"
+      CLEAN_EDIT_URL: http://studio-clean-edit:9100
+      CANDIDATES_PLAYLIST: "Wedding Reception Candidates"
+      CANDIDATES_EXCLUDE: "Wedding Reception Picks;Wedding Ceremony"
+      OLLAMA_URL: http://studio-ollama:11434
       INTERVAL: 1800
       NTFY_URL: https://ntfy.danteb.com
       NTFY_TOPIC: homeserver-alerts
       NTFY_TOKEN_FILE: /run/secrets/ntfy-publisher-token
     networks:
       - music-maintenance
+      - clean-edit
+      - arr-ai
     volumes:
       - ${DATA}/spotify-playlist-sync:/state
       - ./scripts/ntfy_auth.py:/app/ntfy_auth.py:ro
       - ${DATA}/ntfy/secrets/publisher-token:/run/secrets/ntfy-publisher-token:ro
       - ${DATA}/lidarr/config/config.xml:/lidarr/config.xml:ro
       - "${DATA}/plex/config/Library/Application Support/Plex Media Server/Preferences.xml:/plex/Preferences.xml:ro"
+      # Read for lyrics and clean-edit sources; clean edits are written to "Clean Edits".
+      - ${RAID}/shared/media/music:/music
     depends_on:
       - plex
 
@@ -423,6 +436,8 @@ services:
 networks:
   proxy:
   music-maintenance:
+  clean-edit:
+  arr-ai:
   anime:
   komics:
   suwayomi:

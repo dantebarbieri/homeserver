@@ -85,7 +85,8 @@ The old `qwen3:8b` remains available, but is not the integration's selected mode
 
 The server's `studio-ollama` container reuses the SSH forward image with
 `STUDIO_PORT=11434` and its own `_arrmaint` identity. Only `lidarr-maint`,
-`radarr-maint` and `sonarr-maint` share `arr-ai` with it. There is no published
+`radarr-maint`, `sonarr-maint` and `spotify-playlist-sync` (wedding love-song
+candidates) share `arr-ai` with it. There is no published
 port, proxy host or access through Bazarr's Whisper network.
 The client sends the upstream loopback `Host` header through the tunnel;
 Ollama otherwise rejects POSTs using the Docker service hostname with HTTP 403.

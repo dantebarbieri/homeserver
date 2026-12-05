@@ -280,11 +280,154 @@ class MusicBrainzTests(unittest.TestCase):
         self.assertEqual(queries[0], 'recording:"day dreaming" AND artist:"Jack & Jack"')
 
 
+class CleanWordTests(unittest.TestCase):
+    def test_counts_and_bleeps_listed_words(self):
+        text = "[00:01.00]Fuckin' shit, a f**k up\n[00:02.00]Shitake cocktail with a cock and Dickens"
+        self.assertEqual(sync.swears(text, ["fuck*", "shit", "cock"]), 4)
+        self.assertEqual(sync.censor(text, ["fuck*", "shit", "cock"]),
+                         "[00:01.00]F*****' s***, a f**k up\n[00:02.00]Shitake cocktail with a c*** and Dickens")
+
+
+class FakeStudio:
+    def __init__(self, muted=1, data=b"FLAC"):
+        self.muted, self.data, self.calls = muted, data, []
+
+    def clean(self, audio, options):
+        self.calls.append(audio)
+        return (self.data if self.muted else None), {"muted": [{"word": "fuck"}] * self.muted}
+
+
+class CleanerTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        root = Path(self.dir.name)
+        (root / "A" / "Alb").mkdir(parents=True)
+        for name, words in (("01 - Bad", "fuck this\nfuck that"), ("02 - Fine", "love you"), ("03 - Plain", None)):
+            (root / "A" / "Alb" / f"{name}.flac").write_bytes(b"audio")
+            if words:
+                (root / "A" / "Alb" / f"{name}.lrc").write_text(words)
+        patcher = patch.multiple(sync, MUSIC_DIR=self.dir.name, PLEX_MUSIC="/data/media/music",
+                                 CLEAN_FOLDER="Clean Edits", SCAN_POLL_SECONDS=0, DRY=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.root = root
+        self.library = {"/data/media/music/A/Alb/01 - Bad.flac": L("Bad", key="1"),
+                        "/data/media/music/A/Alb/02 - Fine.flac": L("Fine", key="2"),
+                        "/data/media/music/A/Alb/03 - Plain.flac": L("Plain", key="3")}
+
+    def plex(self):
+        test = self
+
+        class Plex:
+            scanned = []
+
+            def scan(self, path):
+                self.scanned.append(path)
+
+            def tracks(self):
+                found = dict(test.library)
+                for f in (test.root / "Clean Edits").glob("*.flac"):
+                    found["/data/media/music/Clean Edits/" + f.name] = L("Bad (Clean Edit)", key="9")
+                return found
+        return Plex()
+
+    def test_makes_and_substitutes_clean_edit(self):
+        state, studio, plex = {"clean": {}}, FakeStudio(muted=1), self.plex()
+        paths = list(self.library)
+        cleaner = sync.Cleaner(state, plex, self.library, studio)
+        out = cleaner.substitute(paths, {p: False for p in paths})
+        self.assertEqual(len(studio.calls), 1)             # only the song whose lyrics swear
+        edit = out[0]
+        self.assertTrue(edit.startswith("/data/media/music/Clean Edits/A - 01 - Bad ("))
+        self.assertEqual(out[1:], paths[1:])
+        self.assertEqual(plex.scanned, ["/data/media/music/Clean Edits"])
+        lrc = next((self.root / "Clean Edits").glob("*.lrc")).read_text()
+        self.assertEqual(lrc, "f*** this\nf*** that")
+        self.assertIn("muted 1 of the 2", state["clean"][paths[0]]["note"])
+        # The next run reuses the edit without calling the Studio again.
+        again = sync.Cleaner(state, plex, plex.tracks(), studio).substitute(paths, {p: False for p in paths})
+        self.assertEqual((again, len(studio.calls)), (out, 1))
+
+    def test_explicit_without_lyrics_and_official_clean(self):
+        state, studio = {"clean": {}}, FakeStudio(muted=0)
+        self.library["/data/media/music/A/Single/01 - Plain (Radio Edit).flac"] = L("Plain (Radio Edit)", key="4")
+        bad, plain = "/data/media/music/A/Alb/01 - Bad.flac", "/data/media/music/A/Alb/03 - Plain.flac"
+        cleaner = sync.Cleaner(state, self.plex(), self.library, studio)
+        out = cleaner.substitute([plain, bad], {plain: True, bad: True})
+        self.assertEqual(out, ["/data/media/music/A/Single/01 - Plain (Radio Edit).flac", bad])
+        self.assertEqual(state["clean"][bad]["status"], "none")
+        # A non-Spotify song without lyrics is sent to the Studio; a non-explicit one with clean lyrics isn't.
+        del self.library["/data/media/music/A/Single/01 - Plain (Radio Edit).flac"]
+        sync.Cleaner(state, self.plex(), self.library, studio).substitute(
+            [plain, "/data/media/music/A/Alb/02 - Fine.flac"], {})
+        self.assertEqual(studio.calls[-1], str(self.root / "A" / "Alb" / "03 - Plain.flac"))
+        self.assertEqual(len(studio.calls), 2)
+
+
+class FakeModel:
+    def __init__(self, answers):
+        self.answers, self.calls = answers, []
+
+    def classify(self, t, text):
+        self.calls.append(t["title"])
+        return self.answers[t["title"]]
+
+
+class CandidateTests(unittest.TestCase):
+    def test_love_songs_excluding_used_and_removed(self):
+        library = {f"/m/{n}": L(n, key=k) for n, k in
+                   (("Perfect", "1"), ("Party", "2"), ("Missing You", "3"), ("Used", "4"), ("Picked", "5"))}
+        answers = {"Perfect": "romantic", "Party": "not_love", "Missing You": "longing",
+                   "Used": "romantic", "Picked": "romantic"}
+        plex = FakePlex({"7": ("Picks", ["5"])})
+        with tempfile.TemporaryDirectory() as d, patch.multiple(
+                sync, STATE=d, CANDIDATES_PLAYLIST="Candidates", CANDIDATES_EXCLUDE=["Picks"]):
+            state = sync.load_state()
+            model = FakeModel(answers)
+            sync.update_candidates(state, plex, library, {"/m/Used"}, model)
+            self.assertEqual(plex.lists["9"], ("Candidates", ["3", "1"]))
+            plex.lists["9"] = ("Candidates", ["3"])              # removed in Plexamp
+            sync.update_candidates(state, plex, library, {"/m/Used"}, model)
+            self.assertEqual(plex.lists["9"][1], ["3"])
+            self.assertEqual(len(model.calls), 5)               # classified once
+            plex.lists["9"] = ("Candidates", ["3", "1"])         # added back
+            sync.update_candidates(state, plex, library, {"/m/Used"}, model)
+            self.assertEqual(state["candidates"]["rejected"], {})
+
+    def test_failed_write_is_not_read_as_removals(self):
+        library = {f"/m/{n}": L(n, key=k) for n, k in (("Perfect", "1"), ("Lover", "2"), ("Darling", "3"))}
+        model = FakeModel({"Perfect": "romantic", "Lover": "romantic", "Darling": "romantic"})
+        plex = FakePlex({"9": ("Candidates", ["1", "2"])})
+        with tempfile.TemporaryDirectory() as d, patch.multiple(sync, STATE=d, CANDIDATES_PLAYLIST="Candidates"):
+            state = sync.load_state()
+            state["candidates"]["written"] = {"/m/Perfect": "1", "/m/Lover": "2"}
+
+            def broken(pid, keys):          # Plex clears the playlist, then the adds fail
+                plex.lists[pid] = ("Candidates", [])
+                raise RuntimeError("Plex went away")
+            with patch.object(plex, "set_playlist", broken):     # Darling is new, so the playlist changes
+                with self.assertRaises(RuntimeError):
+                    sync.update_candidates(state, plex, library, set(), model)
+            sync.update_candidates(state, plex, library, set(), model)
+            self.assertEqual(state["candidates"]["rejected"], {})
+            self.assertEqual(plex.lists["9"][1], ["3", "2", "1"])
+
+
+class TransportTests(unittest.TestCase):
+    def test_dropped_tunnel_connection_is_a_clean_failure(self):
+        import http.client
+        with patch.object(sync.urllib.request, "urlopen", side_effect=http.client.RemoteDisconnected("closed")), \
+                patch.object(sync.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                sync.http("POST", "http://studio-ollama:11434/api/chat", body={}, tries=2)
+
+
 class RunTests(unittest.TestCase):
     def test_mirror_order_and_wanted(self):
         class Plex(FakePlex):
             def tracks(self):
-                return {"/m/a": L("One", key="10"), "/m/b": L("Two", key="20")}
+                return {"/m/a": L("One", key="10"), "/m/b": L("Two", key="20"), "/m/c": L("Three", key="30")}
 
         class Spot:
             def resolve(self, source):
@@ -293,16 +436,17 @@ class RunTests(unittest.TestCase):
             def tracks(self, pid):
                 return [S("Two", sid="s2"), S("One", sid="s1"), S("Two", sid="s2b"), S("Gone", sid="s3", isrc="")]
 
-        plex = Plex()
+        plex = Plex({"5": ("Picks", ["30", "10"])})
         lidarr = FakeLidarr()
         lidarr.import_list = lambda: {"name": "Spotify", "fields": [{"name": "playlistIds", "value": []}]}
         saved = []
         lidarr.save_import_list = saved.append
         with tempfile.TemporaryDirectory() as d, \
-                patch.multiple(sync, STATE=d, PLAYLISTS="Wedding DnA=Wedding Reception", NTFY_URL=""):
+                patch.multiple(sync, STATE=d, PLAYLISTS="Wedding DnA=Wedding Reception", NTFY_URL="",
+                               PLEX_EXTRAS="Wedding Reception=Picks"):
             sync.run(plex, lidarr, Spot(), FakeMB([]))
             state = sync.load_state()
-        self.assertEqual(plex.lists["9"], ("Wedding Reception", ["20", "10"]))
+        self.assertEqual(plex.lists["9"], ("Wedding Reception", ["20", "10", "30"]))
         self.assertEqual(list(state["wanted"]), ["s3"])
         self.assertEqual(state["wanted"]["s3"]["status"], "unresolved")
         self.assertEqual(saved[0]["fields"][0]["value"], ["P" * 22])

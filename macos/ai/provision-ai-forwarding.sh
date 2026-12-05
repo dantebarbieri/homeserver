@@ -1,12 +1,12 @@
 #!/bin/bash
-# Provision an independent forward-only identity for Whisper or Ollama:
-#   sudo ./provision-ai-forwarding.sh whisper|ollama <public-key-file>
+# Provision an independent forward-only identity for Whisper, Ollama or clean edits:
+#   sudo ./provision-ai-forwarding.sh whisper|ollama|clean-edit <public-key-file>
 # The candidate sshd configuration is validated before it is installed, and
 # removed again if the live check fails, so a mistake cannot lock out SSH.
 set -euo pipefail
 
 [[ "$(uname -s)" == Darwin && "$(id -u)" == 0 && $# == 2 ]] || {
-    echo "Usage (root, on the Mac Studio): $0 whisper|ollama <public-key-file>" >&2
+    echo "Usage (root, on the Mac Studio): $0 whisper|ollama|clean-edit <public-key-file>" >&2
     exit 1
 }
 
@@ -19,7 +19,11 @@ case "$1" in
         account=_arrmaint; port=11434; label="Arr maintenance Ollama forwarding"
         keys=/etc/ssh/arr-maint-forwarding-keys
         dropin_name=003-arr-maint-forwarding.conf ;;
-    *) echo "Expected whisper or ollama." >&2; exit 1 ;;
+    clean-edit)
+        account=_musicedit; port=9100; label="Wedding playlist clean-edit forwarding"
+        keys=/etc/ssh/clean-edit-forwarding-keys
+        dropin_name=004-clean-edit-forwarding.conf ;;
+    *) echo "Expected whisper, ollama or clean-edit." >&2; exit 1 ;;
 esac
 public_key="$2"
 server=192.168.50.100

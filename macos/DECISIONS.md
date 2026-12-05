@@ -151,6 +151,10 @@ requirement.
 - Maintenance's independent `_arrmaint` account has the same forward-only
   restrictions but can reach only Ollama at `127.0.0.1:11434`
   ([setup](ai/README.md#ollama-transport)); it cannot reach Whisper.
+- The Spotify mirror's `_musicedit` account has the same restrictions and can
+  reach only the clean-edit API at `127.0.0.1:9100`
+  ([`ai/004-clean-edit-forwarding.conf`](ai/004-clean-edit-forwarding.conf),
+  [setup](clean-edit/README.md#setup)).
 - Alternative Dante raised: reach the Studio only through the server
   (`ProxyJump`).
 
@@ -250,7 +254,9 @@ yet applied. DNS naming and transport are independent: use
 
 Whisper and Ollama listen only on the Studio's loopback. Only Bazarr reaches
 Whisper. The three *arr maintenance helpers reach Ollama through their
-separate `studio-ollama` SSH forward on the private `arr-ai` Docker network.
+separate `studio-ollama` SSH forward on the private `arr-ai` Docker network,
+which the Spotify playlist mirror also joins to classify love songs. The mirror
+alone reaches the clean-edit API, through `studio-clean-edit` on `clean-edit`.
 
 ## Tailnet: LAN admin routes and wake
 
@@ -486,6 +492,35 @@ second per warm request. Hard code vetoes remain mandatory. The plain
 `qwen3.5:9b` alias selected a runtime variant without structured-output support,
 so the explicit quantized tag is deliberate. These results are not a general
 safety or accuracy guarantee. See [scope, evaluation and rollout](../docker/docs/ARR-MAINT-AI.md).
+
+The same model also sorts the music library's songs into romantic, longing,
+heartbreak and not-love for the wedding's love-song candidates playlist
+(about 0.2 s a song when warm; see the
+[mirror](../docker/docs/MUSIC.md#wedding-playlists)). It only picks a category.
+
+## Clean edits for the wedding
+
+**Intent (*Dante*, 2026-12-05):** children will be at the reception, so the
+Wedding Reception playlist should play clean versions of explicit songs.
+Use an official clean version when the library has one. Otherwise mute the
+words. Dante liked the muted demo. Swapping in a substitute word ("messes up")
+would sound smoother, but it was set aside as much harder.
+
+**Implementation (agent-chosen, replaceable):**
+
+- The server's Spotify mirror decides which songs need cleaning and sends
+  each one to `com.danteb.studio-clean-edit`, which runs as `_studio` on
+  `127.0.0.1:9100`.
+- HTDemucs separates the vocals, and Whisper large-v3 (the pinned MLX
+  snapshot Bazarr's adapter uses, fine for sung English) times the words.
+- Each listed word is replaced by the song's own instrumental, so the music
+  carries on under the gap.
+- One job runs at a time, in a short-lived worker process, so
+  nothing stays in memory between edits.
+- Edits are FLACs in the server's music library under `Clean Edits/`. The
+  originals are never changed.
+
+Details are in the [clean-edit README](clean-edit/README.md).
 
 ## Offload video encoding (Tdarr)
 
@@ -768,6 +803,7 @@ keeping storage, databases, *arr apps, DNS, NPM and auth on the server.
 | `docker/compose.studio.yml` | Server Samba share and relays (opt-in profile `studio-transfer`) |
 | `docker/compose.ai.yml`, `docker/dockerfiles/studio-whisper-tunnel/` | Bazarr's SSH forward to the Studio's Whisper adapter |
 | `docker/dockerfiles/bazarr/` | Patched Bazarr image (rejects Whisper HTTP errors) |
+| `macos/clean-edit/`, `macos/install/install-clean-edit.sh`, `macos/ai/004-clean-edit-forwarding.conf` | Clean-edit API, its rerunnable installer and the `_musicedit` sshd drop-in (provisioned by `ai/provision-ai-forwarding.sh clean-edit`); the server side is `studio-clean-edit` in `docker/compose.ai.yml` |
 | `docker/tdarr/` | The offload module and flow installer, the node-settings configurator and the update-lease script (the rest is the server's own Tdarr tooling) |
 | `nixos/modules/ssh.nix`, `users.nix` | `studio-tunnel` restrictions and the Studio's admin key |
 
@@ -778,6 +814,8 @@ keeping storage, databases, *arr apps, DNS, NPM and auth on the server.
 | Admin setup | `/etc/ssh/sshd_config.d/000-studio-hardening.conf`, `/etc/resolver/home.arpa`, dotfiles, `~/.ssh` | Keep unless replacing |
 | Whisper, Ollama | `com.danteb.studio-whisper`, `com.danteb.studio-ollama`; models in the worker home | `sudo launchctl bootout system/<label>`, delete the plist and worker data |
 | Bazarr forwarding account | `_bazarr`, `/etc/ssh/sshd_config.d/002-bazarr-forwarding.conf`, `/etc/ssh/bazarr-forwarding-keys`, membership in `com.apple.access_ssh` | [Transport removal](ai/README.md#bazarr-transport-and-cutover) |
+| Clean-edit API | `com.danteb.studio-clean-edit`, `/var/lib/studio-worker/clean-edit/`, `logs/clean-edit*.log`, HTDemucs weights in the worker's Hugging Face cache | [Removal](clean-edit/README.md#removal) |
+| Clean-edit forwarding account | `_musicedit`, `/etc/ssh/sshd_config.d/004-clean-edit-forwarding.conf`, `/etc/ssh/clean-edit-forwarding-keys`, membership in `com.apple.access_ssh` | [Removal](clean-edit/README.md#removal) |
 | Maintenance forwarding account | `_arrmaint`, `/etc/ssh/sshd_config.d/003-arr-maint-forwarding.conf`, `/etc/ssh/arr-maint-forwarding-keys`, membership in `com.apple.access_ssh` | [Transport removal](ai/README.md#ollama-transport) |
 | Tailscale | `com.tailscale.tailscaled`, `/usr/local/bin/tailscaled`, state in `/Library/Tailscale/`; Homebrew `tailscale` | `sudo tailscale logout`, `sudo tailscaled uninstall-system-daemon`, `brew uninstall tailscale`, delete the machine in the admin console |
 | wake | `/usr/local/bin/wake`, `com.danteb.wake-update` (`/Library/LaunchDaemons/com.danteb.wake-update.plist`), `/var/log/wake-update.log` | `curl -fsSL https://raw.githubusercontent.com/dantebarbieri/wake/main/install/install.sh \| sudo sh -s -- --uninstall` |
@@ -814,6 +852,7 @@ is not a leftover model download.
 | Tunnel account | `studio-tunnel`, `/etc/ssh/studio-transfer-keys` | `userdel`, delete the file, drop it from `users.nix`/`ssh.nix` |
 | Studio admin key | `~/.ssh/authorized_keys`, `users.nix` | Delete the line |
 | Bazarr's Whisper link | `studio-whisper` container; key and pinned Studio host key in `/srv/docker/data/studio-whisper-tunnel`; Bazarr's `whisperai` endpoint and timeout | Restore the `whisperasr` service to `compose.ai.yml` from git (last present in `66fa2ee`), point Bazarr back at it, then [remove the transport](ai/README.md#bazarr-transport-and-cutover) |
+| Mirror's clean-edit and Ollama links | `studio-clean-edit` container, key and pinned host key in `/srv/docker/data/studio-clean-edit-tunnel`; `spotify-playlist-sync` on `arr-ai` and `clean-edit` | [Removal](clean-edit/README.md#removal); unset `CANDIDATES_PLAYLIST` to stop using Ollama |
 | Bazarr migration rollback/evidence | `/srv/docker/data/bazarr/config/studio-migration-20261113/`: pre-cutover config and SQLite backup, aggregate `smoke-result.json`; original image tagged `bazarr-before-studio:20261113` | Backups contain secrets; keep private. Endpoint rollback normally needs only the settings change, not database restoration |
 | Tdarr | Active `Studio-Native` node and `homeserver-hevc-offload-v2` on the three TV libraries; disabled canary libraries; versioned worker modules in `Custom/`, dedicated API key, snapshots in `/srv/docker/data/tdarr/server/Tdarr/Custom/backups/` (mode 0600; may hold credentials) | Follow the guarded rollback runbook, stop the auto-resuming Mac daemon, then delete the node, canary libraries and flows in the UI and revoke the key |
 | AdGuard | Two `home.arpa` rewrites | AdGuard UI, DNS rewrites |

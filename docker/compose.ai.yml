@@ -1,5 +1,7 @@
 # AI services stack
 # studio-whisper (tunnel to the Mac Studio's Whisper API for Bazarr)
+# studio-ollama (tunnel to the Studio's Ollama for maintenance helpers)
+# studio-clean-edit (tunnel to the Studio's clean-edit API for the Spotify mirror)
 
 services:
   # Bazarr's SSH-authenticated path to the Mac Studio's loopback-only Whisper
@@ -59,6 +61,39 @@ services:
       timeout: 10s
       start_period: 30s
 
+  # The Spotify playlist mirror's path to the Studio's clean-edit API
+  # (http://studio-clean-edit:9100), which mutes swears in Wedding Reception
+  # songs. Only the mirror shares its network. Setup: macos/clean-edit/README.md.
+  studio-clean-edit:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: studio-clean-edit-tunnel
+    build:
+      context: dockerfiles/studio-whisper-tunnel
+      pull: true
+      args:
+        UID: ${HOST_UID}
+        GID: ${HOST_GID}
+    container_name: studio-clean-edit
+    dns: [192.168.50.100]
+    environment:
+      STUDIO_USER: _musicedit
+      STUDIO_PORT: "9100"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ${DATA}/studio-clean-edit-tunnel:/state:ro
+    networks:
+      - clean-edit
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "5", "-O", "/dev/null", "http://127.0.0.1:9100/status"]
+      interval: 1m
+      timeout: 10s
+      start_period: 30s
+
 networks:
   studio-whisper:
   arr-ai:
+  clean-edit:
