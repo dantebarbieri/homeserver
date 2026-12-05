@@ -23,6 +23,7 @@ All services should extend one of these:
 
 ## Custom Dockerfiles (`dockerfiles/`)
 
+- `dockerfiles/spotify-playlist-sync/` — Mirrors Spotify playlists into Plex playlists (Navidrome via `plex-navidrome-sync`), reading Spotify with the Lidarr Spotify import list's login and adding missing songs' albums to Lidarr (ISRC → MusicBrainz → Lidarr). Owns its Plex playlists; `music-maintenance` network. See `docs/MUSIC.md`.
 - `dockerfiles/music-cover-fallback/` — Opt-in shared `cover.jpg` fallback for albums with no Lidarr or local art. Uses the `music-maintenance` network with Lidarr/Plex, not `proxy`; matches store releases conservatively and never writes audio tags. See `docs/MUSIC.md`.
 - `dockerfiles/music-lyrics-fallback/` — Opt-in LRCLIB sidecars for Plex and Navidrome; exact artist/title/album and actual-duration checks, no audio writes or lyric replacement. Navidrome stays read-only; enhanced lyrics use Lyricsfile YAML alongside Plex-compatible LRC/TXT. See `docs/MUSIC.md`.
 - `dockerfiles/homepage-inventory/` — Internal GET-only compact widget adapter: two fallback tiles or 2-4 application metrics from fixed SQLite queries, aggregate-only PostgreSQL views, local metrics and deployed capability catalogs. `scripts/setup-homepage-widgets.sh` provisions restricted roles and generated collector credentials. `snapotter-widget` uses the same image inside SnapOtter's namespace to reach loopback-only PostgreSQL; no database port is exposed. The Docker socket and SQLite mounts still make the main adapter trusted; see `homepage/README.md`.

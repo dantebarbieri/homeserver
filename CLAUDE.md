@@ -76,7 +76,7 @@ Some Docker Compose services build from repos outside this monorepo. Their paths
 | `compose.git.yml` | forgejo, postgres |
 | `compose.immich.yml` | immich-server, immich-machine-learning, redis, postgres |
 | `compose.matrix.yml` | synapse, element, coturn, livekit, lk-jwt-service, postgres |
-| `compose.media.yml` | plex, jellyfin, navidrome, plex-navidrome-sync, music-cover-fallback, anime-relations, komga, komf, suwayomi, calibre-web, audiobookshelf, storyteller, bookbridge, librofm-downloader, postgres |
+| `compose.media.yml` | plex, jellyfin, navidrome, plex-navidrome-sync, spotify-playlist-sync, music-cover-fallback, anime-relations, komga, komf, suwayomi, calibre-web, audiobookshelf, storyteller, bookbridge, librofm-downloader, postgres |
 | `compose.nextcloud.yml` | nextcloud, nextcloud_cron, postgres, redis |
 | `compose.romm.yml` | romm, mariadb |
 | `compose.searxng.yml` | searxng, redis (valkey) |
@@ -138,6 +138,7 @@ The guiding principle: prefer the **concept, protocol, or canonical project name
 - `dockerfiles/studio-whisper-tunnel/` — SSH forward that gives Bazarr (and only Bazarr) the Mac Studio's loopback Whisper API at `http://studio-whisper:9000`; setup in `macos/ai/README.md`
 - `dockerfiles/soularr-fallback/` — track-level Soulseek search + Lidarr ManualImport for releases Soularr couldn't get
 - `dockerfiles/plex-navidrome-sync/` — two-way Plex ↔ Navidrome sync of ratings, hearts, play counts and playlists
+- `dockerfiles/spotify-playlist-sync/` — mirrors Spotify playlists (Wedding DnA → Wedding Reception) into Plex with Lidarr's Spotify login, adding missing albums to Lidarr
 - `dockerfiles/music-cover-fallback/` — opt-in daily shared `cover.jpg` fallback from Cover Art Archive, Apple Music and Deezer; never edits audio tags or replaces existing art
 - `dockerfiles/bmc-monitor/` — BMC IP monitor (ipmitool + NPM API updater)
 - `dockerfiles/port-sync/` — qBittorrent VPN port sync (gluetun forwarded port → qBit API)

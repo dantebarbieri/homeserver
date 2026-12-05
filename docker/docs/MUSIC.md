@@ -309,7 +309,7 @@ on. These are configured in the apps (not in this repo):
 | Hardlinks | Off (`copyUsingHardlinks=false`): torrent imports are copies, so tag writes never touch a seeding torrent. See [Tags, copies and seeding](#tags-copies-and-seeding) |
 | Tagging | *All files; keep in sync with MusicBrainz* (`writeAudioTags=sync`), *Embed Cover Art In Audio Files* on, *Scrub Existing Tags* off. An artist's *Retag* button (`RetagArtist` command) rewrites its files on demand |
 | Plex Music library | *Prefer local metadata* on (`respectTags=true`) |
-| Import list | Spotify playlists: monitor specific album, no new albums |
+| Import list | Spotify playlists: monitor specific album, no new albums. Its Spotify login is also used by [`spotify-playlist-sync`](#spotify-playlist-mirror-spotify-playlist-sync), which adds the playlists it mirrors here |
 | Connect | Plex Media Server (`plex:32400`), *Update Library* on import. Plex's own change detection misses Lidarr imports |
 | Indexers | NZBgeek, The Pirate Bay, 1337x, kickasstorrents, Internet Archive. Torrent minimum seeders `2` (music is thinly seeded) |
 | Prowlarr app sync | Lidarr app is `Add and Remove Only` so the per-indexer seeder override survives syncs; add new indexers in Lidarr by hand or let Prowlarr add them |
@@ -686,6 +686,63 @@ waiting container with the new environment (a restart alone won't load it).
 State (the last synced value of every track and playlist) is in
 `/srv/docker/data/plex-navidrome-sync/state.json`; deleting it makes the next
 run behave like the first one again, including copying play counts once more.
+
+## Spotify playlist mirror (`spotify-playlist-sync`)
+
+`spotify-playlist-sync` (in `compose.media.yml`, code in
+`dockerfiles/spotify-playlist-sync/`) keeps Plex playlists equal to Spotify
+playlists every 30 minutes; `plex-navidrome-sync` then copies them to
+Navidrome. `SPOTIFY_PLAYLISTS` in the compose file lists
+`Spotify playlist=Plex playlist` pairs separated by `;` (the source may be a
+name, ID or link). It mirrors Anjali's collaborative **Wedding DnA** into
+**Wedding Reception**.
+
+- Spotify is read with the login of Lidarr's *Spotify Playlists* import list,
+  so there is one place to sign in. Spotify only returns the songs of playlists
+  that account owns or collaborates on.
+- Songs are found in Plex by title, artist and duration (within 5 s), else by
+  ISRC → MusicBrainz recording → the Lidarr album holding that file.
+- The Plex playlist is set to the found songs in Spotify's order. The mirror
+  owns it: songs removed in Spotify are removed, and edits in Plex or Navidrome
+  are overwritten. It refuses to empty a playlist of 5+ songs.
+- A missing song's album is added to Lidarr (or monitored) and searched for
+  (`ADD_ALBUMS=1`); a new artist is added with only that album monitored.
+  Lidarr downloads whole albums; the song joins the playlist once Plex has
+  scanned it. Unfinished searches are retried daily.
+- The Spotify playlists are added to the import list's selected playlists too.
+- ntfy (`homeserver-alerts`) is told once per song that can't be added (no
+  ISRC, unknown to MusicBrainz or Lidarr) or is still missing after
+  `PENDING_ALERT_HOURS` (48). Add those by hand, e.g. through
+  [Soulseek](#soulseek-slskd--soularr) or [purchased FLACs](#5-purchased-flacs).
+- If Spotify rejects the login, the run fails without touching Plex and ntfy
+  says to sign in again: Lidarr → *Settings → Import Lists → Spotify Playlists →
+  Authenticate with Spotify → Save*.
+
+Setup:
+
+```bash
+install -d -m 2775 -o danteb -g docker /srv/docker/data/spotify-playlist-sync
+z /srv/homeserver/docker
+docker compose build spotify-playlist-sync
+docker compose run --rm -e DRY=1 -e ONCE=1 spotify-playlist-sync   # preview only
+docker compose up -d spotify-playlist-sync
+```
+
+State (song → file matches, the Plex playlist IDs, MusicBrainz lookups and the
+missing songs) is in `/srv/docker/data/spotify-playlist-sync/state.json`. With
+`SPOTIFY_PLAYLISTS` empty the container idles and stays healthy; otherwise
+health requires a successful run within two intervals plus 15 minutes.
+
+### Wedding playlists
+
+| Plex playlist | Source |
+|---------------|--------|
+| Wedding Ceremony | Made by hand from **Wedding**: Getti Melam and the nadhaswaram pieces, in ceremony order |
+| Wedding Reception | Mirrors Spotify **Wedding DnA** (reception and first dance) |
+
+**Wedding** itself is unchanged. The venue has no service, so before the
+day download both playlists in Plexamp (playlist → *Download*) and/or a
+Navidrome client with offline support, then check they play in airplane mode.
 
 ## Shared artwork fallback (`music-cover-fallback`)
 

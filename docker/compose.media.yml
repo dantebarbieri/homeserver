@@ -148,6 +148,37 @@ services:
       - "${DATA}/plex/config/Library/Application Support/Plex Media Server/Preferences.xml:/plex/Preferences.xml:ro"
       - ${RAID}/shared/media/music:/music
 
+  # Mirrors Spotify playlists into Plex playlists (plex-navidrome-sync copies them to Navidrome) and
+  # adds their missing albums to Lidarr. Reads Spotify with Lidarr's Spotify import list login.
+  spotify-playlist-sync:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: spotify-playlist-sync
+    build:
+      context: dockerfiles/spotify-playlist-sync
+    container_name: spotify-playlist-sync
+    init: true
+    user: "${HOST_UID}:${HOST_GID}"
+    environment:
+      TZ: ${TZ}
+      # "Spotify playlist=Plex playlist" pairs separated by ";"; a source may be a name, ID or link.
+      SPOTIFY_PLAYLISTS: "Wedding DnA=Wedding Reception"
+      INTERVAL: 1800
+      NTFY_URL: https://ntfy.danteb.com
+      NTFY_TOPIC: homeserver-alerts
+      NTFY_TOKEN_FILE: /run/secrets/ntfy-publisher-token
+    networks:
+      - music-maintenance
+    volumes:
+      - ${DATA}/spotify-playlist-sync:/state
+      - ./scripts/ntfy_auth.py:/app/ntfy_auth.py:ro
+      - ${DATA}/ntfy/secrets/publisher-token:/run/secrets/ntfy-publisher-token:ro
+      - ${DATA}/lidarr/config/config.xml:/lidarr/config.xml:ro
+      - "${DATA}/plex/config/Library/Application Support/Plex Media Server/Preferences.xml:/plex/Preferences.xml:ro"
+    depends_on:
+      - plex
+
   # Shared lyrics: LRC/TXT for Plex and richer Lyricsfile YAML for Navidrome.
   music-lyrics-fallback:
     extends:
