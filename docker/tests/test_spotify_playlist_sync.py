@@ -240,6 +240,20 @@ class SpotifyAuthTests(unittest.TestCase):
         values = {x["name"]: x["value"] for x in saved[0]["fields"]}
         self.assertEqual((values["accessToken"], values["refreshToken"]), ("new", "r"))
 
+    def test_proxy_outage_is_not_a_sign_in_problem(self):
+        class Lid:
+            def import_list(self):
+                return {"fields": [{"name": "refreshToken", "value": "r"}]}
+
+            def version(self):
+                return "3.1"
+
+        for err, kind in ((sync.HTTPError(521, "spotify.lidarr.audio"), sync.SpotifyUnavailable),
+                          (RuntimeError("request to spotify.lidarr.audio failed: timeout"), sync.SpotifyUnavailable),
+                          (sync.HTTPError(400, "spotify.lidarr.audio"), sync.SpotifyAuthError)):
+            with patch.object(sync, "http", side_effect=err), self.assertRaises(kind):
+                sync.Spotify(Lid())._token()
+
 
 class MusicBrainzTests(unittest.TestCase):
     def test_retries_rate_limit(self):
@@ -460,6 +474,27 @@ class RunTests(unittest.TestCase):
         self.assertEqual(list(state["wanted"]), ["s3"])
         self.assertEqual(state["wanted"]["s3"]["status"], "unresolved")
         self.assertEqual(saved[0]["fields"][0]["value"], ["P" * 22])
+
+    def test_candidates_update_while_spotify_is_down(self):
+        library = {"/m/a": L("Perfect", key="1"), "/m/b": L("Lover", key="2")}
+
+        class Plex(FakePlex):
+            def tracks(self):
+                return library
+
+        class Spot:
+            def resolve(self, source):
+                raise sync.SpotifyUnavailable("down")
+
+        plex = Plex({"5": ("Wedding Reception", ["2"])})
+        with tempfile.TemporaryDirectory() as d, \
+                patch.multiple(sync, STATE=d, PLAYLISTS="Wedding DnA=Wedding Reception", NTFY_URL="",
+                               CANDIDATES_PLAYLIST="Candidates", CANDIDATES_EXCLUDE=[]):
+            with self.assertRaises(sync.SpotifyUnavailable):
+                sync.run(plex, FakeLidarr(), Spot(), FakeMB([]),
+                         ollama=FakeModel({"Perfect": "romantic", "Lover": "romantic"}))
+        self.assertEqual(plex.lists["5"], ("Wedding Reception", ["2"]))
+        self.assertEqual(plex.lists["9"], ("Candidates", ["1"]))       # Lover is already playing
 
 
 if __name__ == "__main__":

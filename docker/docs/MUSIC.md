@@ -722,7 +722,9 @@ name, ID or link). It mirrors Anjali's collaborative **Wedding DnA** into
   [Soulseek](#soulseek-slskd--soularr) or [purchased FLACs](#5-purchased-flacs).
 - If Spotify rejects the login, the run fails without touching Plex and ntfy
   says to sign in again: Lidarr → *Settings → Import Lists → Spotify Playlists →
-  Authenticate with Spotify → Save*.
+  Authenticate with Spotify → Save*. If the token proxy is down (timeouts, HTTP
+  5xx), the mirrored playlists are left as they are and the alert says there is
+  nothing to do; Candidates still update in both cases.
 
 Setup:
 

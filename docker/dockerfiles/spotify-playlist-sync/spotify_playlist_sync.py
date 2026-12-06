@@ -87,6 +87,10 @@ class SpotifyAuthError(RuntimeError):
     pass
 
 
+class SpotifyUnavailable(RuntimeError):
+    """Lidarr's Spotify token service is down: nothing to sign in again, just wait."""
+
+
 def http(method, url, params=None, headers=None, body=None, timeout=60, tries=3):
     if params:
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params, doseq=True)
@@ -292,8 +296,14 @@ class Spotify:
             # longer than the token lives, so a unique parameter is needed to get a live token.
             r = http("GET", RENEW_URL, {"refresh_token": f["refreshToken"], "_": time.time_ns()},
                      {"User-Agent": f"Lidarr/{self.lidarr.version()}"})
-        except (HTTPError, RuntimeError) as e:
-            raise SpotifyAuthError(f"Lidarr's Spotify login could not be renewed ({e})") from None
+        except HTTPError as e:
+            if 400 <= e.code < 500 and e.code != 429:
+                raise SpotifyAuthError(f"Lidarr's Spotify login could not be renewed ({e})") from None
+            log(f"Spotify token renewal failed: {e}")
+            raise SpotifyUnavailable("Lidarr's Spotify token service (spotify.lidarr.audio) is down") from None
+        except RuntimeError as e:
+            log(f"Spotify token renewal failed: {e}")
+            raise SpotifyUnavailable("Lidarr's Spotify token service (spotify.lidarr.audio) is down") from None
         if not r or not r.get("access_token"):
             raise SpotifyAuthError("Lidarr's Spotify login could not be renewed (no token returned)")
         expires = time.time() + int(r.get("expires_in", 3600))
@@ -1063,49 +1073,59 @@ def run(plex=None, lidarr=None, spotify=None, mb=None, clean_api=None, ollama=No
     resolver = Resolver(state, library, lidarr, mb)
     cleaner = Cleaner(state, plex, library, clean_api) if CLEAN_PLAYLISTS else None
     extras = dict(parse_pairs(PLEX_EXTRAS, "PLEX_EXTRAS"))
-    now, ids, wanted, used = time.time(), [], {}, set()
+    now, ids, wanted, used, spotify_error = time.time(), [], {}, set(), None
     try:
-        for source, name in parse_pairs(PLAYLISTS):
-            pid = spotify.resolve(source)
-            ids.append(pid)
-            tracks = spotify.tracks(pid)
-            paths, explicit, missing = [], {}, []
-            for t in tracks:
-                path, hits = resolver.find(t)
-                if not path:
-                    missing.append((t, hits))
-                    continue
-                if path not in paths:
-                    paths.append(path)
-                explicit[path] = explicit.get(path, False) or t.get("explicit", False)
-            log(f"'{source}' -> '{name}': {len(tracks)} songs, {len(tracks) - len(missing)} in Plex, "
-                f"{len(missing)} missing")
-            if extras.get(name):
-                extra = [p for p in playlist_paths(plex, library, extras[name]) if p not in paths]
-                log(f"'{extras[name]}' adds {len(extra)} songs to '{name}'")
-                paths += extra
-            used.update(paths)
-            if cleaner and name in CLEAN_PLAYLISTS:
-                paths = cleaner.substitute(paths, explicit)
-            write_playlist(state, plex, name, list(dict.fromkeys(library[p]["key"] for p in paths)))
-            for t, hits in missing:
-                w = wanted.get(t["id"]) or state["wanted"].get(t["id"]) or {"since": now, "next": 0}
-                w.update(name=label(t), playlist=name)
-                if not ADD_ALBUMS:
-                    w.update(status="unresolved", detail="not in Plex, and ADD_ALBUMS is off")
-                elif now >= w["next"]:
-                    status, detail = resolver.fetch(t, hits)
-                    if status == "unresolved" and w.get("status") != "unresolved":
-                        w["alerted"] = False
-                    w.update(status=status, detail=detail, next=now + DAY)
-                wanted[t["id"]] = w
-        state["wanted"] = wanted
-        ensure_import_list(lidarr, ids)
-        alert(state, now)
-        if cleaner:
-            cleaner.alert()
+        try:
+            for source, name in parse_pairs(PLAYLISTS):
+                pid = spotify.resolve(source)
+                ids.append(pid)
+                tracks = spotify.tracks(pid)
+                paths, explicit, missing = [], {}, []
+                for t in tracks:
+                    path, hits = resolver.find(t)
+                    if not path:
+                        missing.append((t, hits))
+                        continue
+                    if path not in paths:
+                        paths.append(path)
+                    explicit[path] = explicit.get(path, False) or t.get("explicit", False)
+                log(f"'{source}' -> '{name}': {len(tracks)} songs, {len(tracks) - len(missing)} in Plex, "
+                    f"{len(missing)} missing")
+                if extras.get(name):
+                    extra = [p for p in playlist_paths(plex, library, extras[name]) if p not in paths]
+                    log(f"'{extras[name]}' adds {len(extra)} songs to '{name}'")
+                    paths += extra
+                used.update(paths)
+                if cleaner and name in CLEAN_PLAYLISTS:
+                    paths = cleaner.substitute(paths, explicit)
+                write_playlist(state, plex, name, list(dict.fromkeys(library[p]["key"] for p in paths)))
+                for t, hits in missing:
+                    w = wanted.get(t["id"]) or state["wanted"].get(t["id"]) or {"since": now, "next": 0}
+                    w.update(name=label(t), playlist=name)
+                    if not ADD_ALBUMS:
+                        w.update(status="unresolved", detail="not in Plex, and ADD_ALBUMS is off")
+                    elif now >= w["next"]:
+                        status, detail = resolver.fetch(t, hits)
+                        if status == "unresolved" and w.get("status") != "unresolved":
+                            w["alerted"] = False
+                        w.update(status=status, detail=detail, next=now + DAY)
+                    wanted[t["id"]] = w
+            state["wanted"] = wanted
+            ensure_import_list(lidarr, ids)
+            alert(state, now)
+            if cleaner:
+                cleaner.alert()
+        except (SpotifyAuthError, SpotifyUnavailable) as e:
+            if not CANDIDATES_PLAYLIST:
+                raise
+            spotify_error = e
+            # Candidates don't need Spotify; keep what the mirrored playlists already play out of them.
+            for _, name in parse_pairs(PLAYLISTS):
+                used.update(playlist_paths(plex, library, name))
         if CANDIDATES_PLAYLIST:
             update_candidates(state, plex, library, used, ollama)
+        if spotify_error:
+            raise spotify_error
     finally:
         save_state("state.json", state)
 
@@ -1152,7 +1172,7 @@ def main():
         except Exception as e:
             failures += 1
             auth = isinstance(e, SpotifyAuthError)
-            log("ERROR:", e if auth else traceback.format_exc())
+            log("ERROR:", e if isinstance(e, (SpotifyAuthError, SpotifyUnavailable)) else traceback.format_exc())
             msg = f"{type(e).__name__}: {e}"[:300]
             try:
                 with open(os.path.join(STATE, "last_error.json")) as f:
@@ -1163,8 +1183,10 @@ def main():
                     last.get("msg") != msg or time.time() - last.get("at", 0) > DAY):
                 body = (f"{e}. Sign in again in Lidarr: Settings > Import Lists > Spotify Playlists > "
                         "Authenticate with Spotify. The Plex playlists are left as they are."
-                        if auth else f"{failures} runs in a row failed ({type(e).__name__}); "
-                                     f"see docker logs {CLIENT}.")
+                        if auth else f"{e}, so the Plex playlists are left as they are. Nothing to do: it "
+                                     "retries every run." if isinstance(e, SpotifyUnavailable)
+                        else f"{failures} runs in a row failed ({type(e).__name__}); "
+                             f"see docker logs {CLIENT}.")
                 if ntfy("Spotify playlist mirror failed", body):
                     save_state("last_error.json", {"msg": msg, "at": time.time()})
         if ONCE:
