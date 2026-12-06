@@ -699,7 +699,10 @@ name, ID or link). It mirrors Anjali's collaborative **Wedding DnA** into
 
 - Spotify is read with the login of Lidarr's *Spotify Playlists* import list,
   so there is one place to sign in. Spotify only returns the songs of playlists
-  that account owns or collaborates on.
+  that account owns or collaborates on. Cloudflare caches the replies of Lidarr's
+  token proxy (`spotify.lidarr.audio/renew`) for longer than a token lives, so
+  the mirror adds a unique parameter to get a live token and saves it back to
+  the import list, which also keeps Lidarr's own Spotify sync working.
 - Songs are found in Plex by title, artist and duration (within 5 s), else by
   ISRC → MusicBrainz recording → the Lidarr album holding that file. A song
   whose ISRC MusicBrainz doesn't know is looked up by title and artist instead

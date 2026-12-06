@@ -288,17 +288,19 @@ class Spotify:
         if not f.get("refreshToken"):
             raise SpotifyAuthError("Lidarr's Spotify import list isn't signed in")
         try:
-            # The proxy only answers Lidarr's user agent.
-            r = http("GET", RENEW_URL, {"refresh_token": f["refreshToken"]},
+            # The proxy only answers Lidarr's user agent. Cloudflare caches its GET responses for
+            # longer than the token lives, so a unique parameter is needed to get a live token.
+            r = http("GET", RENEW_URL, {"refresh_token": f["refreshToken"], "_": time.time_ns()},
                      {"User-Agent": f"Lidarr/{self.lidarr.version()}"})
         except (HTTPError, RuntimeError) as e:
             raise SpotifyAuthError(f"Lidarr's Spotify login could not be renewed ({e})") from None
         if not r or not r.get("access_token"):
             raise SpotifyAuthError("Lidarr's Spotify login could not be renewed (no token returned)")
         expires = time.time() + int(r.get("expires_in", 3600))
-        if r.get("refresh_token") and r["refresh_token"] != f["refreshToken"] and not DRY:
-            # Spotify rotated the refresh token, which invalidates Lidarr's copy: save it there.
-            values = {"refreshToken": r["refresh_token"], "accessToken": r["access_token"],
+        if not DRY:
+            # Save the token in Lidarr: a rotated refresh token invalidates Lidarr's copy, and Lidarr's
+            # own renewals get the stale cached token, so its import list needs ours.
+            values = {"refreshToken": r.get("refresh_token") or f["refreshToken"], "accessToken": r["access_token"],
                       "expires": datetime.fromtimestamp(expires, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
             for x in il["fields"]:
                 x["value"] = values.get(x["name"], x.get("value"))

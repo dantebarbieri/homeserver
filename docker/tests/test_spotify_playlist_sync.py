@@ -208,6 +208,8 @@ class FetchTests(unittest.TestCase):
 
 class SpotifyAuthTests(unittest.TestCase):
     def test_renews_once_then_gives_up(self):
+        saved = []
+
         class Lid:
             def import_list(self):
                 return {"fields": [{"name": "accessToken", "value": "old"}, {"name": "refreshToken", "value": "r"},
@@ -216,19 +218,27 @@ class SpotifyAuthTests(unittest.TestCase):
             def version(self):
                 return "3.1"
 
-        seen = []
+            save_import_list = saved.append
+
+        seen, busters = [], set()
 
         def http(method, url, params=None, headers=None, body=None, **kw):
             if "renew" in url:
                 seen.append(("renew", headers["User-Agent"]))
+                busters.add(params["_"])
                 return {"access_token": "new", "expires_in": 3600}
             seen.append(headers["Authorization"])
             raise sync.HTTPError(401, "api.spotify.com")
 
-        with patch.object(sync, "http", http):
+        with patch.object(sync, "http", http), patch.object(sync, "DRY", False):
             with self.assertRaises(sync.SpotifyAuthError):
                 sync.Spotify(Lid()).get("/me/playlists")
-        self.assertEqual(seen, ["Bearer old", ("renew", "Lidarr/3.1"), "Bearer new"])
+            sync.Spotify(Lid())._token(renew=True)
+        self.assertEqual(seen[:3], ["Bearer old", ("renew", "Lidarr/3.1"), "Bearer new"])
+        # Each renewal bypasses Cloudflare's cache, and Lidarr gets the live token with its refresh token kept.
+        self.assertEqual(len(busters), 2)
+        values = {x["name"]: x["value"] for x in saved[0]["fields"]}
+        self.assertEqual((values["accessToken"], values["refreshToken"]), ("new", "r"))
 
 
 class MusicBrainzTests(unittest.TestCase):
