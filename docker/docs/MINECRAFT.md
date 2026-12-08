@@ -359,8 +359,8 @@ fails, it asks `minecraft-portal-docker` for the container's state and health:
 
 | State | Means | Signal icon |
 |---|---|---|
-| Online | Answered the ping | Green bars by the browser's round trip to the portal |
-| Starting | The container is restarting, or its health is `starting` | Scanning blue bars |
+| Online | Answered the ping | Green bars by the browser's round trip to the portal; they scan in blue while it is measured |
+| Starting | The container is restarting, or its health is `starting` | Green bars that fill up and start over |
 | Unreachable | Running, but not answering | Gold `!` over dim bars |
 | Offline | Stopped, missing, or Docker is unknown | Red X over dim bars, as in the game |
 
