@@ -50,12 +50,13 @@ class ResolverTests(unittest.TestCase):
             ],
             "project/api/version": [version("api", "api-id", "0.168.0", "fabric")],
             "project/distanthorizons/version": [version("dh", "dh-id", "3.4.0", "fabric")],
-            "project/appleskin/version": [
-                version("apple", "apple-id", "3.0.10", "fabric", dependencies=[required("api")])
-            ],
             "project/jade/version": [
                 version("jade", "jade-id", "26.3.5", "fabric", dependencies=[required("api")])
             ],
+            "project/lithium/version": [
+                version("lith", "lith-id", "0.20.0", "fabric", dependencies=[required("api")])
+            ],
+            "project/ferrite-core/version": [version("ferrite", "ferrite-id", "8.2.0", "fabric")],
         }
         self.urls = {
             "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json": {
@@ -130,7 +131,7 @@ class ResolverTests(unittest.TestCase):
     def test_optional_server_mods_share_dependencies_and_are_marked_client_optional(self):
         result = update.resolve(25, self.get)
         projects = update.release_environment(result)["MODRINTH_PROJECTS"].splitlines()
-        self.assertEqual(result["client_optional"], ["dh", "apple", "jade"])
+        self.assertEqual(result["client_optional"], ["dh", "jade", "lith", "ferrite"])
         self.assertIn("dh:dh-id", projects)
         self.assertEqual(projects.count("api:api-id"), 1)
         self.assertEqual(result["optional_skipped"], [])
@@ -144,12 +145,12 @@ class ResolverTests(unittest.TestCase):
         self.urls["https://meta.fabricmc.net/v2/versions/loader/26.4"] = [
             {"loader": {"stable": True, "version": "0.20.2"}}
         ]
-        self.api["project/appleskin/version"][0]["dependencies"] = [required("api", "old-api")]
+        self.api["project/lithium/version"][0]["dependencies"] = [required("api", "old-api")]
         self.api["version/old-api"] = version("api", "old-api", "0.167.0", "fabric", games=("26.3", "26.4"))
         result = update.resolve(25, self.get)
         self.assertEqual(result["minecraft"], "26.4")
-        self.assertEqual(result["client_optional"], ["dh"])
-        self.assertEqual([s.split(":")[0] for s in result["optional_skipped"]], ["appleskin", "jade"])
+        self.assertEqual(result["client_optional"], ["dh", "ferrite"])
+        self.assertEqual([s.split(":")[0] for s in result["optional_skipped"]], ["jade", "lithium"])
         self.assertIn("api:api-id", update.release_environment(result)["MODRINTH_PROJECTS"].splitlines())
 
 
