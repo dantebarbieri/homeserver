@@ -206,13 +206,13 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: mirklurk-map:9e7c565
+    image: mirklurk-map:287286c
     build:
-      context: "https://github.com/dantebarbieri/mirklurk-map.git#9e7c565eefa0bc7f9b4d420947007da6f9eab283"
+      context: "https://github.com/dantebarbieri/mirklurk-map.git#287286cd9b5139c2bc3fca152467876e60df4bd2"
       target: web
       labels:
         org.opencontainers.image.source: https://github.com/dantebarbieri/mirklurk-map
-        org.opencontainers.image.revision: 9e7c565eefa0bc7f9b4d420947007da6f9eab283
+        org.opencontainers.image.revision: 287286cd9b5139c2bc3fca152467876e60df4bd2
     container_name: mirklurk-map
     read_only: true
     cap_drop: [ALL]
@@ -246,13 +246,13 @@ services:
   mirklurk-map-uploads:
     # No common-service logging: filesystem exceptions can contain capability
     # filenames. Health and HTTP errors remain observable without retaining keys.
-    image: mirklurk-map-uploads:9e7c565
+    image: mirklurk-map-uploads:287286c
     build:
-      context: "https://github.com/dantebarbieri/mirklurk-map.git#9e7c565eefa0bc7f9b4d420947007da6f9eab283"
+      context: "https://github.com/dantebarbieri/mirklurk-map.git#287286cd9b5139c2bc3fca152467876e60df4bd2"
       target: uploads
       labels:
         org.opencontainers.image.source: https://github.com/dantebarbieri/mirklurk-map
-        org.opencontainers.image.revision: 9e7c565eefa0bc7f9b4d420947007da6f9eab283
+        org.opencontainers.image.revision: 287286cd9b5139c2bc3fca152467876e60df4bd2
     container_name: mirklurk-map-uploads
     restart: unless-stopped
     logging:

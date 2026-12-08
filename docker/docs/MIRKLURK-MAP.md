@@ -664,6 +664,52 @@ IPv4/IPv6, obtain independent final-rule acceptance, complete one sharing/delete
 no-readd/final404 and real-client/spoof-resistance lifecycle, then record final
 no-collateral guards and explicit release.
 
+### Final public 1.0.2.5 core and wiki catalog pin
+
+Both targets pin merged main `287286cd9b5139c2bc3fca152467876e60df4bd2`
+from map PR83/84; exact-source push CI48128312748 passed test and
+docker-smoke. Latest/default is1.0.2.5 without Beta. Gurb's Lantern stock
+is version-gated from1.0.2.5; earlier merchant stock, rain/cooldown,
+shield, cave, selected spider geometry and Flint Axe rules stay intact.
+Both uploads and web rebuild from this final source; API/schema, private
+storage, container hardening and exact trusted-proxy policy are unchanged.
+
+Accepted wiki PR93 source `7033698d70891cc0fc5237724e4698a2c1bde59b`
+published through successful main CI48117620632. Its content window was
+released2026-12-08T18:09:50Z:695 texts,28 unchanged Files/originals/credits
+and9572 visible history records. Catalog560 is verified2026-12-08:
+559 managed namespace0 titles plus unchanged legacy Spider silk/revision8857.
+Only Version1.0.2.5 is new since the accepted1.0.2.0 catalog; all405 prior
+entity/environment PNGs, five PWA icons and art mappings remain exact.
+
+Final `1025-final-bundle.json` SHA-256
+`09299dc895709cff5f926b0c70703542ca66f63eb5c016874cf8bd7fe769ecc3`
+pins419 distribution files,418 precache entries and cache5ca5f62392.
+Contract SHA-256
+`5792b14bf4ad68cb612b897345a4276695529f6dfb5e8b1bd1effc91e155c394`
+pins `app.1e2bb19528.js`333155 bytes and `edit.fbf7afd544.js`388951 bytes.
+
+This pin is not deployment acceptance. Recheck actual clean canonical/main,
+exact-source review/CI, all current full runtime contracts, normal maintenance,
+rollback and exclusive proxy peers. Attribute the completed Matcha-only
+transition and any new wiki-generated derivative files individually; never
+reuse stale130-container/cache equality or blanket-ignore thumbnails.
+The previously accepted3315-file tree includes one regenerable Iron Chestplate
+90px derivative absent from the earlier paired snapshot; its explicit exception
+does not permit other drift. Older NPM, DNS/order and pruned predecessor-image
+historical continuity gaps remain unproven, not reconstructed.
+
+Preserve actual current predecessor images under
+`rollback-9e7c565-20261208-final1025`, retain full raw private before/after
+objects, activate uploads then web once and preserve all unrelated services,
+wiki content/history/originals/cache, proxy trust and the shares volume.
+No wiki/File/import/snapshot/NPM repair belongs in this update. Serialize only
+actual conflicting canonical/Compose/NPM/NixOS critical sections. Verify420
+physical files including unchanged50x and every public byte over each IPv4/IPv6,
+obtain independent final-rule acceptance, complete one sharing/delete/no-readd/
+final404 and actual-client/spoof-resistance lifecycle, then record final
+preservation guards and explicit release.
+
 ### Historical beta-wiki acceptance identifiers
 
 Expected predecessor beta-wiki Deno 2.9.7 build identifiers (compare the actual image and live bytes,
