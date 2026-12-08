@@ -239,5 +239,18 @@ class PublishTests(unittest.TestCase):
             self.assertEqual(json.loads((feed / "matcha.json").read_text()), release)
 
 
+class DistantHorizonsTests(unittest.TestCase):
+    def test_caps_only_the_lod_thread_count(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp)
+            update.tune_distant_horizons(data)  # first start: DH hasn't written its config yet
+            (data / "config").mkdir()
+            config = data / "config" / "DistantHorizons.toml"
+            config.write_text("[common.multiThreading]\n\tnumberOfThreads = 16\n\tthreadPriority = 5\n")
+            update.tune_distant_horizons(data)
+            self.assertEqual(config.read_text(),
+                             "[common.multiThreading]\n\tnumberOfThreads = 4\n\tthreadPriority = 5\n")
+
+
 if __name__ == "__main__":
     unittest.main()
