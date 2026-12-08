@@ -127,6 +127,12 @@ h1 { text-shadow: 0.08em 0.08em 0 #2a0a4f, 0 0 18px rgba(143, 61, 255, 0.55); }
 .tooltip strong { display: block; font-weight: normal; }
 .eye-count { color: var(--muted); }
 .frame.eye:hover .tooltip, .frame.eye:focus-visible .tooltip, .frame.eye.lit .tooltip { opacity: 1; }
+/* The signal bars' tooltip, like the game's server list; right-aligned so it stays on screen. */
+.ping .tooltip { left: auto; right: -0.4rem; transform: none; text-align: right; }
+.ping:hover .tooltip { opacity: 1; }
+.ping.online .tooltip strong, .ping.starting .tooltip strong { color: var(--green); }
+.ping.unreachable .tooltip strong { color: var(--gold); }
+.ping.offline .tooltip strong { color: var(--red); }
 
 @keyframes nether-pulse {
   50% { box-shadow: 0 0 0 2px #2a0a4f, 0 0 16px rgba(190, 110, 255, 0.95), 0 0 38px rgba(130, 40, 240, 0.6); }

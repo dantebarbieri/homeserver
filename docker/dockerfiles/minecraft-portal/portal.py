@@ -978,11 +978,16 @@ def status_badge(status):
     return f'<span class="badge {state}" id="badge">{STATE_LABELS[state]}</span>'
 
 
+PING_DETAILS = {**STATE_DETAILS, "online": "Pinging…", "offline": "Can't connect to server"}
+
+
 def ping_bars(status):
     state = status["state"]
     label = STATE_LABELS[state] if state == "online" else STATE_DETAILS[state]
-    return (f'<span class="ping {state}" role="img" aria-label="{esc(label)}" title="{esc(label)}">'
-            f'<i></i><i></i><i></i><i></i><i></i></span>')
+    return (f'<span class="ping {state}" role="img" aria-label="{esc(label)}">'
+            f'<i></i><i></i><i></i><i></i><i></i>'
+            f'<span class="tooltip" aria-hidden="true"><strong>{STATE_LABELS[state]}</strong>'
+            f'<span class="eye-count">{esc(PING_DETAILS[state])}</span></span></span>')
 
 
 def short_count(status):
