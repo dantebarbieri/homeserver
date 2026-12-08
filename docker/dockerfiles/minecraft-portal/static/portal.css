@@ -234,8 +234,8 @@ h1 { text-shadow: 0.08em 0.08em 0 #2a0a4f, 0 0 18px rgba(143, 61, 255, 0.55); }
 .ping i:nth-child(4) { height: 13px; }
 .ping i:nth-child(5) { height: 16px; }
 /* Down states dim every bar and stamp a 2x-scaled pixel glyph over them: the game's red X when the
-   server is off, a gold "!" when it is running but not answering. Starting scans in blue, like the
-   game's own pinging animation. */
+   server is off, a gold "!" when it is running but not answering. Starting fills the bars in green
+   and starts over; the brief round-trip measurement scans them in blue, like the game's pinging. */
 .ping.offline i, .ping.unreachable i { background: #3a3a3a; box-shadow: none; }
 .ping.offline::after, .ping.unreachable::after {
   content: "";
@@ -255,12 +255,17 @@ h1 { text-shadow: 0.08em 0.08em 0 #2a0a4f, 0 0 18px rgba(143, 61, 255, 0.55); }
   width: 6px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 8' shape-rendering='crispEdges'%3E%3Cpath fill='%233f2a00' transform='translate(1 1)' d='M0 0h2v5H0zM0 6h2v1H0z'/%3E%3Cpath fill='%23ffaa00' d='M0 0h2v5H0zM0 6h2v1H0z'/%3E%3C/svg%3E");
 }
-.ping.starting i { background: #3a3a3a; box-shadow: none; animation: ping-scan-blue 1s steps(1) infinite; }
-.ping.starting i:nth-child(2) { animation-delay: 0.2s; }
-.ping.starting i:nth-child(3) { animation-delay: 0.4s; }
-.ping.starting i:nth-child(4) { animation-delay: 0.6s; }
-.ping.starting i:nth-child(5) { animation-delay: 0.8s; }
-@keyframes ping-scan-blue { 0% { background: var(--blue); } 20% { background: #3a3a3a; } }
+.ping.starting i { background: #3a3a3a; box-shadow: none; animation: 2.5s steps(1) infinite; }
+.ping.starting i:nth-child(1) { animation-name: ping-fill-1; }
+.ping.starting i:nth-child(2) { animation-name: ping-fill-2; }
+.ping.starting i:nth-child(3) { animation-name: ping-fill-3; }
+.ping.starting i:nth-child(4) { animation-name: ping-fill-4; }
+.ping.starting i:nth-child(5) { animation-name: ping-fill-5; }
+@keyframes ping-fill-1 { 0% { background: #3a3a3a; } 10% { background: var(--green); } 86% { background: #3a3a3a; } }
+@keyframes ping-fill-2 { 0% { background: #3a3a3a; } 24% { background: var(--green); } 86% { background: #3a3a3a; } }
+@keyframes ping-fill-3 { 0% { background: #3a3a3a; } 38% { background: var(--green); } 86% { background: #3a3a3a; } }
+@keyframes ping-fill-4 { 0% { background: #3a3a3a; } 52% { background: var(--green); } 86% { background: #3a3a3a; } }
+@keyframes ping-fill-5 { 0% { background: #3a3a3a; } 66% { background: var(--green); } 86% { background: #3a3a3a; } }
 .ping.bars-4 i:nth-child(n+5), .ping.bars-3 i:nth-child(n+4),
 .ping.bars-2 i:nth-child(n+3), .ping.bars-1 i:nth-child(n+2) { background: #3a3a3a; box-shadow: none; }
 .ping.measuring i { background: #3a3a3a; box-shadow: none; animation: ping-scan 1s steps(1) infinite; }
@@ -268,7 +273,7 @@ h1 { text-shadow: 0.08em 0.08em 0 #2a0a4f, 0 0 18px rgba(143, 61, 255, 0.55); }
 .ping.measuring i:nth-child(3) { animation-delay: 0.4s; }
 .ping.measuring i:nth-child(4) { animation-delay: 0.6s; }
 .ping.measuring i:nth-child(5) { animation-delay: 0.8s; }
-@keyframes ping-scan { 0% { background: var(--green); } 20% { background: #3a3a3a; } }
+@keyframes ping-scan { 0% { background: var(--blue); } 20% { background: #3a3a3a; } }
 
 /* --- Server page ------------------------------------------------------------- */
 
@@ -302,7 +307,7 @@ h1 { text-shadow: 0.08em 0.08em 0 #2a0a4f, 0 0 18px rgba(143, 61, 255, 0.55); }
 .badge { display: inline-block; padding: 0 0.4rem; font-size: 0.9rem; text-shadow: 0.1em 0.1em 0 #1a1a1a; }
 .badge.online { color: var(--green); }
 .badge.offline { color: var(--red); }
-.badge.starting { color: var(--blue); }
+.badge.starting { color: var(--green); }
 .badge.unreachable { color: var(--gold); }
 
 .grid {
@@ -434,4 +439,5 @@ footer { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 0
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .ping.starting i:nth-child(-n+3) { background: var(--green); }
 }
