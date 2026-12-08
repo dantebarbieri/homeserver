@@ -336,7 +336,8 @@ server by `Host`:
 | `cities.danteb.com` | Cities |
 
 Every host forwards to `http://minecraft-portal:8080`, with SSL and Block Common
-Exploits on and no Authelia. The game addresses are unchanged: HTTP is on 443,
+Exploits on and no Authelia; `scripts/setup-minecraft-portal-proxy.sh` creates this
+one NPM proxy host (idempotent). The game addresses are unchanged: HTTP is on 443,
 while the games use their own ports. Homepage links to these pages.
 
 Where each server's mods come from:
@@ -359,7 +360,7 @@ fails, it asks `minecraft-portal-docker` for the container's state and health:
 | State | Means | Signal icon |
 |---|---|---|
 | Online | Answered the ping | Green bars by the browser's round trip to the portal |
-| Starting | The container is restarting, or its health is `starting` | Scanning gold bars |
+| Starting | The container is restarting, or its health is `starting` | Scanning blue bars |
 | Unreachable | Running, but not answering | Gold `!` over dim bars |
 | Offline | Stopped, missing, or Docker is unknown | Red X over dim bars, as in the game |
 
