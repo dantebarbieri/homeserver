@@ -1,5 +1,5 @@
 # Game servers
-# minecraft-server, matcha-minecraft-server, minecraft-cities-server, hytale-server, satisfactory-server
+# minecraft-server, matcha-minecraft-server, minecraft-cities-server, minecraft-portal, hytale-server, satisfactory-server
 
 services:
   hytale-server:
@@ -75,6 +75,10 @@ services:
 
     volumes:
       - matcha-minecraft-server:/data
+      # update.py publishes the running release here for minecraft-portal.
+      - minecraft-portal-feed:/portal
+    networks:
+      - minecraft
 
   # Earth Platform (github.com/pirut/earth-platform): the real world at 1:1 for
   # creative exploration. Replaced vanilla Hardcore; see docs/MINECRAFT.md.
@@ -99,7 +103,7 @@ services:
       # its client-only mods (Sodium, Iris, Photon) are skipped here. Bump the
       # release tag for both sides together.
       TYPE: MODRINTH
-      MODRINTH_MODPACK: https://github.com/pirut/earth-platform/releases/download/combined-90/earth-platform-neoforge-combined-90.mrpack
+      MODRINTH_MODPACK: &earth-modpack https://github.com/pirut/earth-platform/releases/download/combined-90/earth-platform-neoforge-combined-90.mrpack
       LEVEL_TYPE: earthplatform:earth
       MODE: creative
       MOTD: "§2§lEarth§r Minecraft Server\nThe real world at 1:1 - Earth Platform"
@@ -124,6 +128,8 @@ services:
     volumes:
       - minecraft-earth-server:/data
       - ./minecraft-earth:/config:ro
+    networks:
+      - minecraft
 
   # Real cities at 1:1 with buildings, for unmodded Java clients: Arnis worlds
   # (github.com/louis-e/arnis), one Multiverse world per city on Paper.
@@ -147,7 +153,7 @@ services:
     environment:
       EULA: true
       TYPE: PAPER
-      VERSION: "26.3"
+      VERSION: &cities-version "26.3"
       # ViaVersion lets newer clients join before Paper catches up.
       MODRINTH_PROJECTS: |
         multiverse-core
@@ -167,6 +173,8 @@ services:
       SPAWN_MONSTERS: false
       PVP: false
       MOTD: "§6§lCities§r Minecraft Server\nAustin, Houston, Seattle, Cape Town, Monterey and more"
+      ICON: /cities/icon.png
+      OVERRIDE_ICON: true
       ENABLE_WHITELIST: true
       WHITELIST: DanteVB
       EXISTING_WHITELIST_FILE: MERGE
@@ -188,6 +196,89 @@ services:
       - ./minecraft-cities/permissions.yml:/data/permissions.yml:ro
       - ./minecraft-cities:/cities:ro
       - ${DATA}/minecraft-cities/plugins:/plugins:ro
+    networks:
+      - minecraft
+
+  # Status page and Prism Launcher pack builder for the three Minecraft servers:
+  # mc, matcha, cities and minecraft.danteb.com. See docs/MINECRAFT.md.
+  minecraft-portal:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: minecraft-portal:local
+    build:
+      context: ./dockerfiles/minecraft-portal
+    container_name: minecraft-portal
+    init: true
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    cpus: 1
+    pids_limit: 64
+    environment:
+      EARTH_MODPACK: *earth-modpack
+      CITIES_VERSION: *cities-version
+      # Tells "starting" and "running but not answering" apart from "stopped".
+      DOCKER_HOST: tcp://minecraft-portal-docker:2375
+    volumes:
+      - minecraft-portal-cache:/cache
+      - minecraft-portal-feed:/feed:ro
+      - ./minecraft-cities/cities.json:/config/cities.json:ro
+      # Shown while the Cities server is offline and before it has sent its own.
+      - ./minecraft-cities/icon.png:/config/cities-icon.png:ro
+    expose:
+      - "8080"
+    networks:
+      - proxy
+      - minecraft
+      - minecraft-portal-docker
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Read-only Docker API for minecraft-portal. Only the container list is allowed:
+  # unlike /containers/<name>/json, it never includes environment variables.
+  minecraft-portal-docker:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: wollomatic/socket-proxy:1.13.2
+    container_name: minecraft-portal-docker
+    # Runs as nobody; the docker group is what lets it open the socket.
+    group_add:
+      - "${DOCKER_GID}"
+    command:
+      - '-loglevel=info'
+      - '-listenip=0.0.0.0'
+      - '-proxyport=2375'
+      - '-allowfrom=minecraft-portal'
+      - '-allowGET=(/v[0-9]+\.[0-9]+)?/containers/json'
+      - '-allowhealthcheck'
+      # Same daemon-restart recovery as homepage-socket-proxy.
+      - '-watchdoginterval=30'
+      - '-stoponwatchdog'
+      - '-shutdowngracetime=5'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - minecraft-portal-docker
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   satisfactory-server:
     extends:
@@ -223,3 +314,19 @@ volumes:
   minecraft-earth-server:
   # RLCraft's old world stays on disk as compose_rlcraft-minecraft-server.
   minecraft-cities-server:
+  minecraft-portal-cache:
+  minecraft-portal-feed:
+
+networks:
+  proxy:
+  # Lets minecraft-portal ping the servers. Default pools are exhausted.
+  minecraft:
+    ipam:
+      config:
+        - subnet: 10.253.240.64/28
+  # Only minecraft-portal and its socket proxy; carries Docker API traffic.
+  minecraft-portal-docker:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.80/29

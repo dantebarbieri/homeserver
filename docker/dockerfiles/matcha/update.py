@@ -265,12 +265,24 @@ def prepare(data, release):
     atomic_json(marker, release)
 
 
+def publish(feed, release):
+    """Share the running release with minecraft-portal, which builds client packs from it."""
+    if not feed.is_dir():
+        return
+    try:
+        atomic_json(feed / "matcha.json", release)
+        (feed / "matcha.json").chmod(0o644)
+    except OSError as error:
+        log(f"Could not publish the release for minecraft-portal: {error}")
+
+
 def main():
     if sys.argv[1:] == ["resolve"]:
         write_release(Path("/opt/matcha"))
     elif sys.argv[1:] == ["start"]:
         release = json.loads(Path("/opt/matcha/release.json").read_text())
         prepare(Path("/data"), release)
+        publish(Path("/portal"), release)
         os.environ.update(release_environment(release))
         os.execv("/start", ["/start"])
     else:

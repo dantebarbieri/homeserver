@@ -193,5 +193,19 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(json.loads((data / ".matcha-release.json").read_text()), self.new)
 
 
+class PublishTests(unittest.TestCase):
+    def test_publishes_the_release_only_into_a_mounted_feed(self):
+        release = {"minecraft": "26.3", "artifacts": []}
+        with tempfile.TemporaryDirectory() as temp:
+            feed = Path(temp)
+            update.publish(feed / "missing", release)
+            self.assertFalse((feed / "missing").exists())
+            update.publish(feed, release)
+            self.assertEqual(json.loads((feed / "matcha.json").read_text()), release)
+            with patch.object(update, "atomic_json", side_effect=OSError("read-only")):
+                update.publish(feed, {"minecraft": "27.1"})
+            self.assertEqual(json.loads((feed / "matcha.json").read_text()), release)
+
+
 if __name__ == "__main__":
     unittest.main()
