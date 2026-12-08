@@ -15,19 +15,55 @@ not share or rename these world volumes.
 
 ## Matcha Flavoured
 
-The reviewed release is [Matcha 1.12.10](https://modrinth.com/datapack/matcha-flavoured/version/hOTmOyW0)
-(December 2, 2026), on Minecraft **26.3**, Java **25** and Fabric loader **0.20.1**.
-Easy Shulker Boxes and Bundle Upgrade are both pinned to their Fabric **26.3.4**
-releases. Required dependencies still resolve through Modrinth for this fixed
-Minecraft version. No ecology additions are included.
+Matcha **automatically updates as a matched release set** through the existing
+04:00 server updater. `homeserver-matcha:local` builds from
+`dockerfiles/matcha/`; this service's `build.no_cache` makes each nightly build
+check Modrinth even if no repository files changed. No separate scheduler or
+Docker-socket access is added to the container.
 
-The datapack and mandatory client resource pack must be updated together. The
-resource pack is `MFRP_1_12_10_26_3.zip` (Modrinth version `Yj0KPMtq`, SHA-1
-`4e4ba26d0eea1a3b37896900e953c1fbc29f3916`); the datapack is
-`MFDP_1_12_10_26_3.zip` (`hOTmOyW0`). Previously the datapack and Minecraft
-version floated while the resource pack stayed at 1.12 for Minecraft 26.2.
-Explicit version-number pins now prevent a restart silently selecting a newer
-Matcha/Minecraft release with the old resource pack.
+The build selects the newest released Minecraft version with a complete stable
+set of Matcha, Easy Shulker Boxes, Bundle Upgrade, their required Fabric mods
+and a stable Fabric loader. The mandatory resource pack comes from the
+datapack's **exact required dependency**, with matching release number/game
+version and verified download hashes. Every mod and the datapack are pinned to
+the resolved version IDs inside that image; nothing independently floats at
+startup. The upstream `itzg/minecraft-server:latest` base supplies Java, and the
+resolver checks it is new enough for the selected Minecraft version.
+
+Minecraft upgrades are intentional and user-approved, but wait for stable
+compatible mods. Preview builds are excluded. API failures, malformed release
+pairs or checksum failures fail the build; the existing nightly updater keeps
+the previous container and reports the failure through its usual alerting.
+A newer release requiring an unavailable mod/runtime is explicitly logged as
+held back. Read the actual set in `/opt/matcha/release.json` in the container.
+
+The initially reviewed set is [Matcha 1.12.10](https://modrinth.com/datapack/matcha-flavoured/version/hOTmOyW0)
+(December 2, 2026), Minecraft **26.3**, Java **25**, Fabric loader **0.20.1**,
+and Easy Shulker Boxes / Bundle Upgrade **26.3.4**. Its resource pack is
+`MFRP_1_12_10_26_3.zip` (`Yj0KPMtq`, SHA-1
+`4e4ba26d0eea1a3b37896900e953c1fbc29f3916`); its datapack is
+`MFDP_1_12_10_26_3.zip` (`hOTmOyW0`). Previously the datapack/Minecraft
+floated while clients were still sent the 1.12 resource pack for Minecraft 26.2.
+No additional ecology mods are included.
+
+### Automatic backups and world preservation
+
+When the resolved release set changes, the new container backs up the stopped
+server's `/data` **before** the upstream installer or game can alter it.
+Uncompressed archives and SHA-256 files live in
+`/data/maintenance-backups/automatic/`; prior maintenance archives are excluded
+to avoid recursive backups. World/player data, mods, libraries, settings and
+the previous release marker are included. Backups are retained, not silently
+deleted. Insufficient disk space (backup headroom plus a 10 GiB reserve), an
+invalid world path or a failed backup prevents startup with an explicit error.
+An unchanged release needs no new backup. The marker is
+`/data/.matcha-release.json`; it records the prepared set, not a health verdict.
+
+**Automatic updates never reset the world.** Automatic Minecraft/Matcha
+downgrades are refused. A failed runtime migration needs an attended restore
+of matching data and runtime; it is not automatically rolled back against a
+potentially upgraded world. Players may need a newer Minecraft client after
+an automatic Minecraft upgrade; the server supplies the matching resource pack.
 
 ### Updating safely
 
@@ -50,8 +86,9 @@ other servers' volumes intact. The new `world` is generated with a random seed.
    advancement, backup and activation. Open the existing lock read-only
    (`exec 9</run/lock/homeserver-compose.lock; flock -x -w 30 9`); never replace
    or chmod it. Do not use a whole-stack update.
-3. Before stopping anything, validate the main Compose entry point and pull only
-   `matcha-minecraft-server`. Record its current image ID, Minecraft/Fabric
+3. Before stopping anything, validate the main Compose entry point and build only
+   `matcha-minecraft-server` (`docker compose build --pull matcha-minecraft-server`).
+   Record its current image ID, Minecraft/Fabric
    versions, datapacks, mod manifest and resource-pack properties privately.
    Keep the old image under a rollback tag and save the old service configuration.
    Check free disk space against the complete named volume before backing up.
