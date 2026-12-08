@@ -72,7 +72,7 @@ Some Docker Compose services build from repos outside this monorepo. Their paths
 | `compose.auth.yml` | authelia, postgres, redis |
 | `compose.dashboards.yml` | homepage, homepage-socket-proxy, dashdot |
 | `compose.downloads.yml` | vpn-netns, gluetun, qbittorrent, slskd-netns, gluetun-slskd, slskd, sabnzbd, flaresolverr, qbit-manage |
-| `compose.gaming.yml` | minecraft (Earth), matcha-minecraft, minecraft-cities, hytale, satisfactory |
+| `compose.gaming.yml` | minecraft (Earth), matcha-minecraft, minecraft-cities, minecraft-portal, minecraft-portal-docker, hytale, satisfactory |
 | `compose.git.yml` | forgejo, postgres |
 | `compose.immich.yml` | immich-server, immich-machine-learning, redis, postgres |
 | `compose.matrix.yml` | synapse, element, coturn, livekit, lk-jwt-service, postgres |
@@ -142,6 +142,7 @@ The guiding principle: prefer the **concept, protocol, or canonical project name
 - `dockerfiles/music-cover-fallback/` — opt-in daily shared `cover.jpg` fallback from Cover Art Archive, Apple Music and Deezer; never edits audio tags or replaces existing art
 - `dockerfiles/bmc-monitor/` — BMC IP monitor (ipmitool + NPM API updater)
 - `dockerfiles/port-sync/` — qBittorrent VPN port sync (gluetun forwarded port → qBit API)
+- `dockerfiles/minecraft-portal/` — public status pages and Prism Launcher `.mrpack` builder for the Minecraft servers (`minecraft`/`mc`/`matcha`/`cities.danteb.com`); container states come from a list-only socket proxy. See `docker/docs/MINECRAFT.md`
 
 ### Adding a New Service
 

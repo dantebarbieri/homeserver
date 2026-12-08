@@ -637,7 +637,7 @@
 - Game Servers:
     - Earth Minecraft:
         icon: minecraft.svg
-        href: https://mcsrvstat.us/server/mc.danteb.com
+        href: https://mc.danteb.com
         description: mc.danteb.com (Earth Platform)
         server: my-docker
         container: minecraft-server
@@ -646,7 +646,7 @@
             url: udp://{{HOMEPAGE_VAR_HARDCORE_MC_IP_OR_DOMAIN}}:{{HOMEPAGE_VAR_HARDCORE_MC_PORT}}
     - Matcha Flavoured Minecraft:
         icon: minecraft.svg
-        href: https://mcsrvstat.us/server/matcha.danteb.com
+        href: https://matcha.danteb.com
         description: matcha.danteb.com
         server: my-docker
         container: matcha-minecraft-server
@@ -655,7 +655,7 @@
             url: udp://{{HOMEPAGE_VAR_MATCHA_MC_IP_OR_DOMAIN}}:{{HOMEPAGE_VAR_MATCHA_MC_PORT}}
     - Cities Minecraft:
         icon: minecraft.svg
-        href: https://mcsrvstat.us/server/cities.danteb.com
+        href: https://cities.danteb.com
         description: cities.danteb.com (real cities at 1:1)
         server: my-docker
         container: minecraft-cities-server

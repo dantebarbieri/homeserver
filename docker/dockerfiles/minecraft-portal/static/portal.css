@@ -1,0 +1,437 @@
+/* End portal backdrop, End frame blocks for the servers, nether-portal purple for everything you can touch.
+   All textures are drawn in portal.js; nothing here is taken from the game. */
+
+@font-face {
+  font-family: "Monocraft";
+  src: url("/static/monocraft.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --void: #020607;
+  --text: #e8e6ef;
+  --muted: #a9a3b8;
+  --nether: #8f3dff;
+  --nether-light: #c99bff;
+  --nether-dark: #4a0f96;
+  --glow: 0 0 10px rgba(170, 80, 255, 0.75), 0 0 26px rgba(120, 30, 230, 0.45);
+  --green: #55ff55;
+  --red: #ff5555;
+  --gold: #ffaa00;
+  --blue: #55aaff;
+  --pixel: "Monocraft", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  --block: min(84px, 16vw);
+  --nether-tex: linear-gradient(135deg, #4a0f96, #8f3dff);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--void);
+  color: var(--text);
+}
+
+.end-portal {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  image-rendering: pixelated;
+}
+
+a { color: var(--nether-light); text-underline-offset: 0.15em; }
+a:hover { color: #fff; text-shadow: 0 0 8px var(--nether); }
+code { font-family: var(--pixel); font-size: 0.9em; }
+.muted, small { color: var(--muted); }
+small { display: block; font-size: 0.85em; }
+[hidden] { display: none !important; }
+
+h1, h2, h3, legend, button, .button, .badge, .motd, .tooltip, .count {
+  font-family: var(--pixel);
+  font-weight: normal;
+}
+h1, h2 { color: #fff; text-shadow: 0.1em 0.1em 0 #3f3f3f; letter-spacing: 0.02em; }
+h1 { text-shadow: 0.08em 0.08em 0 #2a0a4f, 0 0 18px rgba(143, 61, 255, 0.55); }
+
+/* --- Panels: Minecraft tooltip style ----------------------------------------- */
+
+.panel {
+  background: rgba(16, 0, 16, 0.9);
+  border: 3px solid transparent;
+  border-image: linear-gradient(#5a1cff, #2a0a80) 1;
+  box-shadow: 0 0 0 3px rgba(16, 0, 16, 0.9);
+  backdrop-filter: blur(2px);
+}
+
+/* --- Textured blocks -------------------------------------------------------- */
+
+.frame {
+  position: relative;
+  display: block;
+  width: var(--block);
+  aspect-ratio: 1;
+  background: #d9d79a var(--frame-tex, none) center / 100% 100%;
+  box-shadow: inset 0 0 0 calc(var(--block) / 8) #d9d79a, inset 0 0 0 999px #3e6e5a;
+  image-rendering: pixelated;
+}
+.textured .frame { box-shadow: none; }
+.logo.generic { background: transparent; }
+.textured .eye-icon.generic { box-shadow: none; filter: drop-shadow(0 0 6px rgba(60, 255, 190, 0.6)); }
+.textured .frame.eye:hover .eye-icon.generic, .textured .frame.eye.lit .eye-icon.generic {
+  box-shadow: none;
+  animation: none;
+  filter: drop-shadow(0 0 8px rgba(190, 110, 255, 0.95));
+}
+.frame.eye { cursor: pointer; }
+.eye-icon {
+  position: absolute;
+  inset: 25%;
+  width: 50%;
+  height: 50%;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 2px #0b1f19, 0 0 12px rgba(60, 255, 190, 0.55);
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+.frame.eye:hover .eye-icon, .frame.eye:focus-visible .eye-icon, .frame.eye.lit .eye-icon {
+  box-shadow: 0 0 0 2px #2a0a4f, var(--glow);
+  transform: scale(1.08);
+  animation: nether-pulse 1.6s ease-in-out infinite;
+}
+.frame.eye:focus-visible { outline: 2px solid var(--nether-light); outline-offset: 3px; }
+.frame.eye.down .eye-icon { filter: grayscale(1) brightness(0.55); box-shadow: 0 0 0 2px #0b1f19; }
+
+.tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 0.3rem 0.6rem;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: #fff;
+  text-shadow: 0.1em 0.1em 0 #3f3f3f;
+  background: rgba(16, 0, 16, 0.94);
+  border: 2px solid transparent;
+  border-image: linear-gradient(#5a1cff, #2a0a80) 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.tooltip strong { display: block; font-weight: normal; }
+.eye-count { color: var(--muted); }
+.frame.eye:hover .tooltip, .frame.eye:focus-visible .tooltip, .frame.eye.lit .tooltip { opacity: 1; }
+
+@keyframes nether-pulse {
+  50% { box-shadow: 0 0 0 2px #2a0a4f, 0 0 16px rgba(190, 110, 255, 0.95), 0 0 38px rgba(130, 40, 240, 0.6); }
+}
+/* Steps through the 32 frames of the --nether-anim strip (four tiles per frame). */
+@keyframes nether-spin {
+  to { background-position: 0 calc(var(--tex-size, 32px) * -128); }
+}
+
+/* --- Index ------------------------------------------------------------------ */
+
+.title { text-align: center; padding: 2.5rem 1rem 0.5rem; }
+.title h1 { margin: 0; font-size: clamp(1.6rem, 5vw, 2.6rem); }
+.title .tagline { margin: 0.5rem auto 0; max-width: 36rem; }
+
+.ring {
+  display: grid;
+  grid-template-columns: repeat(5, var(--block));
+  grid-template-rows: repeat(5, var(--block));
+  justify-content: center;
+  margin: 3.75rem auto 2rem;
+}
+.portal-core {
+  grid-row: 2 / 5;
+  grid-column: 2 / 5;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  box-shadow: 0 0 40px rgba(40, 200, 170, 0.25);
+}
+.core-link {
+  grid-row: 2 / 5;
+  grid-column: 2 / 5;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  color: #fff;
+  text-decoration: none;
+  text-shadow: 0.1em 0.1em 0 #2a0a4f;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.core-link.open { opacity: 1; pointer-events: auto; }
+.core-icon {
+  width: calc(var(--block) * 1.6);
+  height: calc(var(--block) * 1.6);
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 3px #2a0a4f, var(--glow);
+  animation: nether-pulse 1.6s ease-in-out infinite;
+  transition: transform 0.2s;
+}
+.core-icon:not([src]) { visibility: hidden; }
+.core-icon.generic { box-shadow: none; animation: none; filter: drop-shadow(0 0 10px rgba(190, 110, 255, 0.95)); }
+.core-link.down .core-icon { filter: grayscale(1) brightness(0.6); animation: none; box-shadow: 0 0 0 3px #0b1f19; }
+.core-name { font-family: var(--pixel); font-size: 1.05rem; }
+.core-enter { font-family: var(--pixel); font-size: 0.8rem; color: var(--nether-light); opacity: 0.85; }
+.core-link:hover .core-icon, .core-link:focus-visible .core-icon { transform: scale(1.06); }
+.core-link:hover .core-enter, .core-link:focus-visible .core-enter { opacity: 1; text-decoration: underline; }
+.core-link:focus-visible { outline: 2px solid var(--nether-light); outline-offset: -6px; }
+/* The eye has left its frame for the portal: show the empty socket. */
+.frame.eye.away .eye-icon { opacity: 0.18; transform: scale(0.7); animation: none; box-shadow: 0 0 0 2px #0b1f19; }
+
+.server-list {
+  display: grid;
+  gap: 1rem;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0 1rem 2rem;
+}
+.server-row {
+  display: flex;
+  gap: 0.9rem;
+  align-items: flex-start;
+  padding: 0.7rem 0.8rem;
+  color: inherit;
+  text-decoration: none;
+  transition: box-shadow 0.2s, border-image 0.2s;
+}
+.server-row:hover, .server-row:focus-visible, .server-row.lit {
+  color: inherit;
+  text-shadow: none;
+  border-image: linear-gradient(#c99bff, #8f3dff) 1;
+  box-shadow: 0 0 0 3px rgba(16, 0, 16, 0.9), var(--glow);
+  outline: none;
+}
+.row-icon { width: 64px; height: 64px; flex: none; image-rendering: pixelated; }
+.row-main { min-width: 0; flex: 1; }
+.row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.row-head h2 { margin: 0; font-size: 1.15rem; }
+.row-status { display: flex; align-items: flex-end; gap: 0.5rem; flex: none; }
+.count { color: #aaa; font-size: 0.9rem; }
+.row-meta { margin: 0.3rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.row-meta code { color: #ddd; }
+.server-row .motd { display: block; margin-top: 0.25rem; padding: 0; background: none; }
+
+.ping { position: relative; display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }
+.ping i { display: block; width: 3px; background: var(--green); box-shadow: 1px 1px 0 #0a3d0a; }
+.ping i:nth-child(1) { height: 4px; }
+.ping i:nth-child(2) { height: 7px; }
+.ping i:nth-child(3) { height: 10px; }
+.ping i:nth-child(4) { height: 13px; }
+.ping i:nth-child(5) { height: 16px; }
+/* Down states dim every bar and stamp a 2x-scaled pixel glyph over them: the game's red X when the
+   server is off, a gold "!" when it is running but not answering. Starting scans in blue, like the
+   game's own pinging animation. */
+.ping.offline i, .ping.unreachable i { background: #3a3a3a; box-shadow: none; }
+.ping.offline::after, .ping.unreachable::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  height: 16px;
+  image-rendering: pixelated;
+  background: no-repeat center / 100% 100%;
+}
+.ping.offline::after {
+  left: 4px;
+  width: 16px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%233f1515' transform='translate(1 1)' d='M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3zM4 4h1v1H4zM5 5h1v1H5zM6 6h1v1H6zM6 0h1v1H6zM5 1h1v1H5zM4 2h1v1H4zM2 4h1v1H2zM1 5h1v1H1zM0 6h1v1H0z'/%3E%3Cpath fill='%23ff5555' d='M0 0h1v1H0zM1 1h1v1H1zM2 2h1v1H2zM3 3h1v1H3zM4 4h1v1H4zM5 5h1v1H5zM6 6h1v1H6zM6 0h1v1H6zM5 1h1v1H5zM4 2h1v1H4zM2 4h1v1H2zM1 5h1v1H1zM0 6h1v1H0z'/%3E%3C/svg%3E");
+}
+.ping.unreachable::after {
+  left: 9px;
+  width: 6px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 8' shape-rendering='crispEdges'%3E%3Cpath fill='%233f2a00' transform='translate(1 1)' d='M0 0h2v5H0zM0 6h2v1H0z'/%3E%3Cpath fill='%23ffaa00' d='M0 0h2v5H0zM0 6h2v1H0z'/%3E%3C/svg%3E");
+}
+.ping.starting i { background: #3a3a3a; box-shadow: none; animation: ping-scan-blue 1s steps(1) infinite; }
+.ping.starting i:nth-child(2) { animation-delay: 0.2s; }
+.ping.starting i:nth-child(3) { animation-delay: 0.4s; }
+.ping.starting i:nth-child(4) { animation-delay: 0.6s; }
+.ping.starting i:nth-child(5) { animation-delay: 0.8s; }
+@keyframes ping-scan-blue { 0% { background: var(--blue); } 20% { background: #3a3a3a; } }
+.ping.bars-4 i:nth-child(n+5), .ping.bars-3 i:nth-child(n+4),
+.ping.bars-2 i:nth-child(n+3), .ping.bars-1 i:nth-child(n+2) { background: #3a3a3a; box-shadow: none; }
+.ping.measuring i { background: #3a3a3a; box-shadow: none; animation: ping-scan 1s steps(1) infinite; }
+.ping.measuring i:nth-child(2) { animation-delay: 0.2s; }
+.ping.measuring i:nth-child(3) { animation-delay: 0.4s; }
+.ping.measuring i:nth-child(4) { animation-delay: 0.6s; }
+.ping.measuring i:nth-child(5) { animation-delay: 0.8s; }
+@keyframes ping-scan { 0% { background: var(--green); } 20% { background: #3a3a3a; } }
+
+/* --- Server page ------------------------------------------------------------- */
+
+.hero {
+  display: flex;
+  gap: 1.75rem;
+  align-items: center;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2.25rem 1.25rem 1rem;
+}
+.frame.big { --block: 136px; flex: none; }
+.hero h1 { margin: 0.1rem 0 0; font-size: 2.4rem; line-height: 1.15; }
+.tagline { margin: 0.2rem 0 0.6rem; color: var(--muted); }
+.crumbs { font-family: var(--pixel); font-size: 0.85rem; }
+.crumbs a { text-decoration: none; }
+
+.motd {
+  display: inline-block;
+  font-size: 0.95rem;
+  background: rgba(0, 0, 0, 0.65);
+  color: #aaaaaa;
+  padding: 0.45rem 0.75rem;
+  white-space: pre-wrap;
+  text-shadow: 0.1em 0.1em 0 #1a1a1a;
+}
+.motd:empty { display: none; }
+.obf { filter: blur(2px); }
+
+.status-line { margin: 0.6rem 0 0; color: var(--muted); }
+.badge { display: inline-block; padding: 0 0.4rem; font-size: 0.9rem; text-shadow: 0.1em 0.1em 0 #1a1a1a; }
+.badge.online { color: var(--green); }
+.badge.offline { color: var(--red); }
+.badge.starting { color: var(--blue); }
+.badge.unreachable { color: var(--gold); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.25rem;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2rem;
+}
+.card { padding: 1.1rem 1.25rem; min-width: 0; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { margin-top: 0; font-size: 1.2rem; color: var(--nether-light); text-shadow: 0.1em 0.1em 0 #2a0a4f; }
+.card h3 { margin-bottom: 0.4rem; font-size: 0.95rem; color: #fff; }
+
+.address { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.address code {
+  font-size: 1.15rem;
+  color: #fff;
+  background: #000;
+  border: 2px solid #a0a0a0;
+  padding: 0.25rem 0.6rem;
+}
+
+/* Stone buttons; nether portal on hover. */
+button, .button {
+  font-size: 0.95rem;
+  color: #e0e0e0;
+  text-shadow: 0.12em 0.12em 0 #383838;
+  background: linear-gradient(#7d7d7d, #5f5f5f);
+  border: 2px solid #000;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.3), inset -2px -3px 0 rgba(0, 0, 0, 0.4);
+  padding: 0.45rem 1rem;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  transition: box-shadow 0.15s, color 0.15s;
+}
+button:hover, .button:hover, button:focus-visible, .button:focus-visible, button.active {
+  color: #ffffa0;
+  text-shadow: 0.12em 0.12em 0 #3f3f28;
+  background: var(--nether-anim, var(--nether-tex)) 0 0 / var(--tex-size, 32px) auto repeat-x;
+  border-color: #1a0033;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.25), inset -2px -3px 0 rgba(0, 0, 0, 0.4), var(--glow);
+  outline: none;
+  animation: nether-spin 4s steps(32) infinite;
+}
+button.active { color: #fff; }
+.button.primary {
+  color: #fff;
+  font-size: 1.05rem;
+  background: var(--nether-anim, var(--nether-tex)) 0 0 / var(--tex-size, 32px) auto repeat-x;
+  border-color: #1a0033;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.25), inset -2px -3px 0 rgba(0, 0, 0, 0.45),
+    0 0 12px rgba(143, 61, 255, 0.5);
+  animation: nether-spin 6s steps(32) infinite;
+}
+.button.primary:hover { color: #ffffa0; }
+
+.notes { padding-left: 1.2rem; }
+.notes li { margin: 0.2rem 0; }
+
+.players, .mods, .worlds, .chips { list-style: none; padding: 0; margin: 0; }
+.players li, .mods li, .worlds li { display: flex; gap: 0.6rem; align-items: center; padding: 0.3rem 0; }
+.players img { image-rendering: pixelated; }
+.mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 0.25rem 1rem; }
+.mods img, .addon img, .noicon { width: 32px; height: 32px; flex: none; image-rendering: pixelated; }
+.noicon { display: inline-block; background: #2b1f3a; }
+.worlds li { align-items: flex-start; }
+.worlds code { color: var(--nether-light); }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chips li { background: #2b1745; border: 1px solid #4a2a78; padding: 0.1rem 0.6rem; font-size: 0.9rem; }
+
+.extras { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
+.extras dt { color: var(--muted); }
+.extras dd { margin: 0; overflow-wrap: anywhere; }
+
+.pack-form fieldset {
+  border: 2px solid #3a1c66;
+  margin: 0.75rem 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.25rem 1rem;
+}
+.pack-form legend { padding: 0 0.4rem; color: var(--nether-light); }
+.addon { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.35rem; cursor: pointer; transition: background 0.15s; }
+.addon:hover:not(.unavailable) { background: rgba(143, 61, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(201, 155, 255, 0.35); }
+.addon input { margin-top: 0.6rem; accent-color: var(--nether); }
+.addon.unavailable { opacity: 0.5; cursor: default; }
+.addon-text { min-width: 0; }
+.presets button { margin: 0.15rem 0.2rem; font-size: 0.85rem; padding: 0.3rem 0.7rem; }
+.actions { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+/* Stays in view while you scroll through the add-ons. */
+.pack-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -1.25rem;
+  padding: 0.75rem 1.25rem;
+  background: rgba(16, 2, 32, 0.94);
+  border-bottom: 2px solid #3a1c66;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5);
+}
+.pack-bar .memory { margin: 0.5rem 0 0; }
+.pack-form .span { grid-column: 1 / -1; margin: 0; }
+.shader-pick { display: grid; grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.4fr); gap: 0.75rem; align-items: start; }
+#shader-preview { margin: 0; position: sticky; top: 8rem; }
+#shader-preview img {
+  display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover;
+  border: 2px solid #000; box-shadow: 0 0 0 2px #3a1c66, var(--glow);
+}
+#shader-preview figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 0.35rem; }
+.tag { display: none; margin-left: 0.4rem; padding: 0 0.35rem; font-size: 0.75rem; color: #ffffa0; background: #4a0f96; }
+.addon.starts .tag { display: inline; }
+.import code { color: var(--muted); overflow-wrap: anywhere; font-size: 0.8rem; }
+.memory strong { color: #ffffa0; font-family: var(--pixel); font-weight: normal; }
+.steps li { margin: 0.25rem 0; }
+.error { color: var(--red); }
+
+footer { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 0 1rem 2rem; }
+
+@media (max-width: 40rem) {
+  .hero { flex-direction: column; text-align: center; }
+  .frame.big { --block: 112px; }
+  .row-icon { width: 48px; height: 48px; }
+  .shader-pick { grid-template-columns: 1fr; }
+  #shader-preview { position: static; order: -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

@@ -319,5 +319,56 @@ pre-generated, so nothing is downloaded at runtime; about 15 GB for all five
 cities. They are not backed up: regenerate them from `cities.json`. The copies
 under `/srv/docker/data/minecraft-cities/worlds` are a ready reinstall source.
 
+## Server portal (`minecraft-portal`)
+
+`minecraft-portal` (`dockerfiles/minecraft-portal/`, stdlib Python) serves a public
+page per server. It shows the icon, MOTD, address, players, version and mods, and
+builds a Prism Launcher `.mrpack`. The pack contains the server's client mods, its
+icon and a `servers.dat` entry, plus any optional add-ons and shaders the visitor
+picks. Servers, add-ons and shaders are listed in `servers.json`. The page picks the
+server by `Host`:
+
+| NPM proxy host | Page |
+|---|---|
+| `minecraft.danteb.com` | Index (the End portal) |
+| `mc.danteb.com` | Earth |
+| `matcha.danteb.com` | Matcha |
+| `cities.danteb.com` | Cities |
+
+Every host forwards to `http://minecraft-portal:8080`, with SSL and Block Common
+Exploits on and no Authelia; `scripts/setup-minecraft-portal-proxy.sh` creates this
+one NPM proxy host (idempotent). The game addresses are unchanged: HTTP is on 443,
+while the games use their own ports. Homepage links to these pages.
+
+Where each server's mods come from:
+
+- **Earth:** its release `.mrpack` (`EARTH_MODPACK`).
+- **Matcha:** the release that `update.py` publishes to the `minecraft-portal-feed`
+  volume at startup.
+- **Cities:** Paper. Its version comes from `CITIES_VERSION`, and its plugins are read
+  through Query.
+
+Pack builds and Modrinth lookups are cached in `minecraft-portal-cache`. Add-on
+lists are keyed by a hash of the config, so browsers pick up config changes without
+a hard reload.
+
+### Server states
+
+The portal pings each server over the internal `minecraft` network. When a ping
+fails, it asks `minecraft-portal-docker` for the container's state and health:
+
+| State | Means | Signal icon |
+|---|---|---|
+| Online | Answered the ping | Green bars by the browser's round trip to the portal |
+| Starting | The container is restarting, or its health is `starting` | Scanning blue bars |
+| Unreachable | Running, but not answering | Gold `!` over dim bars |
+| Offline | Stopped, missing, or Docker is unknown | Red X over dim bars, as in the game |
+
+`minecraft-portal-docker` is a read-only `wollomatic/socket-proxy`. It accepts
+requests only from `minecraft-portal`, only on its internal network, and only for
+`GET /containers/json`. Do not allow `/containers/<name>/json`: inspect returns the
+container's environment, which holds secrets. Online is measured from the server,
+so a broken port forward can still show Online.
+
 RLCraft's world stays on disk, unmounted, in `compose_rlcraft-minecraft-server`.
 Once nobody needs it: `docker volume rm compose_rlcraft-minecraft-server`.
