@@ -56,7 +56,9 @@ Matcha pack still joins; players who add them get more:
   for areas nobody has visited. It doesn't save those chunks to the world. LODs
   are stored in `world/dimensions/minecraft/*/data/DistantHorizons.sqlite`, so
   they are in update backups too. Defaults allow 500 KB/s of LOD traffic per
-  player; tune with `rcon-cli dh config <key> [value]`.
+  player. At every start `update.py` caps its LOD workers at 4 threads
+  (`DH_THREADS`; the default is half the host's cores). Other settings live in
+  `/data/config/DistantHorizons.toml`.
 - **AppleSkin:** sends exact saturation and exhaustion.
 - **Jade:** shows chest, furnace and beehive contents.
 

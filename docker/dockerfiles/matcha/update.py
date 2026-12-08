@@ -18,6 +18,7 @@ ROOT_MODS = ("easy-shulker-boxes", "bundle-upgrade")
 # Server halves of client mods that stay optional for players. Best effort: one
 # missing for a new Minecraft release is skipped instead of holding the update back.
 OPTIONAL_SERVER_MODS = ("distanthorizons", "appleskin", "jade")
+DH_THREADS = 4
 BACKUPS = "maintenance-backups"
 # Derived notes that must not count as a release change (and trigger a backup).
 NOTES = ("held_back", "optional_skipped")
@@ -304,6 +305,20 @@ def publish(feed, release):
         log(f"Could not publish the release for minecraft-portal: {error}")
 
 
+def tune_distant_horizons(data, threads=DH_THREADS):
+    """Cap DH's LOD workers; its default (half the host's cores) would crowd the other services."""
+    config = data / "config" / "DistantHorizons.toml"
+    if not config.is_file():
+        return
+    text = config.read_text()
+    tuned, count = re.subn(r"(?m)^(\s*numberOfThreads\s*=\s*)\d+\s*$", rf"\g<1>{threads}", text)
+    if not count:
+        log("Distant Horizons config has no numberOfThreads; leaving its thread count alone")
+    elif tuned != text:
+        config.write_text(tuned)
+        log(f"Distant Horizons limited to {threads} threads")
+
+
 def main():
     if sys.argv[1:] == ["resolve"]:
         write_release(Path("/opt/matcha"))
@@ -311,6 +326,7 @@ def main():
         release = json.loads(Path("/opt/matcha/release.json").read_text())
         prepare(Path("/data"), release)
         publish(Path("/portal"), release)
+        tune_distant_horizons(Path("/data"))
         os.environ.update(release_environment(release))
         os.execv("/start", ["/start"])
     else:
