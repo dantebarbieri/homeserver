@@ -31,11 +31,19 @@ Matcha/Minecraft release with the old resource pack.
 
 ### Updating safely
 
-These are deployment requirements, not a record that the release is live:
+These are deployment requirements, not a record that the release is live.
+The user also requested a **fresh Matcha world** for this update: after the
+verified stopped-volume backup, archive the old `world` directory beneath
+`maintenance-backups/` in the same volume before startup. Preserve its complete
+contents (all dimensions, inventories, advancements and player locations), not
+just region files. Leave server configuration, operator/whitelist files and
+other servers' volumes intact. The new `world` is generated with a random seed.
 
-1. Finish any coordinated sensitive deployment first. In particular, the
-   December 2026 Matcha update must wait for the Mirklurk publication owner's
-   explicit release; an idle session or a free host lock is not permission.
+1. Obtain the sensitive deployment coordinator's explicit timing release first;
+   an idle session or a free host lock is not permission. The Mirklurk
+   coordinator released this update's timing hold on December 8, 2026 for
+   isolated Matcha-only activity under the shared lock, despite ongoing wiki
+   acceptance. This does not authorize changes to shared services.
 2. Commit/push the reviewed changes before advancing clean canonical
    `/srv/homeserver` on `main`. Coordinate the auto-update timer and hold the
    existing `/run/lock/homeserver-compose.lock` exclusively throughout source
@@ -52,6 +60,9 @@ These are deployment requirements, not a record that the release is live:
    volume while stopped, including the world, `level.dat`, player data, mods,
    configuration and download manifests; verify the archive before activation.
    Do not reset the world, remove datapacks blindly, or touch Earth/Cities volumes.
+   The explicit fresh-world request above is the exception: move the stopped
+   old `world` into its timestamped archive only after verifying the backup,
+   then let the new release create `world`; never delete/recreate the volume.
 5. Recreate only that service with
    `docker compose up -d --no-deps --force-recreate matcha-minecraft-server`.
    Check health and startup logs for datapack/mod errors, then use RCON to check
