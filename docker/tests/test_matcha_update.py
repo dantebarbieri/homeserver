@@ -49,6 +49,13 @@ class ResolverTests(unittest.TestCase):
                 version("bundles", "bundles-id", "26.3.4", "fabric", dependencies=[required("api")])
             ],
             "project/api/version": [version("api", "api-id", "0.168.0", "fabric")],
+            "project/distanthorizons/version": [version("dh", "dh-id", "3.4.0", "fabric")],
+            "project/appleskin/version": [
+                version("apple", "apple-id", "3.0.10", "fabric", dependencies=[required("api")])
+            ],
+            "project/jade/version": [
+                version("jade", "jade-id", "26.3.5", "fabric", dependencies=[required("api")])
+            ],
         }
         self.urls = {
             "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json": {
@@ -120,6 +127,31 @@ class ResolverTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "API unavailable"):
             update.resolve(25, unavailable)
 
+    def test_optional_server_mods_share_dependencies_and_are_marked_client_optional(self):
+        result = update.resolve(25, self.get)
+        projects = update.release_environment(result)["MODRINTH_PROJECTS"].splitlines()
+        self.assertEqual(result["client_optional"], ["dh", "apple", "jade"])
+        self.assertIn("dh:dh-id", projects)
+        self.assertEqual(projects.count("api:api-id"), 1)
+        self.assertEqual(result["optional_skipped"], [])
+
+    def test_optional_server_mods_never_hold_back_an_update(self):
+        for key, versions in self.api.items():
+            if isinstance(versions, list) and key != "project/jade/version":
+                for item in versions:
+                    item["game_versions"].append("26.4")
+        self.api["version/rp"]["game_versions"].append("26.4")
+        self.urls["https://meta.fabricmc.net/v2/versions/loader/26.4"] = [
+            {"loader": {"stable": True, "version": "0.20.2"}}
+        ]
+        self.api["project/appleskin/version"][0]["dependencies"] = [required("api", "old-api")]
+        self.api["version/old-api"] = version("api", "old-api", "0.167.0", "fabric", games=("26.3", "26.4"))
+        result = update.resolve(25, self.get)
+        self.assertEqual(result["minecraft"], "26.4")
+        self.assertEqual(result["client_optional"], ["dh"])
+        self.assertEqual([s.split(":")[0] for s in result["optional_skipped"]], ["appleskin", "jade"])
+        self.assertIn("api:api-id", update.release_environment(result)["MODRINTH_PROJECTS"].splitlines())
+
 
 class BackupTests(unittest.TestCase):
     def setUp(self):
@@ -162,7 +194,7 @@ class BackupTests(unittest.TestCase):
         self.assertTrue(archives[0].with_suffix(".tar.sha256").exists())
 
     def test_unchanged_release_does_not_accumulate_backups(self):
-        update.prepare(self.data, self.old)
+        update.prepare(self.data, {**self.old, "optional_skipped": ["jade: no stable Fabric build"]})
         self.assertFalse((self.data / update.BACKUPS).exists())
         self.assertEqual((self.world / "level.dat").read_bytes(), b"old-world")
 

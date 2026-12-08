@@ -38,7 +38,8 @@
       "description": "Survival with the Matcha Flavoured datapack and resource pack, plus Easy Shulker Boxes and Bundle Upgrade. It updates itself to the newest complete Matcha release, so download the pack again when the version changes.",
       "notes": [
         "Needs the modpack: Easy Shulker Boxes and Bundle Upgrade must also be on your client.",
-        "The server sends its resource pack when you join. The pack's server entry already accepts it."
+        "The server sends its resource pack when you join. The pack's server entry already accepts it.",
+        "Distant Horizons, AppleSkin and Jade also run on the server. They stay optional: add them below to get far terrain, exact saturation and container info."
       ],
       "memory": {"base": 4, "heavy": 6},
       "links": [
@@ -46,7 +47,7 @@
       ],
       "addons": "*",
       "exclude": ["shulkerboxtooltip", "modernfix"],
-      "recommended": ["sodium", "ferrite-core", "entityculling", "appleskin", "mouse-tweaks"],
+      "recommended": ["sodium", "ferrite-core", "entityculling", "distanthorizons", "appleskin", "jade", "mouse-tweaks"],
       "shaders": "*"
     },
     {
@@ -73,6 +74,7 @@
       "addons": "*",
       "exclude": ["modernfix"],
       "recommended": ["sodium", "ferrite-core", "distanthorizons"],
+      "server_supports": ["distanthorizons"],
       "shaders": "*"
     }
   ],
@@ -83,7 +85,7 @@
     "modernfix": {"name": "ModernFix", "group": "Performance", "summary": "Faster loading and less memory."},
     "immediatelyfast": {"name": "ImmediatelyFast", "group": "Performance", "summary": "Faster text, map and HUD drawing."},
     "entityculling": {"name": "Entity Culling", "group": "Performance", "summary": "Skips drawing hidden mobs and chests."},
-    "distanthorizons": {"name": "Distant Horizons", "group": "Visual", "summary": "Far terrain beyond your render distance.", "heavy": true},
+    "distanthorizons": {"name": "Distant Horizons", "group": "Visual", "summary": "Far terrain beyond your render distance, sent by servers that run it.", "heavy": true},
     "continuity": {"name": "Continuity", "group": "Visual", "summary": "Connected glass and bookshelf textures."},
     "3dskinlayers": {"name": "3D Skin Layers", "group": "Visual", "summary": "3D hats, jackets and sleeves on skins."},
     "lambdynamiclights": {"name": "LambDynamicLights", "group": "Visual", "summary": "Held torches light up the area."},
@@ -91,8 +93,8 @@
     "reeses-sodium-options": {"name": "Reese's Sodium Options", "group": "Visual", "summary": "A tidier video settings screen."},
     "xaeros-minimap": {"name": "Xaero's Minimap", "group": "Quality of life", "summary": "Minimap and waypoints."},
     "xaeros-world-map": {"name": "Xaero's World Map", "group": "Quality of life", "summary": "Full-screen map of where you've been."},
-    "jade": {"name": "Jade", "group": "Quality of life", "summary": "Shows what you're looking at."},
-    "appleskin": {"name": "AppleSkin", "group": "Quality of life", "summary": "Food and saturation values. The exhaustion bar needs it on the server too."},
+    "jade": {"name": "Jade", "group": "Quality of life", "summary": "Shows what you're looking at; chest and furnace contents where the server runs it."},
+    "appleskin": {"name": "AppleSkin", "group": "Quality of life", "summary": "Food and saturation values; exact exhaustion where the server runs it."},
     "mouse-tweaks": {"name": "Mouse Tweaks", "group": "Quality of life", "summary": "Faster inventory dragging and scrolling."},
     "zoomify": {"name": "Zoomify", "group": "Quality of life", "summary": "Zoom key, like OptiFine.", "exclusive": "zoom"},
     "ok-zoomer": {"name": "Ok Zoomer", "group": "Quality of life", "summary": "Zoom key with many options.", "exclusive": "zoom"},

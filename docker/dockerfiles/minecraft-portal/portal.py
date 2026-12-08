@@ -74,7 +74,7 @@ def load_config(path=None):
     if len(ids) != len(set(ids)) or not all(re.fullmatch(r"[a-z0-9-]+", i) for i in ids):
         raise ValueError("Server ids must be unique lowercase slugs")
     for server in config["servers"]:
-        for key in ("recommended", "exclude"):
+        for key in ("recommended", "exclude", "server_supports"):
             unknown = set(server.get(key, [])) - set(config["addons"])
             if unknown:
                 raise ValueError(f"{server['id']} {key} lists unknown add-ons: {sorted(unknown)}")
@@ -483,6 +483,11 @@ class Portal:
                     return version
         return None
 
+    def pinned(self, base, project):
+        """The server's own version of a mod that is optional for players, so both sides match."""
+        version_id = base["pinned"].get(project)
+        return self.modrinth("version/" + urllib.parse.quote(version_id, safe=""), ttl=86400) if version_id else None
+
     def projects(self, ids):
         ids = sorted(set(ids))
         if not ids:
@@ -534,11 +539,19 @@ class Portal:
         release = json.loads((self.feed / server["source"]["path"]).read_text())
         jars = [a for a in release["artifacts"] if a["file"]["filename"].endswith(".jar")]
         info = self._lookup(a["project"] for a in jars)
-        files, mods, server_mods, projects = [], [], [], set()
+        optional = set(release.get("client_optional", []))
+        files, mods, server_mods, supported, projects, pinned = [], [], [], [], set(), {}
         for artifact in jars:
             project = info.get(artifact["project"])
             entry = (describe(project, version=artifact["version"]) if project
                      else {"name": artifact["file"]["filename"], "version": artifact["version"]})
+            if artifact["project"] in optional:
+                # Players add these as add-ons, matched to the server's exact version.
+                supported.append(entry)
+                pinned[artifact["project"]] = artifact["id"]
+                if project:
+                    pinned[project["slug"]] = artifact["id"]
+                continue
             if project and project.get("client_side") == "unsupported":
                 server_mods.append(entry)
                 continue
@@ -555,7 +568,7 @@ class Portal:
             "dependencies": {"minecraft": release["minecraft"], "fabric-loader": release["fabric_loader"]},
             "version": f"{release['minecraft']}-{release['datapack']}",
             "files": files, "projects": projects, "mods": mods, "server_mods": server_mods,
-            "extras": extras, "archive": None,
+            "supported": supported, "pinned": pinned, "extras": extras, "archive": None,
         }
 
     def _mrpack(self, url):
@@ -612,7 +625,8 @@ class Portal:
             "loader_version": next((dependencies[k] for k in dependencies if k in LOADER_KEYS), None),
             "dependencies": dependencies, "version": index.get("versionId", dependencies["minecraft"]),
             "pack_name": index.get("name"), "files": files, "projects": projects, "mods": mods,
-            "server_mods": [entry_info(e, p) for e, p in server_only], "extras": extras, "archive": path,
+            "server_mods": [entry_info(e, p) for e, p in server_only], "supported": [], "pinned": {},
+            "extras": extras, "archive": path,
         }
 
     def _vanilla_base(self, server):
@@ -621,7 +635,7 @@ class Portal:
             "minecraft": source["minecraft"], "loader": None, "addon_loader": source["addon_loader"],
             "loader_version": None, "dependencies": {"minecraft": source["minecraft"]},
             "version": source["minecraft"], "files": [], "projects": set(), "mods": [],
-            "server_mods": [], "extras": [], "archive": None,
+            "server_mods": [], "supported": [], "pinned": {}, "extras": [], "archive": None,
         }
 
     # Live status ------------------------------------------------------------
@@ -743,7 +757,7 @@ class Portal:
                 if kind == "shader":
                     version = self.latest(ident, "iris", game)
                     return (version, False) if version else (self.latest(ident, "iris", game, any_game=True), True)
-                return self.latest(ident, loader, game), False
+                return self.pinned(base, ident) or self.latest(ident, loader, game), False
             except (OSError, ValueError) as error:
                 log(f"Add-on lookup {ident} failed: {error}")
                 return None, False
@@ -764,6 +778,7 @@ class Portal:
                 "id": ident, "name": entry["name"], "summary": entry["summary"],
                 "group": entry.get("group"), "heavy": bool(entry.get("heavy") or shader),
                 "exclusive": entry.get("exclusive"),
+                "server": not shader and (ident in base["pinned"] or ident in server.get("server_supports", [])),
                 "available": bool(version) and (not shader or iris_ready),
                 "included": bool(version) and version["project_id"] in base["projects"],
                 "version": version["version_number"] if version else None,
@@ -809,7 +824,7 @@ class Portal:
                     if ref in have or ref in chosen:
                         continue
             if version is None:
-                version = self.latest(ref, loader, game)
+                version = self.pinned(base, ref) or self.latest(ref, loader, game)
             if version is None:
                 raise PortalError(f"{label} has no {loader} build for Minecraft {game}")
             project = version["project_id"]
@@ -1024,6 +1039,10 @@ def server_page(portal, server):
         content.append(f'<h3>Mods in the pack</h3><ul class="mods">{mod_items(base["mods"])}</ul>')
     if base and base["server_mods"]:
         content.append(f'<h3>Server-only mods</h3><ul class="mods">{mod_items(base["server_mods"])}</ul>')
+    if base and base["supported"]:
+        content.append('<h3>Also on the server</h3><p class="muted">Optional for you. Add them below and '
+                       'they match the server\'s version.</p>'
+                       f'<ul class="mods">{mod_items(base["supported"])}</ul>')
     if base and base["extras"]:
         content.append("<dl class=\"extras\">" + "".join(
             f"<dt>{esc(e['label'])}</dt><dd>{esc(e['value'])}</dd>" for e in base["extras"]) + "</dl>")

@@ -15,7 +15,12 @@ import urllib.request
 API = "https://api.modrinth.com/v2/"
 MATCHA = "QI0EmgZ1"
 ROOT_MODS = ("easy-shulker-boxes", "bundle-upgrade")
+# Server halves of client mods that stay optional for players. Best effort: one
+# missing for a new Minecraft release is skipped instead of holding the update back.
+OPTIONAL_SERVER_MODS = ("distanthorizons", "appleskin", "jade")
 BACKUPS = "maintenance-backups"
+# Derived notes that must not count as a release change (and trigger a backup).
+NOTES = ("held_back", "optional_skipped")
 
 
 def log(message):
@@ -99,37 +104,57 @@ def resolve(java_major, get_json=read_json):
                     != datapack["version_number"].removesuffix("+dp")):
                 raise RuntimeError("Matcha datapack and resource pack do not form a stable matching pair")
             selected = {}
-            pending = [datapack, *roots]
-            while pending:
-                version = pending.pop(0)
-                project = version["project_id"]
-                if project in selected:
-                    if selected[project]["id"] != version["id"]:
-                        raise Incompatible(f"Conflicting required versions for project {project}")
+
+            def close(pending, selected):
+                while pending:
+                    version = pending.pop(0)
+                    project = version["project_id"]
+                    if project in selected:
+                        if selected[project]["id"] != version["id"]:
+                            raise Incompatible(f"Conflicting required versions for project {project}")
+                        continue
+                    loader = "datapack" if project == MATCHA else "fabric"
+                    if (not stable([version], loader)
+                            or game["id"] not in version["game_versions"]):
+                        raise Incompatible(f"Required dependency {version['id']} does not support {game['id']}")
+                    selected[project] = version
+                    for dependency in version["dependencies"]:
+                        if dependency["dependency_type"] != "required":
+                            continue
+                        if dependency["project_id"] == MATCHA:
+                            if dependency["version_id"] != resource["id"]:
+                                raise RuntimeError("Unexpected additional Matcha dependency")
+                            continue
+                        if dependency.get("version_id"):
+                            child = api("version/" + dependency["version_id"])
+                        else:
+                            choices = [
+                                v for v in stable(api(f"project/{dependency['project_id']}/version"), "fabric")
+                                if game["id"] in v["game_versions"]
+                            ]
+                            if not choices:
+                                raise Incompatible(f"No compatible required dependency {dependency['project_id']}")
+                            child = choices[0]
+                        pending.append(child)
+
+            close([datapack, *roots], selected)
+            optional, optional_skipped = [], []
+            for slug in OPTIONAL_SERVER_MODS:
+                try:
+                    compatible = [
+                        v for v in stable(api(f"project/{slug}/version"), "fabric")
+                        if game["id"] in v["game_versions"]
+                    ]
+                    if not compatible:
+                        raise Incompatible(f"no stable Fabric build for {game['id']}")
+                    trial = dict(selected)
+                    close([compatible[0]], trial)
+                except Incompatible as error:
+                    optional_skipped.append(f"{slug}: {error}")
+                    log(f"Skipping optional server mod {slug}: {error}")
                     continue
-                loader = "datapack" if project == MATCHA else "fabric"
-                if (not stable([version], loader)
-                        or game["id"] not in version["game_versions"]):
-                    raise Incompatible(f"Required dependency {version['id']} does not support {game['id']}")
-                selected[project] = version
-                for dependency in version["dependencies"]:
-                    if dependency["dependency_type"] != "required":
-                        continue
-                    if dependency["project_id"] == MATCHA:
-                        if dependency["version_id"] != resource["id"]:
-                            raise RuntimeError("Unexpected additional Matcha dependency")
-                        continue
-                    if dependency.get("version_id"):
-                        child = api("version/" + dependency["version_id"])
-                    else:
-                        choices = [
-                            v for v in stable(api(f"project/{dependency['project_id']}/version"), "fabric")
-                            if game["id"] in v["game_versions"]
-                        ]
-                        if not choices:
-                            raise Incompatible(f"No compatible required dependency {dependency['project_id']}")
-                        child = choices[0]
-                    pending.append(child)
+                optional += [p for p in trial if p not in selected]
+                selected = trial
             artifacts = []
             for version in [*selected.values(), resource]:
                 files = [f for f in version["files"] if f["primary"]]
@@ -150,6 +175,8 @@ def resolve(java_major, get_json=read_json):
                 "datapack": datapack["version_number"], "datapack_published": datapack["date_published"],
                 "resource_pack": artifacts[-1]["file"],
                 "projects": projects, "artifacts": artifacts, "held_back": skipped,
+                # Installed on the server only; players may add their client halves.
+                "client_optional": optional, "optional_skipped": optional_skipped,
             }
         except Incompatible as error:
             skipped.append(str(error))
@@ -179,7 +206,8 @@ def write_release(destination):
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "release.json").write_text(json.dumps(release, sort_keys=True, indent=2) + "\n")
     log(f"Resolved {release['datapack']} / Minecraft {release['minecraft']}"
-        f" / Fabric {release['fabric_loader']} with matching resource pack and all required mods")
+        f" / Fabric {release['fabric_loader']} with matching resource pack and all required mods"
+        f"; optional server mods: {', '.join(release['client_optional']) or 'none'}")
 
 
 def release_environment(release):
@@ -206,13 +234,13 @@ def atomic_json(path, value):
 def prepare(data, release):
     marker = data / ".matcha-release.json"
     previous = json.loads(marker.read_text()) if marker.exists() else None
-    identity = {k: v for k, v in release.items() if k != "held_back"}
+    identity = {k: v for k, v in release.items() if k not in NOTES}
     if previous:
         if previous["minecraft_release_time"] > release["minecraft_release_time"]:
             raise RuntimeError("Refusing an automatic Minecraft downgrade; restore a matching backup manually")
         if previous["datapack_published"] > release["datapack_published"]:
             raise RuntimeError("Refusing an automatic Matcha downgrade; restore a matching backup manually")
-        if identity == {k: v for k, v in previous.items() if k != "held_back"}:
+        if identity == {k: v for k, v in previous.items() if k not in NOTES}:
             log("Release unchanged; no update backup needed")
             return
     properties = {}

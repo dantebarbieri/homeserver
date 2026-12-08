@@ -46,6 +46,33 @@ and Easy Shulker Boxes / Bundle Upgrade **26.3.4**. Its resource pack is
 floated while clients were still sent the 1.12 resource pack for Minecraft 26.2.
 No additional ecology mods are included.
 
+### Optional server mods
+
+`OPTIONAL_SERVER_MODS` in `update.py` adds the server halves of three client
+mods that players don't need: Distant Horizons, AppleSkin and Jade. A vanilla
+Matcha pack still joins; players who add them get more:
+
+- **Distant Horizons:** the server builds and sends far terrain (LODs), including
+  for areas nobody has visited. It doesn't save those chunks to the world. LODs
+  are stored in `world/dimensions/minecraft/*/data/DistantHorizons.sqlite`, so
+  they are in update backups too. Defaults allow 500 KB/s of LOD traffic per
+  player; tune with `rcon-cli dh config <key> [value]`.
+- **AppleSkin:** sends exact saturation and exhaustion.
+- **Jade:** shows chest, furnace and beehive contents.
+
+They are best effort: each gets its newest stable Fabric build for the resolved
+Minecraft version, sharing the required mods. One without a build, or with
+conflicting dependencies, is left out (logged, and listed under
+`optional_skipped` in the release) and never holds an update back. A mod coming
+or going changes the release, so it triggers a backup.
+
+The release lists them under `client_optional`. The portal keeps them out of the
+required pack, lists them as "Also on the server" and tags them "server" among
+the add-ons. A player who picks one gets the server's exact version, since DH
+needs matching versions on both sides. Xaero's maps are not added: on the server
+they only separate waypoints per world and enforce map settings, which one world
+doesn't need.
+
 ### Automatic backups and world preservation
 
 When the resolved release set changes, the new container backs up the stopped
@@ -347,6 +374,10 @@ Where each server's mods come from:
   volume at startup.
 - **Cities:** Paper. Its version comes from `CITIES_VERSION`, and its plugins are read
   through Query.
+
+A server's `server_supports` in `servers.json` tags add-ons whose server half it
+runs as a plugin (Cities: Distant Horizons through DH Support). Matcha's come from
+its release instead.
 
 Pack builds and Modrinth lookups are cached in `minecraft-portal-cache`. Add-on
 lists are keyed by a hash of the config, so browsers pick up config changes without
