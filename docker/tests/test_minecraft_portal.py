@@ -487,6 +487,8 @@ class StatusTests(PortalTestCase):
         self.portal.docker = lambda name: self.containers.get(name)
         status = self.portal.status(cities, max_age=0)
         self.assertIn('class="ping unreachable"', portal.ping_bars(status))
+        self.assertIn("<strong>Unreachable</strong>", portal.ping_bars(status))
+        self.assertIn("Can&#x27;t connect to server", portal.ping_bars({"state": "offline"}))
         self.assertEqual(portal.player_count(status), "Running, but not answering")
 
     def test_docker_states_reads_only_the_container_list(self):

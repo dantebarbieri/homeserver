@@ -300,19 +300,27 @@
     }
     const STATES = Object.keys(LABELS);
     const stateOf = (ping) => STATES.find((s) => ping.classList.contains(s)) || "offline";
+    const TIPS = { ...DETAILS, offline: "Can't connect to server" };
     function showPing(ping, state) {
       ping.classList.remove("measuring", ...STATES, "bars-1", "bars-2", "bars-3", "bars-4", "bars-5");
       ping.classList.add(state);
       let label = DETAILS[state];
+      let tip = TIPS[state];
       if (state === "online" && latency == null) {
         ping.classList.add("measuring");
         label = "Online, pinging…";
+        tip = "Pinging…";
       } else if (state === "online") {
         ping.classList.add(`bars-${bars(latency)}`);
         label = `Online, ${latency} ms from you`;
+        tip = `${latency} ms`;
       }
       ping.setAttribute("aria-label", label);
-      ping.title = label;
+      const tooltip = ping.querySelector(".tooltip");
+      if (tooltip) {
+        tooltip.querySelector("strong").textContent = LABELS[state];
+        tooltip.querySelector(".eye-count").textContent = tip;
+      }
     }
     const pings = () => document.querySelectorAll("[data-server] .ping");
     for (const ping of pings()) showPing(ping, stateOf(ping));
