@@ -37,7 +37,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: itzg/minecraft-server:latest
+    image: itzg/minecraft-server:java25
     container_name: matcha-minecraft-server
     tty: true
     stdin_open: true
@@ -60,14 +60,16 @@ services:
       MEMORY: 12G
       USE_AIKAR_FLAGS: true
       TYPE: FABRIC
-      VERSION_FROM_MODRINTH_PROJECTS: true
+      # Review the datapack and mandatory client resource pack together.
+      VERSION: "26.3"
+      FABRIC_LOADER_VERSION: "0.20.1"
       MODRINTH_PROJECTS: |
-        datapack:matcha-flavoured
-        easy-shulker-boxes
-        bundle-upgrade
+        datapack:matcha-flavoured:1.12.10+dp
+        easy-shulker-boxes:26.3.4
+        bundle-upgrade:26.3.4
       MODRINTH_DOWNLOAD_DEPENDENCIES: required
-      RESOURCE_PACK: "https://cdn.modrinth.com/data/QI0EmgZ1/versions/E9rngRfK/Matcha_Flavoured_1_12.zip"
-      RESOURCE_PACK_SHA1: "77d080d2fe207a886c8c784ac239dec54a213065"
+      RESOURCE_PACK: "https://cdn.modrinth.com/data/QI0EmgZ1/versions/Yj0KPMtq/MFRP_1_12_10_26_3.zip"
+      RESOURCE_PACK_SHA1: "4e4ba26d0eea1a3b37896900e953c1fbc29f3916"
       RESOURCE_PACK_ENFORCE: "TRUE"
       ALLOW_FLIGHT: true
       STOP_SERVER_ANNOUNCE_DELAY: 60

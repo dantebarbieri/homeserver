@@ -13,6 +13,59 @@ Matcha datapack, Easy Shulker Boxes and Bundle Upgrade configuration. Cities
 gets its worlds from `docker/minecraft-cities/` (see below). Use the main Compose entry point; do
 not share or rename these world volumes.
 
+## Matcha Flavoured
+
+The reviewed release is [Matcha 1.12.10](https://modrinth.com/datapack/matcha-flavoured/version/hOTmOyW0)
+(December 2, 2026), on Minecraft **26.3**, Java **25** and Fabric loader **0.20.1**.
+Easy Shulker Boxes and Bundle Upgrade are both pinned to their Fabric **26.3.4**
+releases. Required dependencies still resolve through Modrinth for this fixed
+Minecraft version. No ecology additions are included.
+
+The datapack and mandatory client resource pack must be updated together. The
+resource pack is `MFRP_1_12_10_26_3.zip` (Modrinth version `Yj0KPMtq`, SHA-1
+`4e4ba26d0eea1a3b37896900e953c1fbc29f3916`); the datapack is
+`MFDP_1_12_10_26_3.zip` (`hOTmOyW0`). Previously the datapack and Minecraft
+version floated while the resource pack stayed at 1.12 for Minecraft 26.2.
+Explicit version-number pins now prevent a restart silently selecting a newer
+Matcha/Minecraft release with the old resource pack.
+
+### Updating safely
+
+These are deployment requirements, not a record that the release is live:
+
+1. Finish any coordinated sensitive deployment first. In particular, the
+   December 2026 Matcha update must wait for the Mirklurk publication owner's
+   explicit release; an idle session or a free host lock is not permission.
+2. Commit/push the reviewed changes before advancing clean canonical
+   `/srv/homeserver` on `main`. Coordinate the auto-update timer and hold the
+   existing `/run/lock/homeserver-compose.lock` exclusively throughout source
+   advancement, backup and activation. Open the existing lock read-only
+   (`exec 9</run/lock/homeserver-compose.lock; flock -x -w 30 9`); never replace
+   or chmod it. Do not use a whole-stack update.
+3. Before stopping anything, validate the main Compose entry point and pull only
+   `matcha-minecraft-server`. Record its current image ID, Minecraft/Fabric
+   versions, datapacks, mod manifest and resource-pack properties privately.
+   Keep the old image under a rollback tag and save the old service configuration.
+   Check free disk space against the complete named volume before backing up.
+4. Announce downtime and stop **only** `matcha-minecraft-server` through the main
+   Compose entry point. Back up the entire `compose_matcha-minecraft-server`
+   volume while stopped, including the world, `level.dat`, player data, mods,
+   configuration and download manifests; verify the archive before activation.
+   Do not reset the world, remove datapacks blindly, or touch Earth/Cities volumes.
+5. Recreate only that service with
+   `docker compose up -d --no-deps --force-recreate matcha-minecraft-server`.
+   Check health and startup logs for datapack/mod errors, then use RCON to check
+   `list` and `datapack list enabled`. Confirm the actual Minecraft/Fabric
+   versions, installed Matcha ZIP hash and generated resource-pack URL/hash.
+   A client joining on Minecraft 26.3 should be offered the matching mandatory
+   pack; an in-game join/render check still needs a player.
+
+If activation fails, stop Matcha again. Restore the **entire stopped-volume
+snapshot**, old service configuration and retained image together before
+starting it; downgrading Minecraft against a world saved by a newer version is
+not a rollback. Keep the failed upgraded state separately for investigation.
+Release the shared lock and restore only the timer state this deployment changed.
+
 ## Former Hardcore world: stale Matcha files
 
 On October 7, 2026, Hardcore still had a July 27 Modrinth manifest, five Fabric
