@@ -441,6 +441,7 @@
       el("span", { class: "addon-text" }, name,
         addon.version ? el("span", { class: "muted", text: " " + addon.version }) : null,
         kind === "shader" ? el("span", { class: "tag", text: "starts on" }) : null,
+        addon.server ? el("span", { class: "tag server", text: "server", title: "The server runs this too, so it does more" }) : null,
         el("small", { text: note })));
     if (kind === "shader") {
       shaderInputs.set(addon.id, input);

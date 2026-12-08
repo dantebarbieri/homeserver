@@ -138,6 +138,7 @@ CONFIG = {
         "ok-zoomer": {"name": "Ok Zoomer", "group": "Quality of life", "summary": "Zoom", "exclusive": "zoom"},
         "shulkerboxtooltip": {"name": "SBT", "group": "Quality of life", "summary": "Boxes"},
         "iris": {"name": "Iris", "group": "Performance", "summary": "Shaders"},
+        "distanthorizons": {"name": "Distant Horizons", "group": "Performance", "summary": "Far"},
     },
     "shaders": {"photon": {"name": "Photon", "summary": "Pretty"}, "bsl": {"name": "BSL", "summary": "Classic"}},
     "presets": {"performance": ["sodium", "lithium", "shulkerboxtooltip"]},
@@ -297,6 +298,22 @@ class BaseTests(PortalTestCase):
         (self.feed / "matcha.json").unlink()
         with self.assertRaisesRegex(portal.PortalError, "hasn't published"):
             self.portal.base(self.server["matcha"])
+
+    def test_optional_server_mods_stay_out_of_the_pack_and_pin_the_add_on(self):
+        dh = version("DH", "dh-srv")
+        self.fetch.versions["distanthorizons"] = [version("DH", "dh-new", date="2026-12-09"), dh]
+        self.fetch.projects["DH"] = project("DH", "distanthorizons", client_side="optional")
+        release = {**RELEASE, "client_optional": ["DH"], "artifacts": RELEASE["artifacts"] + [
+            {"project": "DH", "id": "dh-srv", "version": "dh-srv", "file": dh["files"][0]}]}
+        (self.feed / "matcha.json").write_text(json.dumps(release))
+        matcha = self.server["matcha"]
+        base = self.portal.base(matcha)
+        self.assertEqual(base["projects"], {"API", "SHULK"})
+        self.assertEqual([m["name"] for m in base["supported"]], ["Distanthorizons"])
+        option = next(a for a in self.portal.addon_options(matcha)["addons"] if a["id"] == "distanthorizons")
+        self.assertEqual((option["version"], option["server"], option["included"]), ("dh-srv", True, False))
+        versions, _ = self.portal.resolve(matcha, base, ["distanthorizons"])
+        self.assertEqual([v["id"] for v in versions], ["dh-srv"])
 
     def test_earth_mrpack_base_reads_the_index_and_bundled_mods(self):
         base = self.portal.base(self.server["earth"])

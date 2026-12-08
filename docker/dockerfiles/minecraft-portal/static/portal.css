@@ -422,6 +422,7 @@ button.active { color: #fff; }
 #shader-preview figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 0.35rem; }
 .tag { display: none; margin-left: 0.4rem; padding: 0 0.35rem; font-size: 0.75rem; color: #ffffa0; background: #4a0f96; }
 .addon.starts .tag { display: inline; }
+.tag.server { display: inline; color: #b8f0ff; background: #12406a; }
 .import code { color: var(--muted); overflow-wrap: anywhere; font-size: 0.8rem; }
 .memory strong { color: #ffffa0; font-family: var(--pixel); font-weight: normal; }
 .steps li { margin: 0.25rem 0; }
