@@ -48,9 +48,8 @@ No additional ecology mods are included.
 
 ### Optional server mods
 
-`OPTIONAL_SERVER_MODS` in `update.py` adds the server halves of three client
-mods that players don't need: Distant Horizons, AppleSkin and Jade. A vanilla
-Matcha pack still joins; players who add them get more:
+`OPTIONAL_SERVER_MODS` in `update.py` adds mods that players don't need. A
+vanilla Matcha pack still joins. Players who add Distant Horizons or Jade get more:
 
 - **Distant Horizons:** the server builds and sends far terrain (LODs), including
   for areas nobody has visited. It doesn't save those chunks to the world. LODs
@@ -59,8 +58,11 @@ Matcha pack still joins; players who add them get more:
   player. At every start `update.py` caps its LOD workers at 4 threads
   (`DH_THREADS`; the default is half the host's cores). Other settings live in
   `/data/config/DistantHorizons.toml`.
-- **AppleSkin:** sends exact saturation and exhaustion.
 - **Jade:** shows chest, furnace and beehive contents.
+
+Lithium (faster game logic, built to match vanilla) and FerriteCore (less
+memory) make the server itself faster; clients gain nothing from them on the
+server. AppleSkin is left out because Matcha removes hunger.
 
 They are best effort: each gets its newest stable Fabric build for the resolved
 Minecraft version, sharing the required mods. One without a build, or with
@@ -331,9 +333,10 @@ covers about 1 km, then 2 km, around every world spawn and place shortcut, rough
 takes about 10 hours for Austin and longer for the larger worlds. It runs one `dhs pregen` job at a time: each job holds one of the plugin's worker
 threads while it waits, so concurrent jobs can take them all and deadlock LOD
 building, for players too, until the server restarts.
-Distant Horizons 3.3 and later speak protocol 16, which only the plugin's 0.15
-development build supports (release 0.14.0 makes clients report "Server is
-outdated"). The jar lives in `/srv/docker/data/minecraft-cities/plugins/`, which
+Distant Horizons 3.4 speaks protocol 17, which only the plugin's 0.16
+development build supports (older builds make clients report "This server's DH
+plugin is outdated" and send no LODs). A DH client update can need a newer plugin
+build again. The jar lives in `/srv/docker/data/minecraft-cities/plugins/`, which
 the server copies into its plugins at every start. To update it, replace the jar
 there with the
 [latest development build](https://gitlab.com/distant-horizons-team/distant-horizons-server-plugin/-/jobs/artifacts/develop/download?job=build),

@@ -39,15 +39,16 @@
       "notes": [
         "Needs the modpack: Easy Shulker Boxes and Bundle Upgrade must also be on your client.",
         "The server sends its resource pack when you join. The pack's server entry already accepts it.",
-        "Distant Horizons, AppleSkin and Jade also run on the server. They stay optional: add them below to get far terrain, exact saturation and container info."
+        "Distant Horizons and Jade also run on the server. They stay optional: add them below to get far terrain and container info. Lithium and FerriteCore make the server itself faster; you don't need them.",
+        "Matcha removes hunger, so AppleSkin isn't offered here."
       ],
       "memory": {"base": 4, "heavy": 6},
       "links": [
         {"label": "Matcha Flavoured", "url": "https://modrinth.com/datapack/matcha"}
       ],
       "addons": "*",
-      "exclude": ["shulkerboxtooltip", "modernfix"],
-      "recommended": ["sodium", "ferrite-core", "entityculling", "distanthorizons", "appleskin", "jade", "mouse-tweaks"],
+      "exclude": ["shulkerboxtooltip", "modernfix", "appleskin"],
+      "recommended": ["sodium", "ferrite-core", "entityculling", "distanthorizons", "jade", "mouse-tweaks"],
       "shaders": "*"
     },
     {

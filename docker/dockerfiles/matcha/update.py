@@ -15,9 +15,10 @@ import urllib.request
 API = "https://api.modrinth.com/v2/"
 MATCHA = "QI0EmgZ1"
 ROOT_MODS = ("easy-shulker-boxes", "bundle-upgrade")
-# Server halves of client mods that stay optional for players. Best effort: one
-# missing for a new Minecraft release is skipped instead of holding the update back.
-OPTIONAL_SERVER_MODS = ("distanthorizons", "appleskin", "jade")
+# Server halves of client mods that stay optional for players, plus server-side
+# performance mods. Best effort: one missing for a new Minecraft release is skipped
+# instead of holding the update back. No AppleSkin: Matcha removes hunger.
+OPTIONAL_SERVER_MODS = ("distanthorizons", "jade", "lithium", "ferrite-core")
 DH_THREADS = 4
 BACKUPS = "maintenance-backups"
 # Derived notes that must not count as a release change (and trigger a backup).
