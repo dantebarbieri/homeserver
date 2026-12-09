@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import tempfile
 import threading
@@ -552,6 +553,8 @@ class HttpTests(PortalTestCase):
         _, _, body = self.get("/", host="minecraft.example")
         self.assertIn(b'data-server="matcha"', body)
         self.assertIn(b'data-server="earth"', body)
+        icon = re.search(rb'<link rel="icon" href="([^"?]+)', body).group(1).decode()
+        self.assertEqual(self.get(icon)[:2], (200, "image/svg+xml"))
 
     def test_api_icon_and_pack_routes(self):
         status, _, body = self.get("/api/cities/status")

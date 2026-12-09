@@ -959,7 +959,7 @@ def layout(title, body, data, description=""):
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(description)}">
 <meta name="theme-color" content="#2a0a4f">
-{f'<link rel="icon" href="/{esc(data["server"])}/icon.png">' if data.get("server") else ''}
+{f'<link rel="icon" href="/{esc(data["server"])}/icon.png">' if data.get("server") else f'<link rel="icon" href="/static/favicon.svg?v={version}" type="image/svg+xml">'}
 <link rel="preload" href="/static/monocraft.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/portal.css?v={version}">
 <script src="/static/portal.js?v={version}" defer></script>
@@ -1212,7 +1212,7 @@ def index_page(portal):
 # --- HTTP server ------------------------------------------------------------------
 
 STATIC_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8"}
+                ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml"}
 CSP = ("default-src 'self'; img-src 'self' data: https://mc-heads.net https://cdn.modrinth.com; "
        "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
