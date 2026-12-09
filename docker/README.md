@@ -64,8 +64,9 @@ docker compose -f compose.gaming.yml up -d
 | **Utilities** | vaultwarden, syncthing, ntfy |
 | **Websites** | travel-planner, vacation-planner, recipe, skyjo, sorry, mirklurk, mirklurk-db, mirklurk-backup, mirklurk-map, mirklurk-map-uploads |
 
-Dashdot retains the upstream NVIDIA image but builds with the supported Node 24
-runtime; the build requires Node 24.22.3 and OpenSSL 3.5.9 or newer, and the
+Dashdot retains the upstream NVIDIA image but builds with the supported Node 26
+LTS runtime (plus the `libatomic1` it links); the build requires Node 26.13.1
+and OpenSSL 3.5.9 or newer, and the
 scheduled build refreshes both base images.
 
 ## BMC Proxy Monitor
