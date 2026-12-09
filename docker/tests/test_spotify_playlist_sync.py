@@ -249,10 +249,39 @@ class SpotifyAuthTests(unittest.TestCase):
                 return "3.1"
 
         for err, kind in ((sync.HTTPError(521, "spotify.lidarr.audio"), sync.SpotifyUnavailable),
+                          (sync.HTTPError(404, "spotify.lidarr.audio"), sync.SpotifyUnavailable),
                           (RuntimeError("request to spotify.lidarr.audio failed: timeout"), sync.SpotifyUnavailable),
                           (sync.HTTPError(400, "spotify.lidarr.audio"), sync.SpotifyAuthError)):
             with patch.object(sync, "http", side_effect=err), self.assertRaises(kind):
                 sync.Spotify(Lid())._token()
+
+    def test_own_app_renews_directly_and_keeps_rotated_token(self):
+        calls = []
+
+        def http(method, url, params=None, headers=None, body=None, form=None, **kw):
+            calls.append(form)
+            return {"access_token": f"a{len(calls)}", "refresh_token": f"r{len(calls)}", "expires_in": 3600}
+
+        with tempfile.TemporaryDirectory() as d, patch.object(sync, "STATE", d), \
+                patch.object(sync, "SPOTIFY_CLIENT_ID", "cid"), patch.object(sync, "DRY", True), \
+                patch.object(sync, "http", http):
+            path = Path(d) / sync.TOKEN_FILE
+            with self.assertRaises(sync.SpotifyAuthError):
+                sync.Spotify(None)._token()
+            path.write_text('{"refresh_token": "r0"}')
+            self.assertEqual(sync.Spotify(None)._token(), "a1")
+            # Lidarr is never asked, the rotated token is saved even when DRY, and a fresh token is reused.
+            self.assertEqual(calls[0], {"grant_type": "refresh_token", "client_id": "cid", "refresh_token": "r0"})
+            self.assertEqual(sync.Spotify(None)._token(), "a1")
+            self.assertEqual(sync.Spotify(None)._token(renew=True), "a2")
+            self.assertEqual(calls[1]["refresh_token"], "r1")
+            self.assertEqual(sync.json.loads(path.read_text())["refresh_token"], "r2")
+            for err, kind in ((sync.HTTPError(400, "accounts.spotify.com"), sync.SpotifyAuthError),
+                              (sync.HTTPError(503, "accounts.spotify.com"), sync.SpotifyUnavailable),
+                              (RuntimeError("request to accounts.spotify.com failed"), sync.SpotifyUnavailable)):
+                with patch.object(sync, "http", side_effect=err), self.assertRaises(kind):
+                    sync.Spotify(None)._token(renew=True)
+            self.assertEqual(sync.json.loads(path.read_text())["refresh_token"], "r2")
 
 
 class MusicBrainzTests(unittest.TestCase):
