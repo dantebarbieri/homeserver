@@ -303,7 +303,7 @@ on. These are configured in the apps (not in this repo):
 
 | Setting | Value |
 |---------|-------|
-| Quality profile | `Lossless Preferred`: Lossless group + `MP3 320/V0` fallback, cutoff Lossless, upgrades on. Used by all artists and the Spotify import list (`FLAC Only` is unused) |
+| Quality profile | `Lossless Preferred`: Lossless group + `MP3 320/V0` fallback, cutoff Lossless, upgrades on. Used by all artists, including those `spotify-playlist-sync` adds (`FLAC Only` is unused) |
 | Metadata profiles | `Standard` (Album, EP, Single), `Soundtracks` (Soundtrack/Compilation, for Studio Ghibli) |
 | Renaming | On, from the first import: `{Album Title} ({Release Year})/{track:00} - {Track Title}`, multi-disc `{medium:0}-{track:00}`, artist folder `{Artist Name}`. One album is one folder, which Plex's grouping and `plex-album-check` rely on |
 | Hardlinks | Off (`copyUsingHardlinks=false`): torrent imports are copies, so tag writes never touch a seeding torrent. See [Tags, copies and seeding](#tags-copies-and-seeding) |
@@ -703,12 +703,15 @@ name, ID or link). It mirrors Anjali's collaborative **Wedding DnA** into
   `/srv/docker/data/spotify-playlist-sync/spotify-token.json`, so a login lasts
   until it is revoked and doesn't depend on Lidarr's token proxy
   (`spotify.lidarr.audio`), which often times out. Spotify only returns the songs
-  of playlists that account owns or collaborates on. Lidarr's own Spotify import
-  list keeps its separate login; the mirror adds the albums itself.
+  of playlists that account owns or collaborates on. Lidarr's own *Spotify
+  Playlists* import list is disabled (Lidarr's app can't read playlists since
+  Spotify's February 2026 API changes, and its proxy is unreliable); the mirror
+  adds the albums itself.
 - With `SPOTIFY_CLIENT_ID` unset, the mirror falls back to the login of Lidarr's
   *Spotify Playlists* import list through that proxy. Cloudflare caches the
   proxy's replies for longer than a token lives, so the mirror adds a unique
-  parameter to get a live token and saves it back to the import list.
+  parameter to get a live token and saves it back to the import list, and adds
+  the Spotify playlists to the list's selected playlists.
 - Songs are found in Plex by title, artist and duration (within 5 s), else by
   ISRC → MusicBrainz recording → the Lidarr album holding that file. A song
   whose ISRC MusicBrainz doesn't know is looked up by title and artist instead
@@ -717,10 +720,12 @@ name, ID or link). It mirrors Anjali's collaborative **Wedding DnA** into
   owns it: songs removed in Spotify are removed, and edits in Plex or Navidrome
   are overwritten. It refuses to empty a playlist of 5+ songs.
 - A missing song's album is added to Lidarr (or monitored) and searched for
-  (`ADD_ALBUMS=1`); a new artist is added with only that album monitored.
+  (`ADD_ALBUMS=1`); a new artist is added with only that album monitored,
+  using `LIDARR_QUALITY_PROFILE` (`Lossless Preferred`),
+  `LIDARR_METADATA_PROFILE` (`Standard`) and `LIDARR_ROOT_FOLDER` (default:
+  Lidarr's first root folder).
   Lidarr downloads whole albums; the song joins the playlist once Plex has
   scanned it. Unfinished searches are retried daily.
-- The Spotify playlists are added to the import list's selected playlists too.
 - ntfy (`homeserver-alerts`) is told once per song that can't be added (not in
   MusicBrainz, so Lidarr can't get it, or in a Lidarr album whose chosen
   release lacks it) or is still missing after

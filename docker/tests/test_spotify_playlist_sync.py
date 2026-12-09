@@ -122,7 +122,7 @@ class FakeLidarr:
     def artist(self, artist_id):
         return {"id": artist_id, "artistName": "Known"}
 
-    def import_list(self):
+    def artist_defaults(self):
         return {"qualityProfileId": 5, "metadataProfileId": 1, "rootFolderPath": "/data/media/music"}
 
     def add_album(self, album):
@@ -496,13 +496,20 @@ class RunTests(unittest.TestCase):
         lidarr.save_import_list = saved.append
         with tempfile.TemporaryDirectory() as d, \
                 patch.multiple(sync, STATE=d, PLAYLISTS="Wedding DnA=Wedding Reception", NTFY_URL="",
-                               PLEX_EXTRAS="Wedding Reception=Picks"):
+                               PLEX_EXTRAS="Wedding Reception=Picks", SPOTIFY_CLIENT_ID=""):
             sync.run(plex, lidarr, Spot(), FakeMB([]))
             state = sync.load_state()
         self.assertEqual(plex.lists["9"], ("Wedding Reception", ["20", "10", "30"]))
         self.assertEqual(list(state["wanted"]), ["s3"])
         self.assertEqual(state["wanted"]["s3"]["status"], "unresolved")
         self.assertEqual(saved[0]["fields"][0]["value"], ["P" * 22])
+        # With its own Spotify app, the mirror leaves Lidarr's (disabled) Spotify import list alone.
+        lidarr.import_list = None
+        with tempfile.TemporaryDirectory() as d, \
+                patch.multiple(sync, STATE=d, PLAYLISTS="Wedding DnA=Wedding Reception", NTFY_URL="",
+                               PLEX_EXTRAS="", SPOTIFY_CLIENT_ID="cid"):
+            sync.run(Plex({}), lidarr, Spot(), FakeMB([]))
+        self.assertEqual(len(saved), 1)
 
     def test_candidates_update_while_spotify_is_down(self):
         library = {"/m/a": L("Perfect", key="1"), "/m/b": L("Lover", key="2")}
