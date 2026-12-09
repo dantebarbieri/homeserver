@@ -1142,6 +1142,9 @@ def server_page(portal, server):
       <li>Install <a href="https://prismlauncher.org/download/" rel="noopener">Prism Launcher</a> and add your Microsoft account.</li>
       <li>Click <strong>Add Instance → Import</strong>, then pick the downloaded file or paste the import link.</li>
       <li>Edit the instance → <strong>Settings → Java</strong> and set the maximum memory as above. A pack can't set this for you.</li>
+      <li id="dh-tip" hidden>For Distant Horizons, also tick <strong>JVM arguments</strong> there and add
+        <code>-XX:+UseZGC</code> <button type="button" data-copy="-XX:+UseZGC">Copy</button> to stop stutter. In game, set
+        <strong>Options → Video Settings → Render Distance</strong> to 8; Distant Horizons draws everything further out.</li>
       <li>Launch it, open <strong>Multiplayer</strong> and join <strong>{esc(server['name'])}</strong>.</li>
     </ol>
     <p class="muted">The Modrinth App and other launchers that open .mrpack files work too. To update, download the pack again and import it as a new instance; copy <code>saves</code>, <code>screenshots</code> and settings across if you want them.</p>
