@@ -1,12 +1,19 @@
 version: 2
 # Add these public hosts to the Compose job's egress allowlist without credentials.
+# The config parser requires username/password keys on docker-registry; empty
+# values make Dependabot's proxy treat the registry as anonymous (no
+# Authorization header), while still allowlisting the host.
 registries:
   forgejo:
     type: docker-registry
     url: https://data.forgejo.org
+    username: ""
+    password: ""
   gitlab:
     type: docker-registry
     url: https://registry.gitlab.com
+    username: ""
+    password: ""
 
 updates:
   # Python requirements in the custom MCP server images
