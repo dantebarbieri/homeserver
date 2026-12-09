@@ -16,6 +16,14 @@ Authelia, accounts database, public matchmaking or ratings. A backend restart
 loses its in-memory rooms. Reconnecting a client to the same running backend
 is **not** persistence across a restart.
 
+Stratego builds `docker/frontend.Dockerfile` and `docker/backend.Dockerfile`
+from the same full `field-tactics-game` commit in `compose.websites.yml`.
+Keep both image tags and the source/revision labels in sync. NPM forwards
+to `stratego:80`; nginx forwards `/api/` to `backend:8080` on the isolated
+`stratego` bridge. The images check `/healthz` and `/api/health`, respectively.
+The WebSocket query carries the seat credential, so NPM disables both access
+and error logging for `/api/`. It sets `no-store` there, not on static assets.
+
 ## Release and routing
 
 1. Get the game owner's tested, **published** release and verify the full

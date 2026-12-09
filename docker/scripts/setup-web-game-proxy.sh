@@ -48,8 +48,30 @@ common=$(jq -cn --argjson cert "$certificate" '{
   certificate_id:$cert,ssl_forced:true,hsts_enabled:true,hsts_subdomains:false,
   http2_support:true,block_exploits:true,advanced_config:""
 }')
-proxy=$(printf '%s' "$common" | jq -c --arg d "$domain" --arg g "$game" --argjson p "$port" \
-  '. + {domain_names:[$d],forward_scheme:"http",forward_host:$g,forward_port:$p,
+api_config=''
+if [ "$game" = stratego ]; then
+  # The WebSocket URL contains a seat token; never write it to NPM logs.
+  api_config='location ^~ /api/ {
+    access_log off;
+    error_log /dev/null;
+    if ($scheme = http) { return 403; }
+    proxy_cache off;
+    proxy_buffering off;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $http_connection;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $realip_remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 86400s;
+    proxy_send_timeout 86400s;
+    proxy_hide_header Cache-Control;
+    add_header Cache-Control "no-store" always;
+    proxy_pass $forward_scheme://$server:$port$request_uri;
+}'
+fi
+proxy=$(printf '%s' "$common" | jq -c --arg d "$domain" --arg g "$game" --argjson p "$port" --arg cfg "$api_config" \
+  '. + {domain_names:[$d],forward_scheme:"http",forward_host:$g,forward_port:$p,advanced_config:$cfg,
         caching_enabled:false,allow_websocket_upgrade:true,access_list_id:0,locations:[]}')
 redirect=$(printf '%s' "$common" | jq -c --arg a "$alias" --arg d "$domain" \
   '. + {domain_names:[$a],forward_scheme:"https",forward_domain_name:$d,forward_http_code:301,preserve_path:true}')

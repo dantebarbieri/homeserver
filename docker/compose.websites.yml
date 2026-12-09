@@ -5,6 +5,12 @@
 x-mirklurk-mariadb: &mirklurk-mariadb
   image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 
+x-stratego-build: &stratego-build
+  context: "https://github.com/dantebarbieri/field-tactics-game.git#dd82c13a0955badb3b2fa07ce3d3bb1050f3f86d"
+  labels:
+    org.opencontainers.image.source: https://github.com/dantebarbieri/field-tactics-game
+    org.opencontainers.image.revision: dd82c13a0955badb3b2fa07ce3d3bb1050f3f86d
+
 services:
   # Intentionally public, read-only installer downloads; no accounts or APIs.
   starr:
@@ -463,6 +469,52 @@ services:
       SORRY_CORS_ORIGIN: ""
       RUST_LOG: sorry_server=info,tower_http=info
 
+  # DS Field Tactics and Classic Stratego share one in-memory room server.
+  # Both Dockerfiles provide their own IPv4 health checks (docs/WEB-GAMES.md).
+  stratego:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: field-tactics-frontend:dd82c13
+    build:
+      <<: *stratego-build
+      dockerfile: docker/frontend.Dockerfile
+    container_name: stratego
+    init: true
+    environment:
+      NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE: "1"
+    mem_limit: 64m
+    cpus: 0.25
+    networks:
+      - proxy
+      - stratego
+    depends_on:
+      stratego_server:
+        condition: service_healthy
+
+  stratego_server:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: field-tactics-server:dd82c13
+    build:
+      <<: *stratego-build
+      dockerfile: docker/backend.Dockerfile
+    container_name: stratego_server
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      FIELD_TACTICS_PORT: "8080"
+      FIELD_TACTICS_CORS_ORIGIN: ""
+    mem_limit: 128m
+    cpus: 0.5
+    networks:
+      stratego:
+        aliases: [backend]
+
   # admin.danteb.com:
   #   build:
   #     context: .
@@ -501,6 +553,11 @@ networks:
     internal: true
   skyjo:
   sorry:
+  stratego:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.96/29
 
 volumes:
   mirklurk-db:
