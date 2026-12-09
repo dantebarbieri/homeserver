@@ -269,8 +269,8 @@ services:
       file: compose.common.yml
       service: gpu-service
     container_name: tdarr
-    # Tdarr 3.08.00; upgrade together with No-Face's native node.
-    image: ghcr.io/haveagitgat/tdarr@sha256:84743e5ae433a5b49cb463b2dff2679eb02f0cac24fb88c830f49bf8aa9f1c04
+    # Tdarr 3.12.00; upgrade together with No-Face's native node.
+    image: ghcr.io/haveagitgat/tdarr@sha256:335e6744d751a96633732fc45aa3e16b895d25ba20525b7179866c4b697203ff
     restart: unless-stopped
     logging:
       driver: json-file
