@@ -14,7 +14,9 @@ network; only the frontend reaches the single room backend. Publish no host
 ports. These are intentionally public, accountless friend-room games; no
 Authelia, accounts database, public matchmaking or ratings. A backend restart
 loses its in-memory rooms. Reconnecting a client to the same running backend
-is **not** persistence across a restart.
+is **not** persistence across a restart. Normal nightly updates remain enabled;
+losing rooms on an application/server restart is accepted. An ordinary player
+disconnect must still allow reconnection to the retained seat.
 
 Both games require a pair of source-pinned images. The WebSocket query
 carries the seat credential, so NPM disables both access and error logging
@@ -69,7 +71,10 @@ profile. Report physical-phone installation separately if actually exercised.
 Use **two independent clients** with a disposable room: create, follow the
 invite, observe a shared move, disconnect one client and rejoin its seat. Do
 not log invite secrets or reconnect credentials. Repeat for both Stratego
-variants. Verify the alias without following redirects:
+variants. In Pandemic, both players and a spectator must see every player's
+hand; there is no hand-privacy setting or local handover curtain. Check a
+shared action and Undo, then refresh a player tab and confirm the same seat
+and game revision return. Verify the alias without following redirects:
 
 ```sh
 curl -sS -D - -o /dev/null 'https://field-tactics.danteb.com/online?code=PROBE'

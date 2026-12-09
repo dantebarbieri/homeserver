@@ -6,10 +6,10 @@ x-mirklurk-mariadb: &mirklurk-mariadb
   image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 
 x-pandemic-build: &pandemic-build
-  context: "https://github.com/dantebarbieri/pandemic-game.git#60b0a45a0e7865c61b516b0cbd2b048bdbcab21b"
+  context: "https://github.com/dantebarbieri/pandemic-game.git#f027edde5fa81772b11bd68cfc537d66b79897d8"
   labels:
     org.opencontainers.image.source: https://github.com/dantebarbieri/pandemic-game
-    org.opencontainers.image.revision: 60b0a45a0e7865c61b516b0cbd2b048bdbcab21b
+    org.opencontainers.image.revision: f027edde5fa81772b11bd68cfc537d66b79897d8
 
 services:
   # Intentionally public, read-only installer downloads; no accounts or APIs.
@@ -475,7 +475,7 @@ services:
     restart: unless-stopped
     logging:
       driver: none
-    image: pandemic-frontend:60b0a45
+    image: pandemic-frontend:f027edde
     build:
       <<: *pandemic-build
       dockerfile: docker/frontend.Dockerfile
@@ -496,7 +496,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: pandemic-server:60b0a45
+    image: pandemic-server:f027edde
     build:
       <<: *pandemic-build
       dockerfile: docker/backend.Dockerfile
