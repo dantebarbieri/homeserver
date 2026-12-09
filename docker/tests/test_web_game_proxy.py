@@ -41,7 +41,7 @@ class RoutingTest(unittest.TestCase):
                     rows = routes[self.path.removeprefix("/api/nginx/")]
                     body.update(enabled=True, id=len(rows) + 1, meta={"nginx_online": True})
                     rows.append(body)
-                    self.reply(body)
+                    self.reply({"id": body["id"]})
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), FakeNPM)
         self.addCleanup(server.server_close)

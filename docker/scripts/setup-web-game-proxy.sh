@@ -96,8 +96,13 @@ check_route() {
 create_route() {
   payload=$(printf '%s' "$3" | jq -c '. + {meta:{letsencrypt_agree:false,dns_challenge:false}}')
   result=$(request "nginx/$1" "$payload")
-  check_settings "$result" "$3" || die "NPM did not confirm $2; inspect its route before retrying"
-  printf 'Created %s (NPM ID %s)\n' "$2" "$(printf '%s' "$result" | jq -er '.id')"
+  id=$(printf '%s' "$result" | jq -er '.id | numbers | select(. > 0)') || die "No NPM ID returned for $2"
+  # The create response need not contain the reloaded nginx status; read it back.
+  rows=$(request "nginx/$1")
+  row=$(printf '%s' "$rows" | jq -ce --argjson id "$id" '[.[] | select(.id == $id)] | select(length == 1) | .[0]') ||
+    die "Cannot find created route $2 (ID $id)"
+  check_settings "$row" "$3" || die "NPM did not confirm $2 (ID $id); inspect before retrying"
+  printf 'Created %s (NPM ID %s)\n' "$2" "$id"
 }
 
 # Detect conflicts on BOTH names before writing either one. Never PUT or DELETE.
