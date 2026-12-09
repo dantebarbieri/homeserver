@@ -70,6 +70,12 @@ def dotenv_delta(before, old, new):
     return before[:start] + new.encode() + before[start + len(old.encode()):]
 
 
+def native_candidate(main, fragment):
+    include = "include /etc/nginx/conf.d/*.conf;"
+    require(main.count(include) == 1, "Expected exactly one existing nginx HTTP include")
+    return main.replace(include, fragment)
+
+
 def pinned_overrides(containers, network, ipv4, ipv6):
     """Minimal main-entry overrides, not a standalone Compose project or activation permission."""
     trusted = exact_peers(network, containers["nginxproxymanager"], ipv4, ipv6)

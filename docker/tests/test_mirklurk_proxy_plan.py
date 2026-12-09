@@ -88,6 +88,14 @@ class ProxyRepairPlanTests(unittest.TestCase):
             plan.dotenv_delta(f"{plan.ENV_KEY}=old\n".encode(), "old",
                               self.ipv4 + "/24," + self.ipv6 + "/64")
 
+    def test_native_candidate_replaces_only_the_real_single_http_include(self):
+        main = "pid /tmp/nginx.pid;\nevents {}\nhttp { include /etc/nginx/conf.d/*.conf; }\n"
+        self.assertEqual(plan.native_candidate(main, "server { listen 8080; }"),
+                         "pid /tmp/nginx.pid;\nevents {}\nhttp { server { listen 8080; } }\n")
+        for invalid in ("http {}", main + main):
+            with self.assertRaisesRegex(ValueError, "exactly one"):
+                plan.native_candidate(invalid, "server {}")
+
     def test_post_recreation_contract_rejects_unrelated_env_or_mount_changes(self):
         before = self.containers["mirklurk"]
         after = copy.deepcopy(before)

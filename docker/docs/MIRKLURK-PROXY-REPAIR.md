@@ -101,12 +101,31 @@ docker compose version --short > "$PRIVATE/compose-version"
 Compare resolved before/candidate models: only target images/pull policies and
 the wiki proxy environment may differ. The exact live local image IDs must
 remain available. Validate nginx syntax without reloading/restarting NPM.
-The map candidate is an HTTP-context include, not a complete nginx main file;
-do not mistake `nginx -c /dev/stdin` on a pipe for a valid candidate check.
-Require `docker exec mirklurk-map nginx -t` against the real, reviewed
-bind-file candidate after the approved canonical fast-forward and **before**
-map recreation. No candidate file is written to a running container during
-preparation.
+The map candidate is an HTTP-context include, not a complete nginx main file.
+Git can replace a single-file bind source's inode, so the existing container
+may still see the predecessor even after canonical fast-forward. Neither an
+old-container `nginx -t` nor `nginx -c /dev/stdin` on a pipe proves that the
+candidate was parsed. Read the actual `/etc/nginx/nginx.conf`, then use
+`native_candidate` to replace its one default include with the reviewed
+fragment. After separate activation-plan approval, check that complete
+candidate through one temporary regular file, **before** either frontend
+changes:
+
+```bash
+docker exec -i mirklurk-map sh -ec '
+  umask 077
+  check=$(mktemp /tmp/mirklurk-proxy-check.XXXXXX)
+  trap '\''rm -f -- "$check"'\'' EXIT HUP INT TERM
+  cat > "$check"
+  nginx -t -c "$check"
+' < "$PRIVATE/candidate-main.conf"
+```
+
+Only that uniquely created temporary file is written/removed; no effective
+configuration is loaded, persistent file replaced or nginx reloaded.
+This temporary-file operation has **not** been performed during preparation.
+Require syntax success before proceeding; after map recreation also check
+the new container's actual bound config bytes and parsed nginx configuration.
 Prepare both forward and reverse two-peer patches with `map_delta`, and
 both private dotenv directions with `dotenv_delta`.
 
