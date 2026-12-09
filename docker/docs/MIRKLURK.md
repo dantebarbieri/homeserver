@@ -68,6 +68,15 @@ falling back to another release. Required `.env` values, directories, and
 secret files must also already exist. Do not deploy from an untracked
 production override or a feature-branch checkout.
 
+The DB and the backup client share one pinned MariaDB image, the
+`x-mirklurk-mariadb` anchor in `compose.websites.yml`. Treat a move to a new
+release series (such as 11.4 → 11.8) as an upgrade, not a routine patch:
+merge it in an attended window after a verified backup, not for the 04:00
+updater. On first start, `MARIADB_AUTO_UPGRADE` backs up the system tables
+into the volume and runs `mariadb-upgrade`. `--innodb-snapshot-isolation=OFF`
+keeps 11.4's REPEATABLE READ behaviour, because MediaWiki 1.43 doesn't retry
+ERROR 1020. Rolling back means restoring a backup, not swapping the image.
+
 Every image is built from a committed wiki revision and records it in its
 `org.opencontainers.image.revision` label. Manual build checkouts belong under
 `/srv/docker`, alongside the existing external-app pattern; they are not part
