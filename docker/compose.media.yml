@@ -149,7 +149,7 @@ services:
       - ${RAID}/shared/media/music:/music
 
   # Mirrors Spotify playlists into Plex playlists (plex-navidrome-sync copies them to Navidrome) and
-  # adds their missing albums to Lidarr. Reads Spotify with Lidarr's Spotify import list login.
+  # adds their missing albums to Lidarr. Reads Spotify with its own Spotify app login (docs/MUSIC.md).
   # Wedding extras (docs/MUSIC.md): hand-picked songs, clean edits made on the Studio
   # (studio-clean-edit), and a love-song candidates list classified by the Studio's Ollama.
   spotify-playlist-sync:
@@ -166,6 +166,9 @@ services:
       TZ: ${TZ}
       # "Spotify playlist=Plex playlist" pairs separated by ";"; a source may be a name, ID or link.
       SPOTIFY_PLAYLISTS: "Wedding DnA=Wedding Reception"
+      # Dante's Spotify developer app (PKCE, so no secret; the token is /state/spotify-token.json).
+      # Unset to fall back to Lidarr's import list login and its relay.
+      SPOTIFY_CLIENT_ID: 5f62d102e4054650be007c04d3bb7aba
       # "mirrored playlist=hand-made Plex playlist" pairs: its songs follow the Spotify ones.
       PLEX_EXTRAS: "Wedding Reception=Wedding Reception Picks"
       CLEAN_PLAYLISTS: "Wedding Reception"

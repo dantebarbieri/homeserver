@@ -3,8 +3,10 @@
 SPOTIFY_PLAYLISTS lists "source=Plex name" pairs separated by ";". A source is a Spotify playlist
 name, ID or link; names are looked up among the signed-in user's playlists (collaborative ones
 included). Every INTERVAL seconds:
-  - Spotify is read with the login of Lidarr's Spotify import list (Lidarr stays the only place to
-    sign in). Spotify only returns the tracks of playlists the user owns or collaborates on.
+  - Spotify is read with the mirror's own Spotify app (SPOTIFY_CLIENT_ID): a PKCE refresh token
+    from spotify_login.py, kept and rotated in STATE/spotify-token.json. Without SPOTIFY_CLIENT_ID,
+    the login of Lidarr's Spotify import list is used through Lidarr's token relay instead.
+    Spotify only returns the tracks of playlists the user owns or collaborates on.
   - Each song is found in the Plex library: a remembered match, then title, artist and duration,
     then ISRC (or, if MusicBrainz lacks it, title and artist) -> MusicBrainz recording -> the Lidarr
     album holding that recording's file.
@@ -40,6 +42,11 @@ LIDARR_URL = os.environ.get("LIDARR_URL", "http://lidarr:8686").rstrip("/") + "/
 LIDARR_CONFIG = os.environ.get("LIDARR_CONFIG", "/lidarr/config.xml")
 LIDARR_LIST = os.environ.get("LIDARR_IMPORT_LIST", "")     # ID; default: the first Spotify playlist list
 RENEW_URL = os.environ.get("SPOTIFY_RENEW_URL", "https://spotify.lidarr.audio/renew")
+# The mirror's own Spotify app (PKCE, no secret); its login lives in STATE/TOKEN_FILE (spotify_login.py).
+# Unset: the Lidarr import list's login is used through Lidarr's token proxy instead.
+SPOTIFY_CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
+TOKEN_URL = "https://accounts.spotify.com/api/token"
+TOKEN_FILE = "spotify-token.json"
 NTFY_URL, NTFY_TOPIC = os.environ.get("NTFY_URL", ""), os.environ.get("NTFY_TOPIC", "")
 STATE = os.environ.get("STATE_DIR", "/state")
 INTERVAL = int(os.environ.get("INTERVAL", "1800"))
@@ -91,13 +98,16 @@ class SpotifyUnavailable(RuntimeError):
     """Lidarr's Spotify token service is down: nothing to sign in again, just wait."""
 
 
-def http(method, url, params=None, headers=None, body=None, timeout=60, tries=3):
+def http(method, url, params=None, headers=None, body=None, timeout=60, tries=3, form=None):
     if params:
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params, doseq=True)
     host = urllib.parse.urlsplit(url).hostname
     data = None if body is None else json.dumps(body).encode()
     hdrs = {"Accept": "application/json", "User-Agent": UA, **(headers or {})}
-    if data is not None:
+    if form is not None:
+        data = urllib.parse.urlencode(form).encode()
+        hdrs["Content-Type"] = "application/x-www-form-urlencoded"
+    elif data is not None:
         hdrs["Content-Type"] = "application/json"
     for attempt in range(tries):
         try:
@@ -137,6 +147,15 @@ def save_state(name, value):
     with open(tmp, "w") as f:
         json.dump(value, f, ensure_ascii=False)
     os.replace(tmp, os.path.join(STATE, name))
+
+
+def save_private(path, value):
+    """Writes JSON only the owner can read, even with DRY: Spotify rotates refresh tokens, so an
+    unsaved renewal would lose the login."""
+    tmp = path + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(value, f)
+    os.replace(tmp, path)
 
 
 # --- matching (pure) ----------------------------------------------------------------------------
@@ -284,6 +303,8 @@ class Spotify:
     def _token(self, renew=False):
         if self.token and not renew and self.expires - time.time() > 300:
             return self.token
+        if SPOTIFY_CLIENT_ID:
+            return self._own_token(renew)
         il = self.lidarr.import_list()
         f = fields(il)
         if not renew and f.get("accessToken") and iso_ts(f.get("expires")) - time.time() > 300:
@@ -297,7 +318,8 @@ class Spotify:
             r = http("GET", RENEW_URL, {"refresh_token": f["refreshToken"], "_": time.time_ns()},
                      {"User-Agent": f"Lidarr/{self.lidarr.version()}"})
         except HTTPError as e:
-            if 400 <= e.code < 500 and e.code != 429:
+            # The proxy answers 404 and 5xx while it is failing; only a refused token means signing in again.
+            if e.code in (400, 401, 403):
                 raise SpotifyAuthError(f"Lidarr's Spotify login could not be renewed ({e})") from None
             log(f"Spotify token renewal failed: {e}")
             raise SpotifyUnavailable("Lidarr's Spotify token service (spotify.lidarr.audio) is down") from None
@@ -315,6 +337,39 @@ class Spotify:
             for x in il["fields"]:
                 x["value"] = values.get(x["name"], x.get("value"))
             self.lidarr.save_import_list(il)
+        self.token, self.expires = r["access_token"], expires
+        return self.token
+
+    def _own_token(self, renew):
+        path = os.path.join(STATE, TOKEN_FILE)
+        try:
+            with open(path) as f:
+                saved = json.load(f)
+        except FileNotFoundError:
+            saved = {}
+        except ValueError:
+            raise SpotifyAuthError(f"{TOKEN_FILE} is unreadable") from None
+        if not saved.get("refresh_token"):
+            raise SpotifyAuthError("the mirror isn't signed in to Spotify")
+        if not renew and saved.get("access_token") and saved.get("expires", 0) - time.time() > 300:
+            self.token, self.expires = saved["access_token"], saved["expires"]
+            return self.token
+        try:
+            r = http("POST", TOKEN_URL, form={"grant_type": "refresh_token", "client_id": SPOTIFY_CLIENT_ID,
+                                              "refresh_token": saved["refresh_token"]})
+        except HTTPError as e:
+            if e.code in (400, 401, 403):     # invalid_grant: revoked, or signed in to another app
+                raise SpotifyAuthError(f"Spotify refused the mirror's login ({e})") from None
+            log(f"Spotify token renewal failed: {e}")
+            raise SpotifyUnavailable("Spotify's sign-in service (accounts.spotify.com) is down") from None
+        except RuntimeError as e:
+            log(f"Spotify token renewal failed: {e}")
+            raise SpotifyUnavailable("Spotify's sign-in service (accounts.spotify.com) is down") from None
+        if not r or not r.get("access_token"):
+            raise SpotifyAuthError("Spotify returned no token for the mirror's login")
+        expires = time.time() + int(r.get("expires_in", 3600))
+        save_private(path, {"refresh_token": r.get("refresh_token") or saved["refresh_token"],
+                            "access_token": r["access_token"], "expires": expires})
         self.token, self.expires = r["access_token"], expires
         return self.token
 
@@ -1181,8 +1236,11 @@ def main():
                 last = {}
             if failures >= FAIL_ALERT_CYCLES and not DRY and (
                     last.get("msg") != msg or time.time() - last.get("at", 0) > DAY):
-                body = (f"{e}. Sign in again in Lidarr: Settings > Import Lists > Spotify Playlists > "
-                        "Authenticate with Spotify. The Plex playlists are left as they are."
+                body = (f"{e}. Sign in again: " + (
+                            "run spotify_login.py and copy its token to the server (docs/MUSIC.md)."
+                            if SPOTIFY_CLIENT_ID else "Lidarr: Settings > Import Lists > Spotify Playlists > "
+                                                      "Authenticate with Spotify.")
+                        + " The Plex playlists are left as they are."
                         if auth else f"{e}, so the Plex playlists are left as they are. Nothing to do: it "
                                      "retries every run." if isinstance(e, SpotifyUnavailable)
                         else f"{failures} runs in a row failed ({type(e).__name__}); "

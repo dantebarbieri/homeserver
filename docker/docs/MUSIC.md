@@ -697,12 +697,18 @@ Navidrome. `SPOTIFY_PLAYLISTS` in the compose file lists
 name, ID or link). It mirrors Anjali's collaborative **Wedding DnA** into
 **Wedding Reception**.
 
-- Spotify is read with the login of Lidarr's *Spotify Playlists* import list,
-  so there is one place to sign in. Spotify only returns the songs of playlists
-  that account owns or collaborates on. Cloudflare caches the replies of Lidarr's
-  token proxy (`spotify.lidarr.audio/renew`) for longer than a token lives, so
-  the mirror adds a unique parameter to get a live token and saves it back to
-  the import list, which also keeps Lidarr's own Spotify sync working.
+- Spotify is read with the mirror's own Spotify developer app
+  (`SPOTIFY_CLIENT_ID`, Dante's Premium account). It renews its token straight
+  from `accounts.spotify.com` with a PKCE refresh token kept in
+  `/srv/docker/data/spotify-playlist-sync/spotify-token.json`, so a login lasts
+  until it is revoked and doesn't depend on Lidarr's token proxy
+  (`spotify.lidarr.audio`), which often times out. Spotify only returns the songs
+  of playlists that account owns or collaborates on. Lidarr's own Spotify import
+  list keeps its separate login; the mirror adds the albums itself.
+- With `SPOTIFY_CLIENT_ID` unset, the mirror falls back to the login of Lidarr's
+  *Spotify Playlists* import list through that proxy. Cloudflare caches the
+  proxy's replies for longer than a token lives, so the mirror adds a unique
+  parameter to get a live token and saves it back to the import list.
 - Songs are found in Plex by title, artist and duration (within 5 s), else by
   ISRC → MusicBrainz recording → the Lidarr album holding that file. A song
   whose ISRC MusicBrainz doesn't know is looked up by title and artist instead
@@ -721,10 +727,27 @@ name, ID or link). It mirrors Anjali's collaborative **Wedding DnA** into
   `PENDING_ALERT_HOURS` (48). Add those by hand, e.g. through
   [Soulseek](#soulseek-slskd--soularr) or [purchased FLACs](#5-purchased-flacs).
 - If Spotify rejects the login, the run fails without touching Plex and ntfy
-  says to sign in again: Lidarr → *Settings → Import Lists → Spotify Playlists →
-  Authenticate with Spotify → Save*. If the token proxy is down (timeouts, HTTP
-  5xx), the mirrored playlists are left as they are and the alert says there is
+  says to sign in again (below; in fallback mode: Lidarr → *Settings → Import
+  Lists → Spotify Playlists → Authenticate with Spotify → Save*). If Spotify's
+  sign-in service or the token proxy is down (timeouts, HTTP 5xx, a proxy 404),
+  the mirrored playlists are left as they are and the alert says there is
   nothing to do; Candidates still update in both cases.
+
+Signing in (once, or after an alert). The app is *homeserver playlist mirror*
+at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard),
+with Web API access and the redirect URI `http://127.0.0.1:8888/callback`
+(Spotify accepts loopback IPs, not `localhost`). In development mode the owner
+needs Premium. On a PC with a browser, from the repo:
+
+```bash
+uv run --no-project python docker/dockerfiles/spotify-playlist-sync/spotify_login.py 5f62d102e4054650be007c04d3bb7aba
+# open the printed link, agree; it prints "Signed in as ..." and writes spotify-token.json
+ssh calcifer 'umask 077; cat > /srv/docker/data/spotify-playlist-sync/spotify-token.json' < spotify-token.json
+rm spotify-token.json
+```
+
+The file must belong to `HOST_UID` (the container's user) and stay mode 600;
+the mirror rewrites it whenever Spotify rotates the refresh token.
 
 Setup:
 
