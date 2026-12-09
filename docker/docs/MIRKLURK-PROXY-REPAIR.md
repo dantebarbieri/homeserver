@@ -164,7 +164,10 @@ normal existing keyless API responses. No uploads backend recreation or
 data writes are needed.
 
 After each change, keep full private raw before/after objects and generated
-deltas. `preserved_contract` checks the single allowed wiki environment
+deltas. Capture the full post-command inventory immediately, and capture it
+again before verification, including when readiness or verification fails.
+Do not roll back first and try to reconstruct the failed frontend's raw state.
+`preserved_contract` checks the single allowed wiki environment
 change, exact image retention, same HostConfig/mounts/network membership, and
 all other Config fields. Separately freeze the rendered Compose config hash,
 exact config-file paths and installed Compose version as the **only** allowed
@@ -174,6 +177,25 @@ equivalence is checked. Verify actual healthy/running state, network
 addresses and the map private network separately; recreation can allocate
 new frontend addresses. All unrelated containers, especially NPM, uploads,
 databases and proxy owners, must retain their exact full runtime contracts.
+
+The December 9 attempt stopped on generated DNS empty-array/null and bind-list
+order differences; its first post-recreation inspect was not retained before
+rollback. That evidence gap is permanent. The default contract check stays
+strict. Only a separate reviewed disposition may enable
+`approved_generated_fields`: exact empty-array/null representations for the
+three DNS fields, and `HostConfig.Mounts` permutations of the eight identical,
+unique, disjoint wiki bind mounts. The top-level `Mounts` array remains exact.
+Every source, destination, read/write flag and option must match; nested or
+duplicate mount destinations remain rejected. The helper returns each exact
+raw before/after pair rather than silently sorting lists or normalizing fields.
+Validate effective DNS from the actual daemon/model/resolver independently.
+
+NPM mounts the canonical nginx directory read-only at `/data/custom`.
+Consequently an approved map source update also changes its unused
+`/data/custom/mirklurk-map.conf` directory view without a reload. Attribute that
+one file to the exact approved Git blob pair and verify the actual NPM include
+graph excludes it. Do not waive other NPM file changes or claim every mounted
+file stayed byte-identical.
 
 ## Controlled rollback and final release
 

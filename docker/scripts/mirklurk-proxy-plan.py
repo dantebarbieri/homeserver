@@ -3,7 +3,7 @@
 
 import importlib.util
 import ipaddress
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 
 
@@ -110,7 +110,24 @@ def pinned_overrides(containers, network, ipv4, ipv6):
     return {"services": services}
 
 
-def preserved_contract(before, after, service, generated_labels, proxy_value=None):
+def disjoint_bind_mounts(items, destination):
+    require(isinstance(items, list), "Expected raw bind mount list")
+    result = {}
+    for item in items:
+        require(item.get("Type") == "bind" and isinstance(item.get(destination), str),
+                "Only the reviewed bind mount representation is supported")
+        name = item[destination]
+        path = PurePosixPath(name)
+        require(path.is_absolute() and not name.startswith("//") and str(path) == name and ".." not in path.parts
+                and name not in result, "Invalid or duplicate bind mount destination")
+        require(not any(path in PurePosixPath(other).parents or PurePosixPath(other) in path.parents
+                        for other in result), "Overlapping bind mount order is not interchangeable")
+        result[name] = item
+    return result
+
+
+def preserved_contract(before, after, service, generated_labels, proxy_value=None, *,
+                       approved_generated_fields=frozenset()):
     """Compare raw inspections after one frontend change; never normalize unreviewed drift."""
     require(service in TARGETS and before["Image"] == after["Image"] == TARGETS[service],
             "Frontend image changed")
@@ -140,7 +157,32 @@ def preserved_contract(before, after, service, generated_labels, proxy_value=Non
     require({k: v for k, v in before["Config"].items() if k not in allowed}
             == {k: v for k, v in after["Config"].items() if k not in allowed},
             "Unexpected frontend Config delta")
-    require(before["HostConfig"] == after["HostConfig"] and before["Mounts"] == after["Mounts"],
+    require(approved_generated_fields <= {"empty_dns_arrays", "disjoint_bind_mount_order"},
+            "Unknown generated runtime field approval")
+    expected_host = dict(before["HostConfig"])
+    generated_deltas = {}
+    if "empty_dns_arrays" in approved_generated_fields:
+        for field in ("Dns", "DnsOptions", "DnsSearch"):
+            if expected_host.get(field) == after["HostConfig"].get(field):
+                continue
+            require(field in expected_host and field in after["HostConfig"]
+                    and ((expected_host[field] == [] and after["HostConfig"][field] is None)
+                         or (expected_host[field] is None and after["HostConfig"][field] == [])),
+                    "Only exact empty-array/null DNS representations are approved")
+            generated_deltas["HostConfig." + field] = {
+                "before": expected_host[field], "after": after["HostConfig"][field]}
+            expected_host[field] = after["HostConfig"][field]
+    if "disjoint_bind_mount_order" in approved_generated_fields:
+        old, new = before["HostConfig"].get("Mounts"), after["HostConfig"].get("Mounts")
+        if old != new:
+            require(service == "mirklurk" and isinstance(old, list) and isinstance(new, list)
+                    and len(old) == len(new) == 8, "Only the reviewed eight wiki binds may change order")
+            require(disjoint_bind_mounts(old, "Target") == disjoint_bind_mounts(new, "Target"),
+                    "Bind mount identity or options changed")
+            generated_deltas["HostConfig.Mounts"] = {"before": old, "after": new}
+            expected_host["Mounts"] = new
+    require(expected_host == after["HostConfig"] and before["Mounts"] == after["Mounts"],
             "Unexpected frontend HostConfig or mount delta")
     require(set(before["NetworkSettings"]["Networks"]) == set(after["NetworkSettings"]["Networks"]),
             "Unexpected frontend network membership delta")
+    return generated_deltas

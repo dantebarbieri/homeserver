@@ -140,6 +140,71 @@ class ProxyRepairPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "label"):
             plan.preserved_contract(before, after, "mirklurk", generated, "new")
 
+    def test_explicit_generated_fields_keep_exact_raw_pairs_and_default_stays_strict(self):
+        before, after, labels = self.generated_mount_fixture()
+        with self.assertRaisesRegex(ValueError, "HostConfig"):
+            plan.preserved_contract(before, after, "mirklurk", labels, "new")
+        deltas = plan.preserved_contract(
+            before, after, "mirklurk", labels, "new",
+            approved_generated_fields={"empty_dns_arrays", "disjoint_bind_mount_order"})
+        self.assertEqual(set(deltas), {"HostConfig.Dns", "HostConfig.DnsOptions", "HostConfig.DnsSearch",
+                                       "HostConfig.Mounts"})
+        self.assertEqual(deltas["HostConfig.Mounts"]["before"], before["HostConfig"]["Mounts"])
+        self.assertEqual(before["HostConfig"]["Dns"], [])
+        with self.assertRaisesRegex(ValueError, "Unknown"):
+            plan.preserved_contract(before, after, "mirklurk", labels, "new",
+                                    approved_generated_fields={"ignore_everything"})
+
+    def test_generated_approval_never_accepts_dns_overrides_or_other_host_changes(self):
+        before, after, labels = self.generated_mount_fixture()
+        for key, value in (("Dns", ["192.0.2.1"]), ("DnsOptions", ["use-vc"]),
+                           ("DnsSearch", ["example.invalid"]), ("ReadonlyRootfs", False)):
+            changed = copy.deepcopy(after)
+            changed["HostConfig"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                plan.preserved_contract(before, changed, "mirklurk", labels, "new",
+                                        approved_generated_fields={"empty_dns_arrays", "disjoint_bind_mount_order"})
+
+    def test_generated_mount_order_never_accepts_different_options_duplicates_or_overlap(self):
+        before, after, labels = self.generated_mount_fixture()
+        for field, key, value in (("HostConfig", "Source", "/different"),
+                                   ("HostConfig", "ReadOnly", False), ("Mounts", "RW", True)):
+            changed = copy.deepcopy(after)
+            mounts = changed["HostConfig"]["Mounts"] if field == "HostConfig" else changed["Mounts"]
+            mounts[0][key] = value
+            with self.subTest(field=field, key=key), self.assertRaises(ValueError):
+                plan.preserved_contract(before, changed, "mirklurk", labels, "new",
+                                        approved_generated_fields={"empty_dns_arrays", "disjoint_bind_mount_order"})
+        for targets in (("/data", "/data"), ("/data", "/data/nested"), ("/data", "//data")):
+            mounts = [{"Type": "bind", "Target": value} for value in targets]
+            with self.assertRaises(ValueError):
+                plan.disjoint_bind_mounts(mounts, "Target")
+        before["HostConfig"]["Mounts"] = before["HostConfig"]["Mounts"][:2]
+        after["HostConfig"]["Mounts"] = list(reversed(before["HostConfig"]["Mounts"]))
+        with self.assertRaisesRegex(ValueError, "eight"):
+            plan.preserved_contract(before, after, "mirklurk", labels, "new",
+                                    approved_generated_fields={"empty_dns_arrays", "disjoint_bind_mount_order"})
+
+    def generated_mount_fixture(self):
+        before = copy.deepcopy(self.containers["mirklurk"])
+        before["HostConfig"].update({field: [] for field in ("Dns", "DnsOptions", "DnsSearch")})
+        before["HostConfig"]["Mounts"] = [
+            {"Type": "bind", "Source": "/source/" + name, "Target": "/" + name, "ReadOnly": True}
+            for name in "abcdefgh"]
+        before["Mounts"] = [{"Type": "bind", "Source": "/source/" + name, "Destination": "/" + name, "RW": False}
+                            for name in "abcdefgh"]
+        after = copy.deepcopy(before)
+        after["Id"] = "c" * 64
+        after["Config"].update({"Hostname": "c" * 12, "Image": plan.WIKI_IMAGE})
+        after["Config"]["Env"][-1] = plan.RUNTIME_ENV_KEY + "=new"
+        labels = {"com.docker.compose.config-hash": "d" * 64,
+                  "com.docker.compose.project.config_files": "/canonical.yml,/private.json",
+                  "com.docker.compose.version": "5.8.0"}
+        after["Config"]["Labels"].update(labels)
+        after["HostConfig"].update({field: None for field in ("Dns", "DnsOptions", "DnsSearch")})
+        after["HostConfig"]["Mounts"].reverse()
+        return before, after, labels
+
 
 if __name__ == "__main__":
     unittest.main()
