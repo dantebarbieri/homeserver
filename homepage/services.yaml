@@ -769,16 +769,6 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/pandemic
-    - Stratego:
-        icon: mdi-chess-rook
-        href: https://stratego.danteb.com
-        description: DS Field Tactics and Classic Stratego
-        siteMonitor: https://stratego.danteb.com
-        server: my-docker
-        container: stratego
-        widget:
-          <<: *container-info
-          url: http://homepage-inventory:8080/containers/stratego
     - Skyjo:
         icon: mdi-cards-playing
         href: https://skyjo.danteb.com
@@ -1112,14 +1102,6 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/pandemic_server
-    - Stratego Server:
-        icon: docker.svg
-        description: Powers Stratego - private friend rooms
-        server: my-docker
-        container: stratego_server
-        widget:
-          <<: *container-info
-          url: http://homepage-inventory:8080/containers/stratego_server
     - Skyjo Server:
         icon: docker.svg
         description: Powers Skyjo - game API & multiplayer
