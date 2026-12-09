@@ -24,8 +24,9 @@ router change; take the next free port (36679 is next).
 
 Players join by name, without a port: each name has a Cloudflare SRV record,
 `_minecraft._tcp.<name>.danteb.com` → `0 0 <port> <name>.danteb.com`. The wildcard
-CNAME already covers the name itself. Keep a retired name's SRV record so saved
-server entries keep working (`mc.danteb.com` still points at Earth's 36677).
+CNAME already covers the name itself. A renamed server's old name loses its SRV
+record, so saved server entries must be updated (`mc.danteb.com` was renamed to
+`earth.danteb.com` this way; only its web page redirects).
 
 To add a server:
 
@@ -39,7 +40,7 @@ To add a server:
 4. Add it to `homepage/services.yaml`, and to the table above.
 
 To rename one, change its `hosts`/`address` and the script's `domains`, add the old
-name to the script's `redirects`, add the new SRV record and keep the old one.
+name to the script's `redirects`, and rename its SRV record.
 
 ## Matcha Flavoured
 
@@ -202,7 +203,7 @@ pack/mod state while Hardcore is stopped.
 
 ## Earth Platform
 
-`minecraft-server` (`earth.danteb.com`, port 36677; formerly `mc.danteb.com`, which still works) runs
+`minecraft-server` (`earth.danteb.com`, port 36677; formerly `mc.danteb.com`) runs
 [Earth Platform](https://github.com/pirut/earth-platform): the real world at 1:1,
 generated on demand from public elevation, land-cover and map data. It replaced
 vanilla Hardcore on December 3, 2026, on a fresh volume. Settings:
