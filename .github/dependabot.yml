@@ -1,12 +1,19 @@
 version: 2
 # Add these public hosts to the Compose job's egress allowlist without credentials.
+# The config parser requires username/password keys on docker-registry; empty
+# values make Dependabot's proxy treat the registry as anonymous (no
+# Authorization header), while still allowlisting the host.
 registries:
   forgejo:
     type: docker-registry
     url: https://data.forgejo.org
+    username: ""
+    password: ""
   gitlab:
     type: docker-registry
     url: https://registry.gitlab.com
+    username: ""
+    password: ""
 
 updates:
   # Python requirements in the custom MCP server images
@@ -34,14 +41,6 @@ updates:
       dockerfile-bases:
         patterns: ["*"]
         update-types: ["minor", "patch"]
-    ignore:
-      # opentopodata v1.9.0 pins pylibmc==1.6.3 (no cp312+ wheels) and
-      # numpy/pyproj/rasterio versions whose newest wheels are cp311. Hold
-      # the base image at 3.11 until we bump opentopodata itself. The
-      # grouped minor/patch policy treats 3.x → 3.y on the `python` tag as
-      # "minor", so we need this explicit hold.
-      - dependency-name: "python"
-        directories: ["/docker/dockerfiles/opentopodata"]
 
   # Image tags in the compose files
   - package-ecosystem: "docker-compose"
@@ -75,6 +74,14 @@ updates:
       - dependency-name: "ghcr.io/immich-app/postgres"
       - dependency-name: "immich-app/postgres"
       - dependency-name: "tensorchord/pgvecto-rs"
+      # Forgejo stays on its LTS line (15, supported to 2027-07-15); the
+      # floating tag still brings minor/patch updates. Move to the next LTS
+      # by hand — non-LTS majors expire sooner and carry breaking changes.
+      # Dependabot reports the registry-less name; list both, as for Immich.
+      - dependency-name: "forgejo/forgejo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "codeberg.org/forgejo/forgejo"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions workflow pins
   - package-ecosystem: "github-actions"
