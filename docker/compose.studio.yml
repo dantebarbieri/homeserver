@@ -4,7 +4,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: ghcr.io/servercontainers/samba@sha256:40235b97bf0e85f0c1a02abf294c168f375425320af112bb204f8170a6f6801e
+    image: ghcr.io/servercontainers/samba@sha256:c7f7573883b3d482cade28ce9380312849d57ccbd61f42969028a3b5b0d443cb
     container_name: studio-media-share
     profiles: [studio-transfer]
     env_file:
@@ -37,7 +37,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: alpine/socat@sha256:5aa280c6fc5bee94dbd2bbdf2a58d30f50396eaa110be84b03636945b157ae68
+    image: alpine/socat@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
     container_name: studio-transfer-relay
     profiles: [studio-transfer]
     user: "65534:65534"
@@ -59,7 +59,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: alpine/socat@sha256:5aa280c6fc5bee94dbd2bbdf2a58d30f50396eaa110be84b03636945b157ae68
+    image: alpine/socat@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
     container_name: studio-tdarr-relay
     profiles: [studio-transfer]
     user: "65534:65534"
