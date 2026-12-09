@@ -4,7 +4,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: ghcr.io/servercontainers/samba@sha256:40235b97bf0e85f0c1a02abf294c168f375425320af112bb204f8170a6f6801e
+    image: ghcr.io/servercontainers/samba@sha256:c7f7573883b3d482cade28ce9380312849d57ccbd61f42969028a3b5b0d443cb
     container_name: studio-media-share
     profiles: [studio-transfer]
     env_file:
