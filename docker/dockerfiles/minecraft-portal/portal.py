@@ -364,6 +364,12 @@ def nbt_string(text):
     return struct.pack(">H", len(data)) + data
 
 
+def join_address(server):
+    """The address with its port: some clients never look up the SRV record that hides it."""
+    port = server.get("public_port")
+    return f"{server['address']}:{port}" if port else server["address"]
+
+
 def servers_dat(entries):
     """A servers.dat with one Multiplayer entry per dict (name, ip, icon)."""
     out = bytearray(b"\x0a" + nbt_string(""))
@@ -899,7 +905,7 @@ class Portal:
                     f"enableShaders=true\nshaderPack={filename}\n").encode()
         icon = self.icon(server)
         own["overrides/servers.dat"] = servers_dat([{
-            "name": server["name"], "ip": server["address"],
+            "name": server["name"], "ip": join_address(server),
             "icon": base64.b64encode(icon).decode() if icon else None,
         }])
         if icon:
@@ -1036,6 +1042,8 @@ def server_page(portal, server):
     links = " · ".join(f'<a href="{esc(link["url"])}" rel="noopener">{esc(link["label"])}</a>'
                        for link in server.get("links", []))
     loader = ""
+    port_hint = (f" If it says “Connection refused”, use <code>{esc(join_address(server))}</code>."
+                 if server.get("public_port") else "")
     if base and base["loader"]:
         name = LOADER_NAMES.get(base["loader"], base["loader"])
         loader = f" with {esc(name)} {esc(base.get('loader_version') or '')}".rstrip()
@@ -1121,7 +1129,7 @@ def server_page(portal, server):
     <h2>Join</h2>
     <div class="address"><code>{esc(server['address'])}</code>
       <button type="button" data-copy="{esc(server['address'])}">Copy address</button></div>
-    <p>In Minecraft: Java Edition {esc(game)}{loader}, open Multiplayer → Add Server and paste the address. No port needed.</p>
+    <p>In Minecraft: Java Edition {esc(game)}{loader}, open Multiplayer → Add Server and paste the address. No port needed.{port_hint}</p>
     <ul class="notes">{notes}</ul>
     <p class="links">{links}</p>
   </section>

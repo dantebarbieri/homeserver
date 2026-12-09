@@ -356,7 +356,8 @@ under `/srv/docker/data/minecraft-cities/worlds` are a ready reinstall source.
 `minecraft-portal` (`dockerfiles/minecraft-portal/`, stdlib Python) serves a public
 page per server. It shows the icon, MOTD, address, players, version and mods, and
 builds a Prism Launcher `.mrpack`. The pack contains the server's client mods, its
-icon and a `servers.dat` entry, plus any optional add-ons and shaders the visitor
+icon and a `servers.dat` entry (`address:public_port`, since some clients skip
+the SRV record), plus any optional add-ons and shaders the visitor
 picks. Servers, add-ons and shaders are listed in `servers.json`. The page picks the
 server by `Host`:
 

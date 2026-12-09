@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import re
 import tomllib
 import unittest
@@ -60,6 +61,14 @@ class EarthMinecraftServerTests(unittest.TestCase):
         self.assertEqual(len(set(worlds)), len(MINECRAFT))
         self.assertEqual(ports, ["36677", "36678", "36676"])
         self.assertEqual(SERVICES["matcha-minecraft-server"]["environment"]["TYPE"], "FABRIC")
+
+    def test_portal_packs_join_on_the_published_ports(self):
+        with (ROOT / "dockerfiles" / "minecraft-portal" / "servers.json").open(encoding="utf-8") as file:
+            servers = json.load(file)["servers"]
+        for server in servers:
+            with self.subTest(server=server["id"]):
+                published = SERVICES[server["internal"]]["ports"][0].split(":")[0]
+                self.assertEqual(str(server["public_port"]), published)
 
     def test_new_worlds_start_in_austin_on_the_bte_projection(self):
         with (ROOT / "minecraft-earth" / "earthplatform-common.toml").open("rb") as config:

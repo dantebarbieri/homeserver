@@ -121,7 +121,7 @@ CONFIG = {
          "memory": {"base": 4, "heavy": 6}, "addons": "*", "exclude": ["shulkerboxtooltip"],
          "recommended": ["sodium", "lithium"], "shaders": "*"},
         {"id": "cities", "name": "Cities", "tagline": "Towns", "hosts": ["cities.example"],
-         "address": "cities.example", "internal": "cities", "port": 25565,
+         "address": "cities.example", "public_port": 36676, "internal": "cities", "port": 25565,
          "source": {"type": "vanilla", "minecraft": GAME, "addon_loader": "fabric"},
          "description": "Cities.", "addons": ["sodium", "zoomify", "ok-zoomer"], "shaders": ["photon"]},
         {"id": "earth", "name": "Earth", "tagline": "World", "hosts": ["mc.example"],
@@ -408,7 +408,7 @@ class BuildTests(PortalTestCase):
         self.assertEqual(archive.read("overrides/config/iris.properties"),
                          b"enableShaders=true\nshaderPack=PHOTON-p1.jar\n")
         servers = read_nbt(archive.read("overrides/servers.dat"))["servers"]
-        self.assertEqual(servers[0]["ip"], "cities.example")
+        self.assertEqual(servers[0]["ip"], "cities.example:36676")
         self.assertEqual(base64.b64decode(servers[0]["icon"]), PNG)
 
     def test_plain_vanilla_pack_stays_vanilla(self):
@@ -549,6 +549,7 @@ class HttpTests(PortalTestCase):
         self.assertEqual((status, kind), (200, "text/html; charset=utf-8"))
         self.assertIn(b"<h1>Cities</h1>", body)
         self.assertIn(b'id="pack-form"', body)
+        self.assertIn(b"<code>cities.example:36676</code>", body)
         _, _, body = self.get("/", host="minecraft.example")
         self.assertIn(b'data-server="matcha"', body)
         self.assertIn(b'data-server="earth"', body)
