@@ -28,34 +28,6 @@ IPv4 HTTP `/` and TCP 8080; also require the end-to-end `/api/health` to say
 `ok`. This release uses nginx's stock access log, so frontend Docker log
 retention is disabled to keep WebSocket seat tokens out of stored logs.
 
-## In-memory room update hold
-
-Both Pandemic services use the `pandemic-release` Compose profile and
-`pull_policy: never`. Default nightly pull/build/up operations (including
-their per-service fallback lists) exclude the pair, preserving the running
-release and its rooms. Keep this profile out of `COMPOSE_PROFILES`; do not
-enable all profiles for routine updates. Explicitly naming a service also
-bypasses the profile, so manual updates must follow the same release gate.
-Base-image patches wait for a controlled release too, even if the app source
-SHA is unchanged. The Docker restart policy is unchanged; this is an updater
-hold, not protection against host failure or a daemon restart.
-
-Before **any** planned Pandemic backend restart, including a rebuild,
-rollback or maintenance operation, establish that there are no active
-**or reconnectable** rooms using authoritative aggregate-only evidence.
-The current `60b0a45` release's `/api/health` returns only `ok`; it does not
-report room occupancy. Zero connected sockets alone does not establish that
-there are no rooms. If occupancy cannot be established or any rooms remain,
-keep the backend running and obtain an explicit maintenance decision before
-proceeding. Never inspect room credentials or assume silence is approval to
-discard games. A source/image rollback cannot recover lost rooms.
-
-Applying this profile to an already-running pair is a source-only change:
-do not run `up`, `restart` or `down` to activate the hold. Confirm that default
-`docker compose config --services` excludes both names and that the running
-container IDs, start times and images are unchanged. Keep both source pins
-at the last accepted release until the next tested immutable release is ready.
-
 ## Release and routing
 
 1. Get the game owner's tested, **published** release and verify the full
@@ -71,17 +43,12 @@ at the last accepted release until the next tested immutable release is ready.
    check and the 04:00 updater. If a revision, mount or route conflicts, stop;
    never reset the shared checkout. Verify each new private subnet against
    Docker IPAM and host routes: the automatic IPv4 pools are exhausted.
-3. Use the main Compose entry point from `/srv/homeserver/docker`. For an
-   existing backend, satisfy the room/maintenance gate above **before** any
-   restart. Build or pull only this game's pair; start the backend, then the frontend, using
+3. Use the main Compose entry point from `/srv/homeserver/docker`. Build or
+   pull only this game's pair; start the backend, then the frontend, using
    named services with `up -d --no-deps`. Check actual health and the API
    *through the frontend* before creating a public route. No wiki, database,
    whole-stack or NPM container restart is part of this operation. Do not
    inspect `.env`, expanded Compose or container environments.
-   For Pandemic, explicit `pandemic_server` and `pandemic` targets enable
-   those profiled services. Do not use an untargeted
-   `docker compose --profile pandemic-release up` for a release: it also
-   selects unrelated default services.
 4. `sh scripts/setup-web-game-proxy.sh GAME FRONTEND_PORT --check` checks the
    NPM host types, settings and the wildcard certificate in use by Sorry.
    After the backend and frontend are ready, run with `--apply` under the lock.

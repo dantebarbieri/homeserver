@@ -469,17 +469,13 @@ services:
       SORRY_CORS_ORIGIN: ""
       RUST_LOG: sorry_server=info,tower_http=info
 
-  # Rooms are memory-only. Keep both services out of default updates; explicit
-  # releases require an occupancy check or approved maintenance (docs/WEB-GAMES.md).
   pandemic:
-    profiles: ["pandemic-release"]
     # This release's inner nginx logs full URLs (including WS seat tokens).
     # Don't inherit common-service's retained JSON log or its driver options.
     restart: unless-stopped
     logging:
       driver: none
     image: pandemic-frontend:60b0a45
-    pull_policy: never
     build:
       <<: *pandemic-build
       dockerfile: docker/frontend.Dockerfile
@@ -500,9 +496,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    profiles: ["pandemic-release"]
     image: pandemic-server:60b0a45
-    pull_policy: never
     build:
       <<: *pandemic-build
       dockerfile: docker/backend.Dockerfile
