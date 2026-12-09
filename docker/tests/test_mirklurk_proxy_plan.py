@@ -82,8 +82,9 @@ class ProxyRepairPlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan.dotenv_delta(f"{plan.ENV_KEY}=old\n  export {plan.ENV_KEY}=shadow\n".encode(),
                               "old", new)
-        with self.assertRaises(ValueError):
-            plan.dotenv_delta(f"{plan.ENV_KEY}=unexpected\n".encode(), "old", new)
+        for value in ("unexpected", "unexpected=old"):
+            with self.assertRaises(ValueError):
+                plan.dotenv_delta(f"{plan.ENV_KEY}={value}\n".encode(), "old", new)
         with self.assertRaisesRegex(ValueError, "exact"):
             plan.dotenv_delta(f"{plan.ENV_KEY}=old\n".encode(), "old",
                               self.ipv4 + "/24," + self.ipv6 + "/64")
