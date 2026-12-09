@@ -4,6 +4,10 @@
 # For the settings file reference guide, visit the link to the wiki below:
 # https://recyclarr.dev/wiki/yaml/settings-reference/
 
+server:
+  logging:
+    format: text  # Recyclarr 9 defaults `docker logs` to JSON
+
 resource_providers:
   - name: homeserver-sonarr-formats
     type: custom-formats
