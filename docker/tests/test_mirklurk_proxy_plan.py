@@ -88,6 +88,25 @@ class ProxyRepairPlanTests(unittest.TestCase):
             plan.dotenv_delta(f"{plan.ENV_KEY}=old\n".encode(), "old",
                               self.ipv4 + "/24," + self.ipv6 + "/64")
 
+    def test_multiline_assignment_looking_text_is_never_the_proxy_variable(self):
+        new = self.ipv4 + "/32," + self.ipv6 + "/128"
+        for quote in ("'", '"'):
+            other = f"OTHER={quote}first\n{plan.ENV_KEY}=old\nlast{quote}\n"
+            with self.assertRaisesRegex(ValueError, "top-level"):
+                plan.dotenv_delta(other.encode(), "old", new)
+            before = (other + f"{plan.ENV_KEY}=old\n").encode()
+            self.assertEqual(plan.dotenv_delta(before, "old", new),
+                             (other + f"{plan.ENV_KEY}={new}\n").encode())
+
+    def test_rollback_restores_single_peer_predecessor_only_if_candidate_unchanged(self):
+        old = "192.0.2.29/32"
+        before = f"OTHER=unchanged\n{plan.ENV_KEY}={old}\n".encode()
+        candidate = plan.dotenv_delta(before, old, self.ipv4 + "/32," + self.ipv6 + "/128")
+        self.assertEqual(plan.restore_dotenv(candidate, before, candidate), before)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            plan.restore_dotenv(candidate.replace(b"OTHER=unchanged", b"OTHER=peer"),
+                                before, candidate)
+
     def test_native_candidate_replaces_only_the_real_single_http_include(self):
         main = "pid /tmp/nginx.pid;\nevents {}\nhttp { include /etc/nginx/conf.d/*.conf; }\n"
         self.assertEqual(plan.native_candidate(main, "server { listen 8080; }"),

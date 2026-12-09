@@ -126,8 +126,12 @@ configuration is loaded, persistent file replaced or nginx reloaded.
 This temporary-file operation has **not** been performed during preparation.
 Require syntax success before proceeding; after map recreation also check
 the new container's actual bound config bytes and parsed nginx configuration.
-Prepare both forward and reverse two-peer patches with `map_delta`, and
-both private dotenv directions with `dotenv_delta`.
+Prepare both forward and reverse two-peer patches with `map_delta`. Prepare
+the private forward candidate with `dotenv_delta`, which reuses the
+repository's quote-aware dotenv parser. Preserve the original bytes for
+rollback; `restore_dotenv` returns them only when the current bytes still
+equal the frozen forward candidate. Do not feed a legacy single-peer
+predecessor back through the strict two-peer forward validator.
 
 **First change wiki only**, after replacing its approved private dotenv:
 

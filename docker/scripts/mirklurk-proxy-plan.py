@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Offline checks for the bounded December 2026 proxy repair; never activates services."""
 
+import importlib.util
 import ipaddress
+from pathlib import Path
 import re
 
 
+SPEC = importlib.util.spec_from_file_location("proxy_dotenv", Path(__file__).with_name("reconcile-env.py"))
+dotenv = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(dotenv)
 WIKI_IMAGE = "sha256:9a7131cea17be533c9b991592a47a6c697ac6d654f364b841b40403f96739a3c"
 MAP_IMAGE = "sha256:6c9ff81b757568a91f754d581960b782ea5afef6ef1abf64d83026b2571e6059"
 ENV_KEY = "MIRKLURK_TRUSTED_PROXY_CIDRS"
@@ -59,15 +64,25 @@ def dotenv_delta(before, old, new):
             and all(value.network.prefixlen == value.max_prefixlen for value in peers)
             and new == ",".join(str(value.ip) + "/" + str(value.max_prefixlen) for value in peers),
             "Private proxy delta requires exact /32 and /128 hosts")
-    pattern = rb"(?m)^[ \t]*(?:export[ \t]+)?" + ENV_KEY.encode() + rb"[ \t]*=.*$"
-    matches = list(re.finditer(pattern, before))
-    require(len(matches) == 1, "Exactly one existing proxy assignment required")
-    line = matches[0].group()
-    value_pattern = rb"=(?P<quote>['\"]?)" + re.escape(old.encode()) + rb"(?P=quote)(?P<cr>\r?)$"
-    value = re.search(value_pattern, line)
-    require(value is not None, "Private proxy assignment differs from the frozen predecessor")
-    start = matches[0].start() + value.start() + 1 + len(value["quote"])
-    return before[:start] + new.encode() + before[start + len(old.encode()):]
+    try:
+        text = before.decode("utf-8")
+        assignments = dotenv.assignments(text)
+    except (UnicodeDecodeError, dotenv.ReconcileError):
+        raise ValueError("Unsupported encoding, syntax or duplicate private assignments") from None
+    require(ENV_KEY in assignments, "One existing top-level proxy assignment required")
+    span = assignments[ENV_KEY]
+    value = text[span.start:span.end]
+    require(value in (old, "'" + old + "'", '"' + old + '"'),
+            "Private proxy assignment differs from the frozen predecessor")
+    start = span.start + int(value != old)
+    return (text[:start] + new + text[start + len(old):]).encode("utf-8")
+
+
+def restore_dotenv(current, original, candidate):
+    require(all(isinstance(value, bytes) for value in (current, original, candidate)),
+            "Use frozen exact dotenv bytes")
+    require(current == candidate, "Private dotenv changed after the frozen repair candidate")
+    return original
 
 
 def native_candidate(main, fragment):
