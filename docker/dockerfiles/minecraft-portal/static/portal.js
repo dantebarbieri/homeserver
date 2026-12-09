@@ -406,6 +406,8 @@
       if (needy.length) note = `${list(needy)} need ${memory.heavy} GB.`;
     }
     $("memory-note").textContent = heavy.length ? "" : note;
+    const dh = addons.distanthorizons;
+    $("dh-tip").hidden = !(selected.has("distanthorizons") || (dh && dh.included));
     const extras = selected.size + shaders.length;
     $("pack-summary").textContent = !extras ? "Just the server"
       : [selected.size && `${selected.size} add-on${selected.size > 1 ? "s" : ""}`,
