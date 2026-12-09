@@ -302,7 +302,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: qbit-manage-inactivity:4.15.0-1
+    image: qbit-manage-inactivity:5.0.0-1
     build:
       context: dockerfiles/qbit-manage
     container_name: qbit-manage

@@ -47,10 +47,22 @@ the library from other releases.
 
 ## Pinned implementation
 
-`compose.downloads.yml` builds `qbit-manage-inactivity:4.15.0-1` from the exact
+`compose.downloads.yml` builds `qbit-manage-inactivity:5.0.0-1` from the exact
 upstream image below. It was bumped from 4.13.0 on October 24, 2026 because
-4.13.0's bundled `qbittorrent-api` refused to run against qBittorrent 5.2.4, and
-to 4.15.0 on November 23, 2026 to drop the `shareLimitsMode` backport.
+4.13.0's bundled `qbittorrent-api` refused to run against qBittorrent 5.2.4, to
+4.15.0 on November 23, 2026 to drop the `shareLimitsMode` backport, and to 5.0.0
+on December 9, 2026. The patched validator and the tested runtime gates are
+unchanged in 5.0.0.
+
+5.0.0's breaking changes are all in the optional Web UI/API (off by default,
+always-on login, no `/docs`). This container never enables it: no
+`QBT_WEB_SERVER`, no published or proxied port, no `qbm_settings.yml`, and 4.x
+already left it off in Docker. Enabling it later needs
+`QBT_WEB_USERNAME`/`QBT_WEB_PASSWORD` (or the generated
+`qbm_initial_password.txt`) per the upstream
+[Upgrading to 5.0](https://github.com/StuffAnThings/qbit_manage/wiki/Security#upgrading-to-50)
+guide. 5.0.0 also maps a legacy `share_limit_action: pause` to `Stop` with a
+warning; this config does not set it.
 
 qBittorrent stays on `:latest` for security updates. qbit_manage's only
 compatibility gate is its bundled `qbittorrent-api`, so the Dockerfile installs
@@ -71,11 +83,12 @@ fix ([#1437](https://github.com/StuffAnThings/qbit_manage/pull/1437), commit
 `5b15de5`). After qBittorrent updates, check the log for `ERROR` lines.
 Current pin:
 
-- Image manifest: `sha256:f8db47d6533bac7c7f71d367545c5059d7228bcca188db1e059dbf4a693d8362`
-- Upstream version: `4.15.0`
-- Source revision: `1732b2b1acb9a3ea4c44b83c822e675d1bbe7fed`
-- `qbittorrent-api`: newest PyPI release at build time (upstream 4.15.0 bundles
-  2026.10.1, which supports qBittorrent 5.3.0)
+- Image: `ghcr.io/stuffanthings/qbit_manage:v5.0.0@sha256:42eb8c7071f753192c7fbc55e398228fc803a25ca70f810d3fae0db3e8896c51`
+  (tag plus digest, so Dependabot reports version bumps rather than bare digests)
+- Upstream version: `5.0.0`
+- Source revision: `c38da4500cb1315d53d5440c5eded55d2150b56b`
+- `qbittorrent-api`: newest PyPI release at build time (upstream 5.0.0 bundles
+  2026.11.0)
 
 The existing policy deliberately has no ratio cap and no maximum seeding time.
 Cleanup eligibility requires both: at least 14 days seeded and at least seven
@@ -199,7 +212,7 @@ without applying anything.
 With Docker available, build without starting any service:
 
 ```bash
-docker build -t qbit-manage-inactivity:4.15.0-1 docker/dockerfiles/qbit-manage
+docker build -t qbit-manage-inactivity:5.0.0-1 docker/dockerfiles/qbit-manage
 docker compose --env-file docker/sample.env -f docker/compose.downloads.yml config --quiet
 ```
 
@@ -242,6 +255,6 @@ rather than silently changing seeding/deletion policy. Reverting the validator p
 does not require undoing the correct torrent-backup path or read-only mount.
 
 Sources:
-- [Upstream validator](https://github.com/StuffAnThings/qbit_manage/blob/1732b2b1acb9a3ea4c44b83c822e675d1bbe7fed/modules/config.py#L1051-L1071)
-- [Runtime cleanup gates](https://github.com/StuffAnThings/qbit_manage/blob/1732b2b1acb9a3ea4c44b83c822e675d1bbe7fed/modules/core/share_limits.py#L770-L870)
+- [Upstream validator](https://github.com/StuffAnThings/qbit_manage/blob/c38da4500cb1315d53d5440c5eded55d2150b56b/modules/config.py#L1065-L1085)
+- [Runtime cleanup gates](https://github.com/StuffAnThings/qbit_manage/blob/c38da4500cb1315d53d5440c5eded55d2150b56b/modules/core/share_limits.py#L773-L873)
 - [Upstream inactivity minimum-seeding-time fix](https://github.com/StuffAnThings/qbit_manage/pull/1319)

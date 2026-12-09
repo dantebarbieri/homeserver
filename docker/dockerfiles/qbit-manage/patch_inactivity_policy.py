@@ -5,11 +5,11 @@ import hashlib
 from pathlib import Path
 
 
-REVISION = "1732b2b1acb9a3ea4c44b83c822e675d1bbe7fed"
+REVISION = "c38da4500cb1315d53d5440c5eded55d2150b56b"
 SOURCE_HASHES = {
-    "modules/config.py": "4830037f9798fae46d45c4e0a15026761fae880f40075af2361bcabdaeb8fe0a",
-    "modules/util.py": "53d672a26f6a07df3d0a7a0a7dbf8afb9a57e1fd440ab5a30e1e6bd86c15f82b",
-    "modules/core/share_limits.py": "dba01ff86b8749de46e4188d01266cb0e5ebaee87bbdc271c058238a9b426f05",
+    "modules/config.py": "34586ba7a52e016362ff9fbf4775f5dc9ada7dce32dad3c5299e250a27b2eafc",
+    "modules/util.py": "978fdfc48de07b61624e63dffc62b26de2a0b501f4861fa37bf649c14da592c8",
+    "modules/core/share_limits.py": "c3c892444ada81cd4945c1d859897639c640bfffb52d9cfe35124adf80f32d9f",
 }
 ORIGINAL = '                if self.share_limits[group]["min_seeding_time"] > 0 and self.share_limits[group]["max_ratio"] <= 0:\n'
 REPLACEMENT = '''                if (
