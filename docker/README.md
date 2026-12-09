@@ -65,7 +65,9 @@ docker compose -f compose.gaming.yml up -d
 | **Websites** | travel-planner, vacation-planner, recipe, skyjo, sorry, pandemic, pandemic_server, mirklurk, mirklurk-db, mirklurk-backup, mirklurk-map, mirklurk-map-uploads |
 
 See [Pandemic and Stratego hosting](docs/WEB-GAMES.md) for the independent
-release gates, public friend-room routes and rollback procedure.
+release gates, public friend-room routes and rollback procedure. Pandemic's
+`pandemic-release` profile excludes both services from routine updates:
+rebuilds and restarts require a room-occupancy check or approved maintenance.
 
 Dashdot retains the upstream NVIDIA image but builds with the supported Node 26
 LTS runtime (plus the `libatomic1` it links); the build requires Node 26.13.1
