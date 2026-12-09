@@ -58,8 +58,8 @@ class MapDeploymentTests(unittest.TestCase):
         config = (ROOT / "nginx/mirklurk-map.conf").read_text()
         trusted = [line.strip() for line in config.splitlines() if line.strip().startswith("set_real_ip_from")]
         self.assertEqual(trusted, [
-            "set_real_ip_from 192.168.128.23;",
-            "set_real_ip_from fd2b:92df:1a5b:1::17;",
+            "set_real_ip_from 192.168.128.66;",
+            "set_real_ip_from fd2b:92df:1a5b:1::42;",
         ])
         self.assertIn("real_ip_header X-Forwarded-For;", config)
         self.assertIn("real_ip_recursive on;", config)
