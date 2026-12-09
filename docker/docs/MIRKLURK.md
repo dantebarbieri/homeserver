@@ -129,6 +129,9 @@ interruption, proxy limits and attended activation gates.
 address(es), preferably `/32` and `/128`, not `0.0.0.0/0`, `::/0`, or the
 entire shared web-service network. Verify forwarding and rate-limit behavior
 with that configuration. Recheck the value if the proxy's address changes.
+For the configuration-only December 2026 prerequisite correction, see the
+[bounded exact-peer repair plan](MIRKLURK-PROXY-REPAIR.md); it does not authorize
+activation or the independently blocked runtime upgrade.
 
 mirklurk.wiki is proxied by Cloudflare. NPM restores each visitor's address
 from `CF-Connecting-IP`, trusted only from Cloudflare's published ranges

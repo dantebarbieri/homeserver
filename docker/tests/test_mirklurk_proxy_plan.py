@@ -1,0 +1,145 @@
+import copy
+import importlib.util
+from pathlib import Path
+import unittest
+
+
+SPEC = importlib.util.spec_from_file_location(
+    "proxy_plan", Path(__file__).resolve().parents[1] / "scripts/mirklurk-proxy-plan.py")
+plan = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(plan)
+
+
+class ProxyRepairPlanTests(unittest.TestCase):
+    def setUp(self):
+        self.ipv4, self.ipv6 = "192.0.2.66", "2001:db8::42"
+        self.proxy = {
+            "Id": "a" * 64, "Name": "/nginxproxymanager", "State": {"Running": True},
+            "NetworkSettings": {"Networks": {"compose_proxy": {
+                "IPAddress": self.ipv4, "GlobalIPv6Address": self.ipv6}}},
+        }
+        self.network = {"Name": "compose_proxy", "Containers": {"a" * 64: {
+            "IPv4Address": self.ipv4 + "/24", "IPv6Address": self.ipv6 + "/64"}}}
+        self.containers = {"nginxproxymanager": self.proxy}
+        for name, image in plan.TARGETS.items():
+            self.containers[name] = {
+                "Id": "b" * 64, "Image": image,
+                "State": {"Running": True, "Health": {"Status": "healthy"}},
+                "Config": {"Image": name + ":live", "Env": ["UNCHANGED=yes"], "User": "33",
+                           "Hostname": "b" * 12, "Labels": {"com.docker.compose.service": name}},
+                "HostConfig": {"ReadonlyRootfs": True}, "Mounts": [],
+                "NetworkSettings": {"Networks": {"compose_proxy": {}}},
+            }
+        self.containers["mirklurk"]["Config"]["Env"].append(plan.RUNTIME_ENV_KEY + "=192.0.2.29/32")
+
+    def test_exact_pins_and_only_wiki_env_override(self):
+        result = plan.pinned_overrides(self.containers, self.network, self.ipv4, self.ipv6)
+        self.assertEqual(set(result["services"]), {"mirklurk", "mirklurk-map"})
+        self.assertEqual(result["services"]["mirklurk"]["environment"],
+                         {plan.RUNTIME_ENV_KEY: self.ipv4 + "/32," + self.ipv6 + "/128"})
+        self.assertNotIn("environment", result["services"]["mirklurk-map"])
+        self.assertTrue(all(v["pull_policy"] == "never" for v in result["services"].values()))
+
+    def test_reallocation_or_ambiguous_owner_stops_plan(self):
+        self.network["Containers"]["b" * 64] = copy.deepcopy(self.network["Containers"]["a" * 64])
+        with self.assertRaisesRegex(ValueError, "exclusively"):
+            plan.exact_peers(self.network, self.proxy, self.ipv4, self.ipv6)
+        del self.network["Containers"]["a" * 64]
+        with self.assertRaisesRegex(ValueError, "exclusively"):
+            plan.exact_peers(self.network, self.proxy, self.ipv4, self.ipv6)
+
+    def test_subnets_and_inspection_disagreement_are_rejected(self):
+        with self.assertRaises(ValueError):
+            plan.exact_peers(self.network, self.proxy, self.ipv4 + "/24", self.ipv6)
+        self.proxy["NetworkSettings"]["Networks"]["compose_proxy"]["IPAddress"] = "192.0.2.99"
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            plan.exact_peers(self.network, self.proxy, self.ipv4, self.ipv6)
+
+    def test_new_runtime_cannot_enter_config_repair(self):
+        self.containers["mirklurk"]["Image"] = "sha256:" + "f" * 64
+        with self.assertRaisesRegex(ValueError, "runtime changed"):
+            plan.pinned_overrides(self.containers, self.network, self.ipv4, self.ipv6)
+
+    def test_map_allows_only_two_peer_edits(self):
+        before = "set_real_ip_from 192.0.2.23;\nset_real_ip_from 2001:db8::17;\nreal_ip_recursive on;\n"
+        after = before.replace("192.0.2.23", self.ipv4).replace("2001:db8::17", self.ipv6)
+        plan.map_delta(before, after, self.ipv4, self.ipv6)
+        with self.assertRaisesRegex(ValueError, "more than"):
+            plan.map_delta(before, after.replace("on;", "off;"), self.ipv4, self.ipv6)
+        with self.assertRaises(ValueError):
+            plan.map_delta(before, after + "set_real_ip_from 10.0.0.0/8;\n", self.ipv4, self.ipv6)
+
+    def test_private_dotenv_only_changes_exact_assignment_preserving_bytes(self):
+        new = self.ipv4 + "/32," + self.ipv6 + "/128"
+        for quote in ("", "'", '"'):
+            before = (f"OTHER=untouched\r\n{plan.ENV_KEY}={quote}old{quote}\r\nTAIL=x\r\n").encode()
+            after = plan.dotenv_delta(before, "old", new)
+            self.assertEqual(after, before.replace(b"old", new.encode()))
+        with self.assertRaises(ValueError):
+            plan.dotenv_delta(b"OTHER=value\n", "old", new)
+        with self.assertRaises(ValueError):
+            plan.dotenv_delta((f"{plan.ENV_KEY}=old\n" * 2).encode(), "old", new)
+        with self.assertRaises(ValueError):
+            plan.dotenv_delta(f"{plan.ENV_KEY}=old\n  export {plan.ENV_KEY}=shadow\n".encode(),
+                              "old", new)
+        for value in ("unexpected", "unexpected=old"):
+            with self.assertRaises(ValueError):
+                plan.dotenv_delta(f"{plan.ENV_KEY}={value}\n".encode(), "old", new)
+        with self.assertRaisesRegex(ValueError, "exact"):
+            plan.dotenv_delta(f"{plan.ENV_KEY}=old\n".encode(), "old",
+                              self.ipv4 + "/24," + self.ipv6 + "/64")
+
+    def test_multiline_assignment_looking_text_is_never_the_proxy_variable(self):
+        new = self.ipv4 + "/32," + self.ipv6 + "/128"
+        for quote in ("'", '"'):
+            other = f"OTHER={quote}first\n{plan.ENV_KEY}=old\nlast{quote}\n"
+            with self.assertRaisesRegex(ValueError, "top-level"):
+                plan.dotenv_delta(other.encode(), "old", new)
+            before = (other + f"{plan.ENV_KEY}=old\n").encode()
+            self.assertEqual(plan.dotenv_delta(before, "old", new),
+                             (other + f"{plan.ENV_KEY}={new}\n").encode())
+
+    def test_rollback_restores_single_peer_predecessor_only_if_candidate_unchanged(self):
+        old = "192.0.2.29/32"
+        before = f"OTHER=unchanged\n{plan.ENV_KEY}={old}\n".encode()
+        candidate = plan.dotenv_delta(before, old, self.ipv4 + "/32," + self.ipv6 + "/128")
+        self.assertEqual(plan.restore_dotenv(candidate, before, candidate), before)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            plan.restore_dotenv(candidate.replace(b"OTHER=unchanged", b"OTHER=peer"),
+                                before, candidate)
+
+    def test_native_candidate_replaces_only_the_real_single_http_include(self):
+        main = "pid /tmp/nginx.pid;\nevents {}\nhttp { include /etc/nginx/conf.d/*.conf; }\n"
+        self.assertEqual(plan.native_candidate(main, "server { listen 8080; }"),
+                         "pid /tmp/nginx.pid;\nevents {}\nhttp { server { listen 8080; } }\n")
+        for invalid in ("http {}", main + main):
+            with self.assertRaisesRegex(ValueError, "exactly one"):
+                plan.native_candidate(invalid, "server {}")
+
+    def test_post_recreation_contract_rejects_unrelated_env_or_mount_changes(self):
+        before = self.containers["mirklurk"]
+        after = copy.deepcopy(before)
+        after["Id"] = "c" * 64
+        after["Config"]["Hostname"] = "c" * 12
+        after["Config"]["Image"] = plan.WIKI_IMAGE
+        after["Config"]["Env"][-1] = plan.RUNTIME_ENV_KEY + "=new"
+        generated = {"com.docker.compose.config-hash": "d" * 64,
+                     "com.docker.compose.project.config_files": "/canonical.yml,/private.json",
+                     "com.docker.compose.version": "5.8.0"}
+        after["Config"]["Labels"].update(generated)
+        plan.preserved_contract(before, after, "mirklurk", generated, "new")
+        after["Mounts"] = [{"unexpected": True}]
+        with self.assertRaisesRegex(ValueError, "mount"):
+            plan.preserved_contract(before, after, "mirklurk", generated, "new")
+        after["Mounts"] = []
+        after["Config"]["Env"][0] = "UNCHANGED=no"
+        with self.assertRaisesRegex(ValueError, "environment"):
+            plan.preserved_contract(before, after, "mirklurk", generated, "new")
+        after["Config"]["Env"][0] = "UNCHANGED=yes"
+        after["Config"]["Labels"]["org.example.unrelated"] = "changed"
+        with self.assertRaisesRegex(ValueError, "label"):
+            plan.preserved_contract(before, after, "mirklurk", generated, "new")
+
+
+if __name__ == "__main__":
+    unittest.main()
