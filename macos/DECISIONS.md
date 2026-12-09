@@ -550,7 +550,7 @@ still start paused) and `--start-paused` to reverse it. The choice is stored in
 and preserved by ordinary updates. It is now enabled and was verified after a
 real node stop/start. Stop and disable the Mac daemon before rolling back to
 Linux-only encoding.
-The controller image is pinned to the deployed 3.08.00 digest so unattended
+The controller image is pinned to the deployed 3.12.00 digest so unattended
 updates cannot advance it beyond the matching native node.
 
 **Upgrades (Dante, 2026-12-09):** upgrade the controller and the native node
@@ -561,7 +561,7 @@ bundles pinned by SHA-256, only while the node is stopped and disabled, and keep
 the previous tree for `--rollback`. The sequence is in
 [`TDARR-STUDIO.md`](../docker/docs/TDARR-STUDIO.md#upgrading-the-controller-and-the-studio-node).
 
-The matching 3.08.00 Apple Silicon node runs under `_studio`, with its
+The matching 3.12.00 Apple Silicon node (installed with `install-tdarr-node-bundle.sh`) runs under `_studio`, with its
 LaunchDaemon persistently enabled. The current installer and modules are staged
 under the No-Face admin's `~/Services/tdarr-cutover-v2`; the earlier restore
 package remains at `~/Services/tdarr-no-face-restore`. Both production copies

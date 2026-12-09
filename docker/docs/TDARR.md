@@ -76,7 +76,7 @@ contract, operations, and the cutover and rollback runbook. **Active since
 2026-11-22:** the production node pair passed copied-media acceptance before
 all three TV schedules reopened. No-Face automatically resumes after a node
 restart. Calcifer retains one health-check worker and one GPU-type
-publisher/DV5 worker inside a four-CPU quota. Both nodes are held at 3.08.00 for
+publisher/DV5 worker inside a four-CPU quota. Both nodes are held at 3.12.00 for
 coordinated upgrades.
 
 ### Updates and active jobs
@@ -114,7 +114,7 @@ guard reports an error; once that node is back, run
 A node that is offline when the guard starts is not listed by Tdarr and is left
 alone.
 
-The Studio's node and server are both 3.08.00; the server is pinned to its
+The Studio's node and server are both 3.12.00; the server is pinned to its
 tested image digest. Upgrade both together; the guard does not check versions
 ([TDARR-STUDIO.md](TDARR-STUDIO.md#updates)).
 

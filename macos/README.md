@@ -119,7 +119,7 @@ Never put root-executed launcher code or root-opened log paths in the
 worker-writable home. Copy/extract the native ARM64 bundle **as the worker**,
 not with a recursive root chown of a worker-writable tree. Its executable is
 `/var/lib/studio-worker/tdarr/Tdarr_Node` and its version must match the
-server's Tdarr (both are 3.08.00, with the controller image pinned); the installer puts the three
+server's Tdarr (both are 3.12.00, with the controller image pinned); the installer puts the three
 Mac helper modules beside it under `Custom`.
 
 Create a dedicated key in Tdarr **Tools -> API Keys**. Run

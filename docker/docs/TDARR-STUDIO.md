@@ -11,7 +11,7 @@ Indian TV use `homeserver-hevc-offload-v2`, CRF 20 and `/temp/studio-native`,
 with their schedules open. `Studio-Native` runs one CPU encoder with `pools=9`
 and automatic resume enabled. Calcifer has **zero CPU encoders**, one GPU-type
 publisher/DV5 worker, one CPU health-check worker and a four-CPU container quota.
-Both nodes run 3.08.00; the controller image is pinned for coordinated upgrades.
+Both nodes run 3.12.00; the controller image is pinned for coordinated upgrades.
 
 A copied-file acceptance run on this actual node pair passed encoding,
 publication, full decode, accented paths, module-hash verification and cache
@@ -305,7 +305,7 @@ validation kept the original, which is exactly what the 5% rule is for.
   After cutover, `install-tdarr-node.sh --auto-resume --start` persists automatic
   resume across node restarts and installer updates. `--start-paused` reverses
   that choice; it does not change the controller's current pause state.
-- The controller image is pinned to the deployed 3.08.00 digest, matching the
+- The controller image is pinned to the deployed 3.12.00 digest, matching the
   native node. Upgrade both together; the daily image pull must not silently
   advance the controller beyond the Mac's installed version.
 
@@ -425,8 +425,8 @@ It defers while any worker is busy and also while any job is staged (a leg
 waiting for its next worker); an unreadable staging database fails closed, so
 the container is kept running. Held schedules also block staged pickup: a
 hold or node pause alone does not empty staging.
-Both nodes run 3.08.00. The server image is pinned to
-`ghcr.io/haveagitgat/tdarr@sha256:84743e5ae433a5b49cb463b2dff2679eb02f0cac24fb88c830f49bf8aa9f1c04`.
+Both nodes run 3.12.00. The server image is pinned to
+`ghcr.io/haveagitgat/tdarr@sha256:335e6744d751a96633732fc45aa3e16b895d25ba20525b7179866c4b697203ff`.
 Upgrade the native node and controller together, with no busy or staged jobs;
 the maintenance guard does not itself verify version compatibility.
 Install the matching native node bundle yourself (below; needs `sudo`).
@@ -603,7 +603,7 @@ opening the production TV schedules:
 | Real Mac installer | Install, stop with no remaining node/encoder, restart, unchanged launcher CDHash/FDA and automatic unpaused registration passed. The encode had finished before the stop, so this was **not** a mid-encode interruption test. |
 | Persistent limits | The Mac launch seed changed its saved CPU limit from two to one. Calcifer re-registered at zero CPU encoders and one health worker after recreation, with its four-CPU quota applied. |
 | Controller maintenance | Two idle prepare/recreate/release round trips restored both connected nodes within the guard's retry window, including the Mac's unpaused state. |
-| Version compatibility | Both are 3.08.00. The controller is pinned to the tested image digest; upgrade the native node and controller together. |
+| Version compatibility | Accepted on 3.08.00; both were then upgraded together to 3.12.00. The controller is pinned to the deployed image digest; upgrade the native node and controller together. |
 
 Remaining operational checks, not claimed as tested by this rollout:
 
