@@ -64,6 +64,9 @@ docker compose -f compose.gaming.yml up -d
 | **Utilities** | vaultwarden, syncthing, ntfy |
 | **Websites** | travel-planner, vacation-planner, recipe, skyjo, sorry, mirklurk, mirklurk-db, mirklurk-backup, mirklurk-map, mirklurk-map-uploads |
 
+See [Pandemic and Stratego hosting](docs/WEB-GAMES.md) for the independent
+release gates, public friend-room routes and rollback procedure.
+
 Dashdot retains the upstream NVIDIA image but builds with the supported Node 26
 LTS runtime (plus the `libatomic1` it links); the build requires Node 26.13.1
 and OpenSSL 3.5.9 or newer, and the
