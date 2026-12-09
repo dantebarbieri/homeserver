@@ -133,10 +133,13 @@ fi
 echo "[2/4] Validating service '$SERVICE'..."
 cd "$REPO_DIR/docker"
 
-if ! docker compose config --services | grep -qx "$SERVICE"; then
+# Capture the list first: piping compose into `grep -q` lets grep exit on the
+# first match, and under pipefail compose's EPIPE fails the check.
+services=$(docker compose config --services)
+if ! grep -qx "$SERVICE" <<<"$services"; then
     echo "ERROR: '$SERVICE' is not a service in this compose project." >&2
     echo "Available services:" >&2
-    docker compose config --services | sed 's/^/  /' >&2
+    sed 's/^/  /' <<<"$services" >&2
     exit 1
 fi
 

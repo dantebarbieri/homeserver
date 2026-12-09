@@ -62,8 +62,11 @@ updates:
       # Both Compose files report "mariadb". Keep wiki/backup on 11.x;
       # RomM already receives all 12.x fixes via its rolling :12 tag.
       # Revisit this ceiling if either service changes its pinning policy.
+      # An 11.x minor is a new LTS series (11.4 -> 11.8 changed defaults and
+      # needs mariadb-upgrade), so move series by hand; patches still arrive.
+      # A major-only tag like RomM's :12 never gets minor updates.
       - dependency-name: "mariadb"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
         versions: [">= 12"]
       # Immich's postgres image is version-coupled to Immich itself (vector
       # extension compatibility window). Bump only alongside Immich upgrades.

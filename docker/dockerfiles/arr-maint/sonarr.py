@@ -10,6 +10,9 @@ Sonarr lists one queue row per episode; the engine groups them by download.
         numbers read as SxxEyy, "Invalid season or episode", "not found in the grabbed
         release") and a download grabbed for exactly one episode -> ManualImport into that
         episode (copy for torrents to keep hardlinks, move for usenet)
+      * a one-season pack whose files are all rejected only for numbering (anime "S4 - 01" read
+        as 1x01) and whose files' episode numbers are exactly the queued ones -> ManualImport
+        each file into the same-numbered episode of the grabbed season
       * same release as the existing file, or every file rejected as "not an upgrade"
         -> blocklist + remove (Sonarr re-searches)
       * quality, language or custom-format rejections are never overridden
@@ -20,6 +23,8 @@ from arr_maint import Arr, DRY, NOT_UPGRADE, norm, stem
 # Rejections that only mean Sonarr couldn't map the file name to the grabbed episode.
 NUMBERING = re.compile(r"not found in the grabbed release|invalid season or episode|unable to (parse|identify)"
                        r"|episode.*(was not|wasn't|not) (found|parsed)|manual import required", re.I)
+# Sonarr's sample check needs the runtime from ffprobe; this is what it reports when the file can't be read.
+UNREADABLE = re.compile(r"unable to determine if file is a sample", re.I)
 
 
 class App(Arr):
@@ -59,8 +64,12 @@ class App(Arr):
             cands = self.api("/manualimport?" + urllib.parse.urlencode({"downloadId": r["downloadId"], "filterExistingFiles": "true"}))
         except urllib.error.HTTPError as e:
             return None, f"Sonarr could not list the download's files (HTTP {e.code})"
+        unreadable = [c for c in cands or [] if any(UNREADABLE.search(x["reason"]) for x in c.get("rejections", []))]
         cands = [c for c in cands or [] if not any(re.search(r"sample", x["reason"], re.I) for x in c.get("rejections", []))]
         if not cands:
+            if unreadable:
+                # Usually a corrupt download (missing usenet articles); left to the user in case ffprobe itself broke.
+                return None, "Sonarr can't read the file's media info (likely corrupt); blocklist the release if so"
             return None, "no importable files found in the download"
         other = {(c.get("series") or {}).get("id") for c in cands} - {None, r["seriesId"]}
         if other:
@@ -106,4 +115,46 @@ class App(Arr):
             if after and after != before:
                 return f"imported {os.path.basename(c['path'])} (episode numbering mismatch)", None
             return None, "manual import ran but the episode file did not change"
+        pack = self.season_pack(rows, cands)
+        if pack:
+            if DRY:
+                return f"DRY would import {len(pack)} files into season {rows[0]['episode']['seasonNumber']} ({'copy' if torrent else 'move'})", None
+            before = {eid: self.episode_file(eid) for eid in eids}
+            cid = self.api("/command", "POST", {"name": "ManualImport", "importMode": "copy" if torrent else "move", "files": [{
+                "path": c["path"], "folderName": c.get("folderName", ""), "seriesId": r["seriesId"], "episodeIds": [eid],
+                "quality": r.get("quality") or c.get("quality"), "languages": r.get("languages") or c.get("languages", []),
+                "releaseGroup": c.get("releaseGroup"), "indexerFlags": c.get("indexerFlags", 0),
+                "releaseType": "singleEpisode", "downloadId": r["downloadId"]} for c, eid in pack]})["id"]
+            self.wait(cid)
+            if all(self.episode_file(eid) not in (0, before[eid]) for eid in eids):
+                return f"imported {len(pack)} files into season {rows[0]['episode']['seasonNumber']} (episode numbering mismatch)", None
+            return None, "manual import ran but the episode files did not change"
         return None, "; ".join(dict.fromkeys(reasons))[:200] or "stuck with no rejections"
+
+    @staticmethod
+    def season_pack(rows, cands):
+        """[(file, episode id)] for a one-season pack Sonarr numbered in the wrong season, else None.
+
+        Anime packs named "Show S4 - 01" parse as absolute 1 -> 1x01 and are rejected as "not
+        found in the grabbed release". When the grab covers one season, every file is rejected
+        only for numbering, maps to one episode of the queued series, and the files' episode
+        numbers are exactly the queued episode numbers (each once), the file numbered N belongs
+        to episode N of the grabbed season.
+        """
+        eps = [x.get("episode") for x in rows]
+        if not all(eps) or len({e["seasonNumber"] for e in eps}) != 1:
+            return None
+        queued = {e["episodeNumber"]: x["episodeId"] for e, x in zip(eps, rows)}
+        if len(queued) != len(rows) or len(cands) != len(queued):
+            return None
+        pack = []
+        for c in cands:
+            rej = [x["reason"] for x in c.get("rejections", [])]
+            got = c.get("episodes") or []
+            if (not rej or not all(NUMBERING.search(x) for x in rej) or len(got) != 1
+                    or (c.get("series") or {}).get("id") != rows[0]["seriesId"]):
+                return None
+            pack.append((c, queued.get(got[0].get("episodeNumber"))))
+        if None in (eid for _, eid in pack) or len({eid for _, eid in pack}) != len(pack):
+            return None
+        return pack

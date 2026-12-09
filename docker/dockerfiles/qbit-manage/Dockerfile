@@ -1,5 +1,5 @@
-# qbit_manage 4.15.0, revision 1732b2b1acb9a3ea4c44b83c822e675d1bbe7fed.
-FROM ghcr.io/stuffanthings/qbit_manage@sha256:f8db47d6533bac7c7f71d367545c5059d7228bcca188db1e059dbf4a693d8362
+# qbit_manage 5.0.0, revision c38da4500cb1315d53d5440c5eded55d2150b56b.
+FROM ghcr.io/stuffanthings/qbit_manage:v5.0.0@sha256:42eb8c7071f753192c7fbc55e398228fc803a25ca70f810d3fae0db3e8896c51
 
 ENV QBT_DRY_RUN=true
 
