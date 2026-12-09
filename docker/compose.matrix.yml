@@ -86,7 +86,7 @@ services:
       service: common-service
     container_name: lk-jwt-service
     init: true
-    image: ghcr.io/element-hq/lk-jwt-service:0.10.0
+    image: ghcr.io/element-hq/lk-jwt-service:0.10.1
     networks:
       - matrix
       - proxy
