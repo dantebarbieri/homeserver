@@ -51,19 +51,37 @@ jobs:
       - name: Load configuration and local custom formats with Recyclarr
         run: |
           config_dir="$(mktemp -d)"
-          trap 'rm -rf "$config_dir"' EXIT
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then docker logs recyclarr-ci || true; fi
+            docker rm -f recyclarr-ci >/dev/null 2>&1 || true
+            rm -rf "$config_dir"
+          }
+          trap cleanup EXIT
           cp recyclarr-configs/{recyclarr.yml,settings.yml,secrets.yml.example} "$config_dir/"
           cp -r recyclarr-configs/{includes,custom-formats} "$config_dir/"
           mv "$config_dir/secrets.yml.example" "$config_dir/secrets.yml"
-          docker run --rm \
+          # Recyclarr 9 is a server: it exits on invalid configuration at
+          # startup, and the CLI runs commands through it.
+          docker run -d --name recyclarr-ci \
             --user "$(id -u):$(id -g)" \
+            -e RECYCLARR_API_KEY="$(openssl rand -hex 32)" \
             -v "$config_dir:/config" \
-            ghcr.io/recyclarr/recyclarr:8.8.1 \
-            config list local
+            ghcr.io/recyclarr/recyclarr:9.0.0
+          state=
+          for _ in $(seq 60); do
+            state="$(docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' recyclarr-ci)"
+            case "$state" in
+              "running healthy") break ;;
+              exited*) echo "Recyclarr rejected the configuration" >&2; exit 1 ;;
+            esac
+            sleep 2
+          done
+          if [ "$state" != "running healthy" ]; then
+            echo "Recyclarr did not become healthy: $state" >&2
+            exit 1
+          fi
           for service in sonarr radarr; do
-            docker run --rm \
-              --user "$(id -u):$(id -g)" \
-              -v "$config_dir:/config" \
-              ghcr.io/recyclarr/recyclarr:8.8.1 \
-              list custom-formats "$service" --raw | grep -F homeserver-english-anime-audio
+            docker exec recyclarr-ci recyclarr list custom-formats "$service" --raw \
+              | grep -F homeserver-english-anime-audio
           done

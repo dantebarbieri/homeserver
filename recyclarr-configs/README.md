@@ -128,9 +128,10 @@ uv run --no-project --with-requirements recyclarr-configs/tests/requirements.txt
 
 The tests download public guide data and the pinned Recyclarr schemas.
 They need internet access but no API keys or Sonarr/Radarr connection.
-CI also exercises the matcher with .NET's regex engine and loads both
-providers with the pinned Recyclarr image in a temporary directory using
-dummy secrets. It never runs a production sync.
+CI also exercises the matcher with .NET's regex engine and starts the
+pinned Recyclarr server in a temporary directory with dummy secrets. The
+server refuses invalid configuration at startup; CI then lists both
+providers' local formats through it. It never runs a production sync.
 
 ## Deployment is a separate, approved operation
 
@@ -159,14 +160,17 @@ Source directory names have no trailing slash so `includes/` and
 `custom-formats/` are preserved under the destination. This copies no
 secrets, runtime state, or test files.
 
-Then, on the server, use the **main Compose entry point**:
+Then, on the server, run the CLI inside the running container. Recyclarr 9
+is a long-running server (scheduled sync daily at midnight, `TZ`) that
+needs `RECYCLARR_API_KEY` in `docker/.env`; `docker compose run` no longer
+runs CLI commands. The server reloads edited configuration within a minute
+and keeps the last valid one; restart it after changing `settings.yml`.
 
 ```sh
-z /srv/homeserver/docker
-docker compose run --rm recyclarr sync --preview
+docker exec recyclarr recyclarr sync --preview
 # Review source ordering, thresholds, local format, and proposed changes.
 # Only after approving that preview:
-docker compose run --rm recyclarr sync
+docker exec recyclarr recyclarr sync
 ```
 
 Review particularly any pending WEB-to-Blu-ray/remux upgrades and the Dub

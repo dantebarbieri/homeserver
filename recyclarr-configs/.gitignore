@@ -6,6 +6,7 @@ logs/
 repositories/
 resources/
 state/
+recyclarr-server.lock
 
 # OS junk
 .DS_Store

@@ -7,10 +7,12 @@ services:
       file: compose.common.yml
       service: common-service
     container_name: recyclarr
-    image: ghcr.io/recyclarr/recyclarr:8.8.1
+    image: ghcr.io/recyclarr/recyclarr:9.0.0
+    # Recyclarr 9 is a server that syncs daily at midnight (TZ) and exits
+    # without RECYCLARR_API_KEY. Run commands with `docker exec recyclarr recyclarr`.
+    user: "${HOST_UID}:${HOST_GID}"
     environment:
-      PUID: ${HOST_UID}
-      PGID: ${HOST_GID}
+      RECYCLARR_API_KEY: ${RECYCLARR_API_KEY}
       TZ: ${TZ}
     networks:
       - starr
