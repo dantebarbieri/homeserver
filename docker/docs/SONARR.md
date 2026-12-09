@@ -23,6 +23,7 @@ language/profile changes or replacement of library files.
 |---------------|-----|
 | Import blocked although Sonarr reports no rejections, such as "release was matched to series by ID. Automatic import is not possible". Applies only when every file maps to the queued series and the files together cover exactly the queued episodes, each once | Manual import as Sonarr mapped the files, using each file's detected quality and languages (copy for torrents to keep hardlinks, move for usenet) |
 | Import pending because the file's episode numbering doesn't match the grab, common with anime absolute numbers (`[HatSubs] One Piece 1162` parsed as 11x62, or "Invalid season or episode"). Applies only when there is exactly one file, the grab was for exactly one episode, and every rejection is a numbering one | Manual import into the grabbed episode, using the grab's quality and languages (copy for torrents to keep hardlinks, move for usenet) |
+| Season pack numbered in the wrong season, e.g. `[Almighty] Re:Zero ... S4 - 01` read as absolute 1 (1x01) and rejected as "not found in the grabbed release". Applies only when the grab covers one season, every file is rejected only for numbering and maps to one episode, and the files' episode numbers are exactly the queued ones, each once | Manual import of each file into the same-numbered episode of the grabbed season, using the grab's quality and languages |
 | Downloaded the same release that is already in the library | Blocklist and remove |
 | Every file rejected as "not an upgrade" | Blocklist and remove |
 | Failed download | Blocklist and remove (Sonarr searches again) |
@@ -35,7 +36,10 @@ Quality, language and custom-format rejections are never overridden. In
 particular, the English-dub anime profiles' strict audio requirements are
 intentional. Anything else, such as files that match a different series or a
 multi-file download with rejections, is posted once to ntfy
-(`homeserver-alerts`) as "Sonarr: needs attention". A failing run alerts at high
+(`homeserver-alerts`) as "Sonarr: needs attention". A file Sonarr can't read
+("Unable to determine if file is a sample", because ffprobe failed) is reported
+as likely corrupt rather than blocklisted, since a broken ffprobe would look the
+same for every download. A failing run alerts at high
 priority once two runs in a row have failed (`FAIL_ALERT_CYCLES`), so the 04:00
 auto-update restarting Sonarr or this container heals silently, and repeats of
 the same error at most every 6 hours.
