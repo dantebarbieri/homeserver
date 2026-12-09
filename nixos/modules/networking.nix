@@ -77,11 +77,11 @@
       32410 32412 32413 32414  # Plex GDM discovery
     ];
     allowedTCPPortRanges = [
-      { from = 36676; to = 36677; }  # Minecraft servers
+      { from = 36676; to = 36687; }  # Minecraft servers (12 reserved, docker/docs/MINECRAFT.md)
     ];
     allowedUDPPortRanges = [
       { from = 7882;  to = 7913;  }  # LiveKit WebRTC UDP mux
-      { from = 36676; to = 36677; }  # Minecraft servers
+      { from = 36676; to = 36687; }  # Minecraft servers (12 reserved, docker/docs/MINECRAFT.md)
       { from = 49152; to = 49999; }  # Coturn relay port range
     ];
   };
