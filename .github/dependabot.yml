@@ -75,6 +75,14 @@ updates:
       - dependency-name: "ghcr.io/immich-app/postgres"
       - dependency-name: "immich-app/postgres"
       - dependency-name: "tensorchord/pgvecto-rs"
+      # Forgejo stays on its LTS line (15, supported to 2027-07-15); the
+      # floating tag still brings minor/patch updates. Move to the next LTS
+      # by hand — non-LTS majors expire sooner and carry breaking changes.
+      # Dependabot reports the registry-less name; list both, as for Immich.
+      - dependency-name: "forgejo/forgejo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "codeberg.org/forgejo/forgejo"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions workflow pins
   - package-ecosystem: "github-actions"
