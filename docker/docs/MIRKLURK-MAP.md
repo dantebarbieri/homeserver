@@ -248,9 +248,9 @@ cached immutable like `app.*.js` / `style.*.css`.
 
 | Item | Value |
 |---|---|
-| Source (both targets) | `3b0c3b8fa7f4ef1305534414ab8ee6834b2a6221`, merged main; [exact-source CI](https://github.com/dantebarbieri/mirklurk-map/actions/runs/45868795325) passed `test` and `docker-smoke`; [review](https://github.com/dantebarbieri/mirklurk-map/pull/76) has no open issues |
-| Web | `mirklurk-map:3b0c3b8`, target `web`, `nginx/nginx-unprivileged:1.30-alpine` (at least 1.30.8), non-root UID 101, private IPv4/IPv6 :8080 |
-| Uploads | `mirklurk-map-uploads:3b0c3b8`, target `uploads`, Deno non-root UID/GID **1993**, private :8081 |
+| Source (both targets) | `0a9f288b466f2db49169328daa45c129d81fd0e5`, merged main; [exact-source CI](https://github.com/dantebarbieri/mirklurk-map/actions/runs/48392442408) passed `test` and `docker-smoke`; [catalog review](https://github.com/dantebarbieri/mirklurk-map/pull/86) has no open issues. Pin readiness is not deployment acceptance. |
+| Web | `mirklurk-map:0a9f288`, target `web`, `nginx/nginx-unprivileged:1.30-alpine` (at least 1.30.8), non-root UID 101, private IPv4/IPv6 :8080 |
+| Uploads | `mirklurk-map-uploads:0a9f288`, target `uploads`, Deno non-root UID/GID **1993**, private :8081 |
 | Networks | Web joins `proxy` and internal `mirklurk-map-uploads`; backend joins only the internal network with alias `uploads` |
 | Storage | Named volume `compose_mirklurk-map-shares` at `/data`; Docker initializes ownership from the image, not host UID 1000 |
 | Hardening | Both read-only, 16 MiB `/tmp`, cap-drop ALL, no-new-privileges; backend 768 MiB RAM, 1 CPU, 64 PIDs, unless-stopped |
@@ -709,6 +709,64 @@ physical files including unchanged50x and every public byte over each IPv4/IPv6,
 obtain independent final-rule acceptance, complete one sharing/delete/no-readd/
 final404 and actual-client/spoof-resistance lifecycle, then record final
 preservation guards and explicit release.
+
+### Final public 1.0.2.6 core and wiki catalog pin
+
+Both targets pin merged main `0a9f288b466f2db49169328daa45c129d81fd0e5`,
+map PR85/86, preserving intervening checkout-action pin `1887e04`.
+Exact-source push CI48392442408 passed test and docker-smoke.
+Latest/default is1.0.2.6 without Beta, sharing1.0.2.5's modeled rules;
+historical cave/shield/rain/cooldown behavior, Gurb's Lantern stock,
+Flint Axe and selected spider geometry remain intact. Both targets must
+rebuild from the exact source even though server/container/deployment/sharing
+sources are unchanged. No API, schema, auth, proxy or storage change is part
+of this pin.
+
+Wiki PR95/source `739a8b3c8306faf10ebea240914f71651c8ee3f9` published
+through normal main48382261501:696 texts,28 unchanged Files and10025
+history records (all10013 prior records plus12 reviewed revisions).
+The publication window closed2026-12-09T19:45:11Z. The map owner then
+independently verified all696 served raw hashes and28 File identities
+after the separately coordinated MariaDB11.8.10 upgrade. Catalog561,
+verified2026-12-09, adds Version1.0.2.6 and retains the distinct unmanaged
+lowercase Spider silk/page1393/revision8857. All410 output PNGs, including
+405 entity/environment pictures and five PWA icons, are unchanged.
+
+Frozen `1026-final-bundle.json` SHA-256
+`1592913d4d84ab7a9eed53db10d92c5ce56843afeff00327c299bc1f9def59ba`
+pins419 distribution files,418 precache paths and cache575139c7d6.
+Contract SHA-256
+`8a85106251f64a50e6f4f743b0f5c1aa67c22b2087d8f7d1a280721f6b0d7263`
+pins both actual catalogs and critical compiled rules in
+`app.86c4072614.js` and `edit.a9811ac2d1.js`. Versus the accepted1.0.2.5
+bundle, two hashed bundles are added/two removed; index.html, edit/index.html
+and sw.js change;414 files are byte-identical.
+
+This is source readiness, not a deployment claim. Before activation, obtain
+fresh post-database and completed-peer preservation attribution for the entire
+actual canonical source/model/runtime boundary, not the historical18:59
+guard. Preserve current Wiki1.43.11, MariaDB11.8.10,696/28/10025 content/history,
+art/cache/rights, and the new post-publication SQL backups. Those dumps cover
+database rows, not physical files; do not call the old10013-revision paired
+snapshot a current database backup. Preserve the repaired exact NPM hosts
+192.168.128.66 and fd2b:92df:1a5b:1::42 only after rechecking exclusive actual
+ownership, and retain the current canonical nginx bind unchanged.
+
+Under the existing exclusive Compose lock, retain both actual predecessor
+images and complete private raw observations, then build both exact targets
+and verify actual immutable image labels,419 output bytes and the frozen
+critical contract before activation. Activate only uploads then web with
+no dependencies, no build and no pull; no Wiki/DB/schema/updater/NPM or
+unrelated lifecycle belongs here. Retain post-command and failed-state raw
+evidence before any separately authorized recovery; never blindly replay an
+old driver or use stale hardcoded image/lock/data assumptions.
+After both targets finish, verify420 physical files including unchanged50x,
+all419 public files on each IPv4/IPv6 and independent map-owner acceptance.
+Run sharing/delete/no-readd/final404 and actual-client/spoof-resistance
+validation once each only after this activation, then final preservation
+checks and explicit lock release. Any new delta needs exact attribution;
+historical failures, backup/cache gaps and missing first-attempt raw evidence
+remain historical, not retroactively proved.
 
 ### Historical beta-wiki acceptance identifiers
 
