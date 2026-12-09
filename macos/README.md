@@ -143,6 +143,19 @@ sudo bash macos/install/install-tdarr-node.sh --modules docker/tdarr --start  # 
 sudo bash macos/install/install-tdarr-node.sh --stop                          # stop and disable it
 ```
 
+To upgrade the node program itself, stop it and install the official bundle
+whose SHA-256 `install-tdarr-node-bundle.sh` pins, together with the matching
+controller ([procedure](../docker/docs/TDARR-STUDIO.md#upgrading-the-controller-and-the-studio-node)):
+
+```sh
+sudo bash macos/install/install-tdarr-node-bundle.sh --bundle Tdarr_Node.zip  # node must be stopped
+sudo bash macos/install/install-tdarr-node-bundle.sh --rollback               # put the previous tree back
+```
+
+The worker builds the new `tdarr/` from an APFS clone of the live one, keeping
+its configuration, logs, plugins and `Custom/` modules, and keeps the old tree as
+`tdarr.previous-<UTC time>` (a rolled-back one as `tdarr.failed-<UTC time>`).
+
 New installations start paused. After the offload cutover, install with
 `--auto-resume --start` to resume encoding automatically after a node restart.
 `--start-paused` restores manual startup. The choice lives in the worker's

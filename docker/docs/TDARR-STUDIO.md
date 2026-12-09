@@ -429,11 +429,60 @@ Both nodes run 3.08.00. The server image is pinned to
 `ghcr.io/haveagitgat/tdarr@sha256:84743e5ae433a5b49cb463b2dff2679eb02f0cac24fb88c830f49bf8aa9f1c04`.
 Upgrade the native node and controller together, with no busy or staged jobs;
 the maintenance guard does not itself verify version compatibility.
-Install the matching native node bundle yourself (as the worker; needs `sudo`).
+Install the matching native node bundle yourself (below; needs `sudo`).
 Don't rely on Tdarr's node auto-update. On 2026-12-09 a controller-only bump to
 3.12.00 (#318) left Studio-Native restarting every ~30 s at 3.08.00 after each
 update request, until one run hung without reconnecting. #333 reverted the
-controller, and the hung node needed a restart on the Studio.
+controller, and the hung node needed a restart on the Studio. So the Studio node
+stays stopped whenever its version differs from the controller's.
+
+#### Upgrading the controller and the Studio node
+
+`macos/install/install-tdarr-node-bundle.sh` installs an official `darwin_arm64`
+node bundle. It accepts only bundles whose SHA-256 it pins, because Tdarr
+publishes no checksums or signatures. It refuses unless the node is stopped,
+disabled and has no worker processes left. The worker builds the new tree beside
+the live `tdarr/`: an APFS clone of it (configuration, logs, downloaded plugins,
+`Custom/` modules and links) with the bundle unpacked over it, as Tdarr's own
+updater does. The new `Tdarr_Node` must report the pinned version and both
+executables must pass `codesign --verify --strict`. One rename swaps the tree
+in, and the old one stays as `tdarr.previous-<UTC time>` for `--rollback`. It
+never touches the launcher or its Full Disk Access grant, the LaunchDaemon, the
+startup policy, the API key or the worker limits, and leaves the node stopped.
+
+To pin a new release, download
+`https://storage.tdarr.io/versions/<version>/darwin_arm64/Tdarr_Node.zip` twice
+and check that the hashes agree, the ETag equals the MD5, the archive holds no
+links, absolute or `..` paths, and `Tdarr_Node` contains the version string.
+
+Copy the merged `macos/` and `docker/tdarr/` to the Studio (for example
+`~/Services/tdarr-<version>/`) and download the bundle there. Avoid windows that
+span the 04:00 auto-update. Then:
+
+1. On the server, confirm no worker is busy and nothing is staged, and pause the
+   Studio (`configure-offload-nodes.cjs --node-name Studio-Native --pause --apply`).
+2. On the Studio, stop the node and install the bundle:
+
+   ```sh
+   sudo bash macos/install/install-tdarr-node.sh --stop
+   sudo bash macos/install/install-tdarr-node-bundle.sh --bundle Tdarr_Node.zip
+   ```
+
+3. Merge the controller digest for the same release in `compose.starr.yml`,
+   then deploy it at once:
+   `flock -w 120 /run/lock/homeserver-compose.lock ./scripts/deploy-update.sh tdarr`.
+   Check that the server log reports the new `Server version is` and
+   `HomeServer` reconnects.
+4. On the Studio, start the node, keeping its saved startup policy:
+   `sudo bash macos/install/install-tdarr-node.sh --start`.
+5. Check that `Studio-Native` registers and stays connected without update
+   requests or restarts, resume it (`--resume --apply`) and watch its first job.
+
+If the new node fails, stop it, run
+`sudo bash macos/install/install-tdarr-node-bundle.sh --rollback` and deploy the
+previous controller digest before starting it again. Remove old
+`tdarr.previous-*` and `tdarr.failed-*` trees with `sudo rm -rf` once the node
+is healthy.
 
 ### Failed or abandoned jobs
 
