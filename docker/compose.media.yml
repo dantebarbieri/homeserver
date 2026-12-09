@@ -358,7 +358,9 @@ services:
       file: compose.common.yml
       service: gpu-service
     container_name: storyteller
-    # cuda-12.9.0 is upstream's recommendation for CUDA 13.0.x drivers.
+    # cuda-13.1.0 is upstream's recommendation for CUDA 13.1+ drivers (calcifer:
+    # 620.73.04 = CUDA 13.5). Its whisper.cpp ships no sm_75 SASS, so the RTX
+    # 2070 SUPER JITs the bundled compute_75 PTX, as it did with cuda-12.9.0.
     image: registry.gitlab.com/storyteller-platform/storyteller:latest-cuda-13.1.0
     restart: unless-stopped
     # Do not set user: — the entrypoint drops to PUID/PGID itself.
