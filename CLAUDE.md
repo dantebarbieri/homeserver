@@ -224,8 +224,9 @@ TRaSH Guides quality profiles synced to Sonarr/Radarr. See `recyclarr-configs/CL
 - `secrets.yml` is gitignored — managed on server directly
 
 ```bash
-# Run from docker directory on server
-docker compose -f compose.starr.yml run --rm recyclarr sync
+# On the server: Recyclarr 9 runs as a server (daily sync at midnight) and the CLI runs through it
+docker exec recyclarr recyclarr sync --preview
+docker exec recyclarr recyclarr sync
 ```
 
 ## Production Config Copies (`production-configs/`)

@@ -429,6 +429,11 @@ Both nodes run 3.08.00. The server image is pinned to
 `ghcr.io/haveagitgat/tdarr@sha256:84743e5ae433a5b49cb463b2dff2679eb02f0cac24fb88c830f49bf8aa9f1c04`.
 Upgrade the native node and controller together, with no busy or staged jobs;
 the maintenance guard does not itself verify version compatibility.
+Install the matching native node bundle yourself (as the worker; needs `sudo`).
+Don't rely on Tdarr's node auto-update. On 2026-12-09 a controller-only bump to
+3.12.00 (#318) left Studio-Native restarting every ~30 s at 3.08.00 after each
+update request, until one run hung without reconnecting. #333 reverted the
+controller, and the hung node needed a restart on the Studio.
 
 ### Failed or abandoned jobs
 

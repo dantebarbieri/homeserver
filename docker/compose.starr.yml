@@ -7,10 +7,12 @@ services:
       file: compose.common.yml
       service: common-service
     container_name: recyclarr
-    image: ghcr.io/recyclarr/recyclarr:8.8.1
+    image: ghcr.io/recyclarr/recyclarr:9.0.0
+    # Recyclarr 9 is a server that syncs daily at midnight (TZ) and exits
+    # without RECYCLARR_API_KEY. Run commands with `docker exec recyclarr recyclarr`.
+    user: "${HOST_UID}:${HOST_GID}"
     environment:
-      PUID: ${HOST_UID}
-      PGID: ${HOST_GID}
+      RECYCLARR_API_KEY: ${RECYCLARR_API_KEY}
       TZ: ${TZ}
     networks:
       - starr
@@ -268,7 +270,7 @@ services:
       service: gpu-service
     container_name: tdarr
     # Tdarr 3.08.00; upgrade together with No-Face's native node.
-    image: ghcr.io/haveagitgat/tdarr@sha256:335e6744d751a96633732fc45aa3e16b895d25ba20525b7179866c4b697203ff
+    image: ghcr.io/haveagitgat/tdarr@sha256:84743e5ae433a5b49cb463b2dff2679eb02f0cac24fb88c830f49bf8aa9f1c04
     restart: unless-stopped
     logging:
       driver: json-file
