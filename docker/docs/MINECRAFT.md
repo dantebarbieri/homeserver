@@ -13,6 +13,35 @@ Matcha datapack, Easy Shulker Boxes and Bundle Upgrade configuration. Cities
 gets its worlds from `docker/minecraft-cities/` (see below). Use the main Compose entry point; do
 not share or rename these world volumes.
 
+## Ports and addresses
+
+Minecraft owns host ports **36676–36687** (TCP and UDP): twelve ports, one per
+slot on the portal's End portal. IANA lists 36603–36699 as unassigned, and nothing
+else on calcifer listens there. The whole range is open in
+`nixos/modules/networking.nix`, forwarded on the router for IPv4, and allowed to
+calcifer's GUA in the router's IPv6 firewall. A new server needs no firewall or
+router change; take the next free port (36679 is next).
+
+Players join by name, without a port: each name has a Cloudflare SRV record,
+`_minecraft._tcp.<name>.danteb.com` → `0 0 <port> <name>.danteb.com`. The wildcard
+CNAME already covers the name itself. A renamed server's old name loses its SRV
+record, so saved server entries must be updated (`mc.danteb.com` was renamed to
+`earth.danteb.com` this way; only its web page redirects).
+
+To add a server:
+
+1. Add the service to `compose.gaming.yml` with `"<port>:25565/tcp"` and
+   `"<port>:25565/udp"`, its own named volume, and the `minecraft` network so the
+   portal can ping it.
+2. Add a Cloudflare SRV record for its name.
+3. Add it to `dockerfiles/minecraft-portal/servers.json` (`hosts`, `address`,
+   `internal`), add the name to `domains` in `scripts/setup-minecraft-portal-proxy.sh`
+   and run the script.
+4. Add it to `homepage/services.yaml`, and to the table above.
+
+To rename one, change its `hosts`/`address` and the script's `domains`, add the old
+name to the script's `redirects`, and rename its SRV record.
+
 ## Matcha Flavoured
 
 Matcha **automatically updates as a matched release set** through the existing
@@ -174,7 +203,7 @@ pack/mod state while Hardcore is stopped.
 
 ## Earth Platform
 
-`minecraft-server` (`mc.danteb.com`, port 36677) runs
+`minecraft-server` (`earth.danteb.com`, port 36677; formerly `mc.danteb.com`) runs
 [Earth Platform](https://github.com/pirut/earth-platform): the real world at 1:1,
 generated on demand from public elevation, land-cover and map data. It replaced
 vanilla Hardcore on December 3, 2026, on a fresh volume. Settings:
@@ -194,7 +223,7 @@ Use the same release on the client: import
 `earth-platform-neoforge-combined-<N>.mrpack` from the matching
 [GitHub release](https://github.com/pirut/earth-platform/releases) into Prism
 Launcher or the Modrinth App, set the instance's memory to 6 GB, then join
-`mc.danteb.com`. Shaders are optional for joining; the Earth Platform version must
+`earth.danteb.com`. Shaders are optional for joining; the Earth Platform version must
 match the server. The vanilla, Matcha and Cities clients cannot join.
 
 GitHub releases can be replaced, so check the download: `combined-90`'s NeoForge
@@ -363,14 +392,16 @@ server by `Host`:
 | NPM proxy host | Page |
 |---|---|
 | `minecraft.danteb.com` | Index (the End portal) |
-| `mc.danteb.com` | Earth |
+| `earth.danteb.com` | Earth |
 | `matcha.danteb.com` | Matcha |
 | `cities.danteb.com` | Cities |
 
 Every host forwards to `http://minecraft-portal:8080`, with SSL and Block Common
 Exploits on and no Authelia; `scripts/setup-minecraft-portal-proxy.sh` creates this
-one NPM proxy host (idempotent). The game addresses are unchanged: HTTP is on 443,
-while the games use their own ports. Homepage links to these pages.
+one NPM proxy host and a 301 redirection host from the old `mc.danteb.com` to
+`earth.danteb.com` (idempotent; it also renames the proxy host's domains). The game
+addresses are unchanged: HTTP is on 443, while the games use their own ports.
+Homepage links to these pages.
 
 Where each server's mods come from:
 
