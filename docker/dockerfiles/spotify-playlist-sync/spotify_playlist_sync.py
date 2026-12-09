@@ -14,7 +14,8 @@ included). Every INTERVAL seconds:
     edits made in Plex or Navidrome are overwritten, and songs removed in Spotify are removed.
   - With ADD_ALBUMS=1, a missing song's album is added to Lidarr (or monitored) and searched for;
     Lidarr downloads whole albums. The song joins the playlist once Plex has scanned it.
-  - The Spotify playlists are also added to Lidarr's Spotify import list.
+    New artists get LIDARR_QUALITY_PROFILE, LIDARR_METADATA_PROFILE and LIDARR_ROOT_FOLDER.
+  - Without SPOTIFY_CLIENT_ID, the Spotify playlists are also added to Lidarr's Spotify import list.
 Songs that can't be added, or are still missing after PENDING_ALERT_HOURS, are alerted once via
 ntfy. DRY=1 only logs; ONCE=1 runs once. A failed run is only alerted after FAIL_ALERT_CYCLES runs
 in a row fail.
@@ -47,6 +48,10 @@ RENEW_URL = os.environ.get("SPOTIFY_RENEW_URL", "https://spotify.lidarr.audio/re
 SPOTIFY_CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 TOKEN_FILE = "spotify-token.json"
+# Settings for artists the mirror adds to Lidarr: profile names, and a root folder path (default: the first).
+QUALITY_PROFILE = os.environ.get("LIDARR_QUALITY_PROFILE", "Lossless Preferred")
+METADATA_PROFILE = os.environ.get("LIDARR_METADATA_PROFILE", "Standard")
+ROOT_FOLDER = os.environ.get("LIDARR_ROOT_FOLDER", "")
 NTFY_URL, NTFY_TOPIC = os.environ.get("NTFY_URL", ""), os.environ.get("NTFY_TOPIC", "")
 STATE = os.environ.get("STATE_DIR", "/state")
 INTERVAL = int(os.environ.get("INTERVAL", "1800"))
@@ -246,7 +251,7 @@ class Lidarr:
         if not key:
             raise RuntimeError(f"no ApiKey in {LIDARR_CONFIG}")
         self.headers = {"X-Api-Key": key}
-        self._version = None
+        self._version = self._defaults = None
 
     def req(self, method, path, params=None, body=None):
         return http(method, LIDARR_URL + path, params, self.headers, body)
@@ -264,6 +269,18 @@ class Lidarr:
 
     def save_import_list(self, il):
         self.req("PUT", f"/importlist/{il['id']}", {"forceSave": "true"}, il)
+
+    def artist_defaults(self):
+        if self._defaults is None:
+            def pick(path, want, key):
+                for x in self.req("GET", path) or []:
+                    if not want or x.get(key) == want:
+                        return x
+                raise RuntimeError(f"Lidarr has no {path[1:]} {want!r}")
+            self._defaults = {"qualityProfileId": pick("/qualityprofile", QUALITY_PROFILE, "name")["id"],
+                              "metadataProfileId": pick("/metadataprofile", METADATA_PROFILE, "name")["id"],
+                              "rootFolderPath": pick("/rootfolder", ROOT_FOLDER, "path")["path"]}
+        return self._defaults
 
     def albums(self, rgid):
         return self.req("GET", "/album", {"foreignAlbumId": rgid}) or []
@@ -1050,11 +1067,8 @@ class Resolver:
             if album.get("artistId"):
                 album["artist"] = self.lidarr.artist(album["artistId"])
             else:
-                il = self.lidarr.import_list()
                 album["artist"] = {**(album.get("artist") or {}), "monitored": True, "monitorNewItems": "none",
-                                   "qualityProfileId": il["qualityProfileId"],
-                                   "metadataProfileId": il["metadataProfileId"],
-                                   "rootFolderPath": il["rootFolderPath"], "tags": [],
+                                   **self.lidarr.artist_defaults(), "tags": [],
                                    "addOptions": {"monitor": "none", "searchForMissingAlbums": False}}
             album.update(monitored=True, addOptions={"searchForNewAlbum": True})
             log(f"{dry}adding Lidarr album '{album['title']}' ({album.get('albumType')}) by "
@@ -1166,7 +1180,8 @@ def run(plex=None, lidarr=None, spotify=None, mb=None, clean_api=None, ollama=No
                         w.update(status=status, detail=detail, next=now + DAY)
                     wanted[t["id"]] = w
             state["wanted"] = wanted
-            ensure_import_list(lidarr, ids)
+            if not SPOTIFY_CLIENT_ID:     # Lidarr's list is only kept in step while sharing its login
+                ensure_import_list(lidarr, ids)
             alert(state, now)
             if cleaner:
                 cleaner.alert()
