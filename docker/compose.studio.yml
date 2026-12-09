@@ -37,7 +37,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: alpine/socat@sha256:5aa280c6fc5bee94dbd2bbdf2a58d30f50396eaa110be84b03636945b157ae68
+    image: alpine/socat@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
     container_name: studio-transfer-relay
     profiles: [studio-transfer]
     user: "65534:65534"
@@ -59,7 +59,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: alpine/socat@sha256:5aa280c6fc5bee94dbd2bbdf2a58d30f50396eaa110be84b03636945b157ae68
+    image: alpine/socat@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
     container_name: studio-tdarr-relay
     profiles: [studio-transfer]
     user: "65534:65534"
