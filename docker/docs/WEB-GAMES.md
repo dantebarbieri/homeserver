@@ -24,6 +24,13 @@ to `stratego:80`; nginx forwards `/api/` to `backend:8080` on the isolated
 The WebSocket query carries the seat credential, so NPM disables both access
 and error logging for `/api/`. It sets `no-store` there, not on static assets.
 
+Pandemic uses the same paired source-pin pattern and NPM API policy. NPM
+forwards to `pandemic:80`; its nginx resolves `backend:8080` **at startup**,
+so recreate the frontend after replacing the backend. The baked checks use
+IPv4 HTTP `/` and TCP 8080; also require the end-to-end `/api/health` to say
+`ok`. This release uses nginx's stock access log, so frontend Docker log
+retention is disabled to keep WebSocket seat tokens out of stored logs.
+
 ## Release and routing
 
 1. Get the game owner's tested, **published** release and verify the full

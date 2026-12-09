@@ -48,10 +48,8 @@ common=$(jq -cn --argjson cert "$certificate" '{
   certificate_id:$cert,ssl_forced:true,hsts_enabled:true,hsts_subdomains:false,
   http2_support:true,block_exploits:true,advanced_config:""
 }')
-api_config=''
-if [ "$game" = stratego ]; then
-  # The WebSocket URL contains a seat token; never write it to NPM logs.
-  api_config='location ^~ /api/ {
+# Both games include a seat token in the WebSocket URL; never write it to NPM logs.
+api_config='location ^~ /api/ {
     access_log off;
     error_log /dev/null;
     if ($scheme = http) { return 403; }
@@ -69,7 +67,6 @@ if [ "$game" = stratego ]; then
     add_header Cache-Control "no-store" always;
     proxy_pass $forward_scheme://$server:$port$request_uri;
 }'
-fi
 proxy=$(printf '%s' "$common" | jq -c --arg d "$domain" --arg g "$game" --argjson p "$port" --arg cfg "$api_config" \
   '. + {domain_names:[$d],forward_scheme:"http",forward_host:$g,forward_port:$p,advanced_config:$cfg,
         caching_enabled:false,allow_websocket_upgrade:true,access_list_id:0,locations:[]}')

@@ -11,6 +11,12 @@ x-stratego-build: &stratego-build
     org.opencontainers.image.source: https://github.com/dantebarbieri/field-tactics-game
     org.opencontainers.image.revision: dd82c13a0955badb3b2fa07ce3d3bb1050f3f86d
 
+x-pandemic-build: &pandemic-build
+  context: "https://github.com/dantebarbieri/pandemic-game.git#60b0a45a0e7865c61b516b0cbd2b048bdbcab21b"
+  labels:
+    org.opencontainers.image.source: https://github.com/dantebarbieri/pandemic-game
+    org.opencontainers.image.revision: 60b0a45a0e7865c61b516b0cbd2b048bdbcab21b
+
 services:
   # Intentionally public, read-only installer downloads; no accounts or APIs.
   starr:
@@ -515,6 +521,53 @@ services:
       stratego:
         aliases: [backend]
 
+  pandemic:
+    # This release's inner nginx logs full URLs (including WS seat tokens).
+    # Don't inherit common-service's retained JSON log or its driver options.
+    restart: unless-stopped
+    logging:
+      driver: none
+    image: pandemic-frontend:60b0a45
+    build:
+      <<: *pandemic-build
+      dockerfile: docker/frontend.Dockerfile
+    container_name: pandemic
+    init: true
+    environment:
+      NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE: "1"
+    mem_limit: 96m
+    cpus: 0.5
+    networks:
+      - proxy
+      - pandemic
+    depends_on:
+      pandemic_server:
+        condition: service_healthy
+
+  pandemic_server:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: pandemic-server:60b0a45
+    build:
+      <<: *pandemic-build
+      dockerfile: docker/backend.Dockerfile
+    container_name: pandemic_server
+    init: true
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PANDEMIC_PORT: "8080"
+      PANDEMIC_CORS_ORIGIN: ""
+    mem_limit: 256m
+    cpus: 0.5
+    networks:
+      pandemic:
+        aliases: [backend]
+
   # admin.danteb.com:
   #   build:
   #     context: .
@@ -553,6 +606,11 @@ networks:
     internal: true
   skyjo:
   sorry:
+  pandemic:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.88/29
   stratego:
     internal: true
     ipam:

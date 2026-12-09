@@ -759,6 +759,16 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/mirklurk-map
+    - Pandemic:
+        icon: mdi-earth
+        href: https://pandemic.danteb.com
+        description: Cooperative Board Game
+        siteMonitor: https://pandemic.danteb.com
+        server: my-docker
+        container: pandemic
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/pandemic
     - Stratego:
         icon: mdi-chess-rook
         href: https://stratego.danteb.com
@@ -1094,6 +1104,14 @@
           url: http://homepage-inventory:8080/containers/slskd-netns-watcher
 
 - Website & Development Backends:
+    - Pandemic Server:
+        icon: docker.svg
+        description: Powers Pandemic - private friend rooms
+        server: my-docker
+        container: pandemic_server
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/pandemic_server
     - Stratego Server:
         icon: docker.svg
         description: Powers Stratego - private friend rooms
