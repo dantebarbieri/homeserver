@@ -3,7 +3,7 @@
 
 # Anchor the mapping, not the scalar: Dependabot rewrites literal image: lines.
 x-mirklurk-mariadb: &mirklurk-mariadb
-  image: mariadb:11.4.13@sha256:70cc072b29b4a89ae07abb2d4da2c64678a7f2dfe092751bb51c87d67dc1338b
+  image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 
 services:
   # Intentionally public, read-only installer downloads; no accounts or APIs.
