@@ -136,11 +136,18 @@ services:
       file: compose.common.yml
       service: common-service
     container_name: mirklurk-db
+    # 11.8 turns innodb_snapshot_isolation on, so a REPEATABLE READ write to a
+    # row changed since the snapshot fails with ERROR 1020. MediaWiki 1.43
+    # doesn't retry that, so keep the 11.4 behaviour.
+    command: ["--innodb-snapshot-isolation=OFF"]
     environment:
       MARIADB_DATABASE: mirklurk
       MARIADB_USER: mirklurk
       MARIADB_PASSWORD_FILE: /run/secrets/MIRKLURK_DB_PASSWORD
       MARIADB_ROOT_PASSWORD_FILE: /run/secrets/MIRKLURK_DB_ROOT_PASSWORD
+      # Upgrade the system tables after a series change, backing them up
+      # first. Without this the entrypoint skips mariadb-upgrade.
+      MARIADB_AUTO_UPGRADE: "1"
       TZ: ${TZ}
     secrets:
       - MIRKLURK_DB_PASSWORD
