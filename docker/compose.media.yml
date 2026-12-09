@@ -359,7 +359,7 @@ services:
       service: gpu-service
     container_name: storyteller
     # cuda-12.9.0 is upstream's recommendation for CUDA 13.0.x drivers.
-    image: registry.gitlab.com/storyteller-platform/storyteller:latest-cuda-12.9.0
+    image: registry.gitlab.com/storyteller-platform/storyteller:latest-cuda-13.1.0
     restart: unless-stopped
     # Do not set user: — the entrypoint drops to PUID/PGID itself.
     environment:
