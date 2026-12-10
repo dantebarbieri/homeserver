@@ -46,7 +46,8 @@ boundary without requiring Windows symlink privileges or a synchronization
 service.
 
 Provider credentials, model selection, web search, helper question permissions,
-launch services and session/history stores are unchanged. Mirklurk's Windows
+and launch services are unchanged. Conversation contents are retained; the
+later disposable-chat cleanup below uses native archival. Mirklurk's Windows
 workflow remains on TOTORO. See the [harness inventory, discovery checks and
 limits](../docs/AGENT-HARNESSES.md), including Claude's nested-start import
 approval and the separate Windows Claude authentication issue.
@@ -74,15 +75,33 @@ Native managed worktrees retain their default location under
 
 Dante confirmed **New worktree** as the Windows desktop's default environment.
 That preference is client-local. The native iPhone 1.0.2 settings shown in his
-screenshots have no equivalent default: start an isolated task on desktop,
-then continue that same shared session on the phone. Phone settings and
-existing session locations are unchanged. See the [normal Git workflow and
+screenshots have no equivalent default. Dante also wants to start tasks from
+the phone, not only resume desktop sessions. Native OpenCode-only guidance now
+lives at `~/.config/opencode/AGENTS.md`: an editing task in a canonical Git
+checkout fetches, creates a native worktree, moves its own session at a safe
+boundary, and branches from the freshly fetched remote default before editing.
+Read-only questions can stay put; dirty/busy canonical checkouts and existing
+task worktrees must not be pulled/reset. Cleanup is offered, not forced.
+The shared personal Python guidance and repository instructions are unchanged.
+Phone settings and pre-existing user session locations were not changed.
+See the [normal Git workflow and
 verification](../docs/AGENT-HARNESSES.md#no-face-projects-and-native-worktrees).
 
 **Undo:** restore the desktop's default environment to **Last used per project**
 in its native Preferences UI if desired. The clone was not relocated, and
-there is no new background service to remove. A disposable validation worktree
-was created and removed through OpenCode's native API, without a model call.
+there is no new background service to remove. The phone-rule manifest is in
+`~/.agent-harness-backups/20261210-phone-workflow/`; its native `AGENTS.md` was
+new, so remove only that file if its installed hash still matches. One bounded
+agent check verified the phone-started editing flow; all check worktrees and
+branches were removed and their sessions archived.
+
+**Project cleanup:** keep `homeserver` and the `dantebarbieri` home project for
+repo work and general chats respectively. Seven fixture chats were archived,
+and `/private/tmp/opencode-client-check.NMpWvo` (two clean stub repos and the
+report Dante explicitly chose to delete) was removed. Server records await
+OpenCode's native missing-directory sweep; desktop **Close** is separate,
+client-local hiding. Native iPhone manual hiding remains unverified. Keep the
+real OpenCode configuration, private backups and OS temporary root intact.
 
 ## The machine and how to reach it
 

@@ -85,6 +85,11 @@ from the cross-platform preference for `uv`. It does not rewrite documented
 system/service Python commands on managed hosts. These are local files, not
 tracked personal settings or an automatic cross-host sync.
 
+No-Face also has native `~/.config/opencode/AGENTS.md` for the
+[phone-started editing workflow](#phone-started-editing-tasks) below. It is
+OpenCode-only: do not copy its native tool instructions into the shared
+Python guidance or the repository's `AGENTS.md`, which other harnesses read.
+
 ## No-Face projects and native worktrees
 
 The canonical homeserver clone is `/Users/dantebarbieri/src/homeserver`.
@@ -120,10 +125,49 @@ server's starting directory, `/Users/dantebarbieri`; Recent Project is not a
 guarantee of an isolated checkout. **Open at Launch > Last Session** controls
 which screen opens, not where new work runs. No iPhone setting was changed.
 
-For now, create a new coding task on desktop with **homeserver**, **New worktree**
-and the intended base ref selected, then reopen that same shared session on the
-phone. Do not assume the desktop preference applies to sessions newly created
-by the native iPhone app. Recheck its capabilities after a client update.
+Desktop-created worktree sessions can still be continued on the phone.
+Phone-started tasks are also supported through the agent-facing rule below,
+without pretending that the native iPhone app inherits the desktop preference.
+Recheck the client's own worktree controls after an update.
+
+### Phone-started editing tasks
+
+Keep both **homeserver** for repository work and **dantebarbieri** (the home
+directory) for general chats. On the phone, select **homeserver** before
+starting a coding session; Default Directory otherwise starts in the home
+directory, not the repository.
+
+No-Face's native OpenCode `AGENTS.md` tells the agent to leave read-only questions
+where they are. Before editing in a Git project's canonical checkout it must:
+
+1. Inspect status and project/worktree metadata, fetch `origin`, and discover
+   the remote default branch without pulling/resetting a dirty or busy checkout.
+2. Create a native worktree and move this same session into it. In Code Mode,
+   the verified tools are `tools.opencode.worktree_create` and
+   `tools.opencode.session.move`. The move ends that tool call; a later call
+   confirms the new directory before doing destination-dependent work.
+3. In the clean new worktree, use
+   `git switch --no-track -c <topic> origin/<default>` before editing. The agent
+   tool accepts a name, not a base ref, so creation alone still uses the source
+   `HEAD`. An explicit user-selected base takes precedence.
+
+Failure to fetch, resolve the default branch, create/move, or obtain a clean
+new checkout is a stop-and-ask condition, not permission to edit the canonical
+checkout. Existing task worktrees keep their branches and changes. At completion
+or after merging, the agent offers non-forced removal of a clean, unused
+worktree and session archival, waits for approval, and preserves unpushed work.
+This is agent guidance, not a filesystem sandbox or a new automatic sync job.
+
+One bounded default-model check started a fresh session in the canonical
+homeserver checkout. Its recorded calls fetched `origin`, discovered `main`,
+created `phone-flow-probe`, moved the session at a separate location-change
+boundary, confirmed `pwd`, and created a branch from `origin/main` before
+writing/verifying/removing the probe file. The canonical working files and HEAD
+remained unchanged. The final `--no-track` refinement was checked directly with
+Git; fresh native contexts loaded it and the shared Python guidance once each.
+The test worktree and both test branches were removed, and validation sessions
+archived. This tested the server-side phone-start condition, not a tap sequence
+on the physical iPhone.
 
 ### Normal Git workflow
 
@@ -148,12 +192,40 @@ initially creates a detached checkout: check the task's branch before committing
 or pushing, and create a feature branch if it is still detached. Isolation and
 a named branch are separate things.
 
-Verification used the native worktree API to create one disposable checkout at
-the freshly updated HEAD, create a zero-cost session associated with it, archive
-that session, and remove only that clean worktree through the native API
+The initial, separate API smoke check created one disposable checkout at
+the freshly updated HEAD, created a zero-cost session associated with it,
+archived that session, and removed only that clean worktree through the native API
 (`force: false`). The final Git and OpenCode inventories contain only the
-canonical clone. No model call, service restart, existing-session move, custom
-worktree directory, or direct app-database edit was needed.
+canonical clone. That API-only check used no model. Neither check required a
+service restart, moving any pre-existing user session, a custom worktree
+directory, or a direct app-database edit.
+
+### Cleaning temporary projects
+
+Seven idle test chats from `opencode-client-check.NMpWvo` were archived through
+the native API, not deleted. After checking both stub repositories were clean
+and contained only their committed README files, the exact disposable folder
+`/private/tmp/opencode-client-check.NMpWvo` was removed with `repo-a` and
+`repo-b`. Dante explicitly chose to delete its `capability-comparison.md`
+report too. The home and homeserver projects and general conversations remain.
+
+Do not delete `~/.config/opencode`, private harness backups, or the macOS
+per-user `.../T` temporary root just to remove a project row. Those are real
+configuration/system directories, not disposable clone folders.
+
+In desktop 2.5.1, **Home > project More options (...) > Close** closes that
+project's tabs and hides it from that client's used projects until opened again.
+It does not delete the server project or its files, and does not change the
+phone's project list. Native iPhone manual project-hiding controls have not
+been verified; do not transpose the desktop action onto iOS.
+
+The supported server project API lists/updates projects but exposes no manual
+delete/archive action. Its own hourly sweep archives projects whose known
+directories are all gone, after at least an hour of inactivity; a later sweep
+may therefore be needed. Missing test-project rows were still present at the
+final immediate check. Refresh the clients' project lists after that sweep;
+do not restart the server or edit its database to force it. Configuration and
+system-temp projects whose directories still exist will not be swept.
 
 ## Audit inventory (2026-12-10)
 
@@ -241,6 +313,14 @@ OpenCode JSON and retain all newer fields, especially a user-added Browse MCP
 entry. Restore the full JSON only if it still exactly matches the installed
 hash. Restore original modes/ACLs; do not delete whole harness directories.
 
+The later OpenCode-only phone rule has its own private manifest under
+`~/.agent-harness-backups/20261210-phone-workflow/` on No-Face (directory 0700,
+files 0600). The native `~/.config/opencode/AGENTS.md` did not exist beforehand.
+To undo it, remove only that file after comparing its current hash with the
+manifest's installed hash; preserve concurrent edits. No provider settings,
+authentication data or shared personal instructions changed for this rule.
+Archived chats remain recoverable through the normal client history.
+
 No service restart was used. Fresh contexts see the files; active conversations
 retain their normal client-specific reload/compaction behavior. Do not run
 `opencode reload` or restart the shared server just for verification: reloading
@@ -255,7 +335,10 @@ can cancel pending forms and permissions in other sessions.
 - OpenCode 2.5.1 sources: [client settings](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/app/src/settings/model.tsx),
   [local persistence](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/app/src/runtime/persistence/storage.ts),
   [new-session selection](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/app/src/new-session/workspace/controller.ts),
-  [Git worktree creation](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/git.ts#L1399-L1417)
+  [Git worktree creation](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/git.ts#L1399-L1417),
+  [agent worktree/move tools](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/tool/plugin/opencode.ts),
+  [client-only Close](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/app/src/shell/tabs/project-sessions.ts),
+  [missing-project sweep](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/project.ts#L484-L558)
 - [Copilot CLI instructions/import boundaries](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions),
   [skills](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills)
 - [Claude memory/imports](https://code.claude.com/docs/en/memory),
