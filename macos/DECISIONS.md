@@ -270,8 +270,10 @@ for [letting two helpers ask questions](#helper-questions).
 
 - Both official apps connect by address to **`http://no-face.home.arpa:49374`**.
   Home DNS returns the Studio's Ethernet address `192.168.50.80`; tailnet split
-  DNS returns `100.94.21.37` for the same name. Tailscale is needed away from
-  home unless another private route reaches the Studio. The old `.140` is not
+  DNS returns `100.94.21.37` for the same name via the Studio's
+  [tailnet DNS override](#tailnet-lan-admin-routes-and-wake), not a route to
+  `.80`. Tailscale is needed away from home unless another trusted private
+  route reaches the Studio. The old `.140` is not
   this Mac. Both private IPv4 addresses returned 401 without authentication
   and 200 with it. Dante confirmed continuing the same Copilot chat from both
   apps. Use a Mac project path (e.g. `~/src/homeserver`), not a Windows path.
@@ -292,6 +294,14 @@ for [letting two helpers ask questions](#helper-questions).
   *Dante chose native HTTP on the trusted home LAN*: traffic there, including
   reusable credentials, is not encrypted. Tailscale encrypts the VPN leg.
   A paired client can act as Dante; pair only devices he controls.
+  **Away from home, connect Tailscale before opening the paired app.** HTTP
+  doesn't authenticate the server: on unfamiliar Wi-Fi with the VPN off,
+  that network can answer `home.arpa` itself and receive the client's reusable
+  credential. This profile does **not** fail closed. Keep Tailscale connected
+  while using it; [iOS VPN On Demand](https://tailscale.com/kb/1291/ios-vpn-on-demand)
+  can help reconnect, but isn't server authentication. Use certificate-validated
+  HTTPS instead if the client must be safe to reconnect on untrusted Wi-Fi
+  without a working VPN.
 - The verified arm64 binary lives at `~/.opencode/bin/opencode`.
   `~/.config/opencode/opencode.json` sets `"update": "disable"`; upgrade the
   pin manually when no task is running. The CLI-generated server password is
@@ -448,10 +458,15 @@ No-Face recovery routes.
   - `192.168.50.50/32`: the server's BMC (approved 2026-11-21);
   - `192.168.50.1/32`: the ASUS router's web UI;
   - `192.168.100.1/32`: the ARRIS SURFboard S33 cable modem's web UI.
-- The admin console's split DNS sends `home.arpa` to No-Face, which resolves
-  it with its own resolvers: calcifer's AdGuard, then `1.1.1.1` (which can't
-  answer `home.arpa`). `router.home.arpa` therefore only works remotely while
-  calcifer is up; the README gives the numeric fallback.
+- The tailnet's restricted nameserver for `home.arpa` is `100.94.21.37`.
+  On No-Face, `/Library/LaunchDaemons/com.danteb.tailnet-dns.plist` runs
+  Homebrew `dnsmasq` with `--conf-file=/etc/tailnet-dns.conf`. It binds to
+  the tailnet IP, serves `home.arpa` locally (`local=/home.arpa/`, `no-resolv`)
+  and does not forward these queries to AdGuard. Restore
+  `host-record=no-face.home.arpa,ai-studio.home.arpa,100.94.21.37` there for
+  the OpenCode name. `router.home.arpa` is also a static record (`192.168.50.1`).
+  Check from a tailnet client with `nslookup no-face.home.arpa 100.94.21.37`;
+  it should return `100.94.21.37`, not the home LAN's `.80`.
 - No NAT, IP forwarding or pf rules are needed: on macOS `tailscaled` serves
   subnet routes through its userspace network stack, so the targets see
   ordinary connections from `192.168.50.80`. Verified from DANTE-PC: its route
