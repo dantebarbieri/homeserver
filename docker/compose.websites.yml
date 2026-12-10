@@ -540,8 +540,13 @@ services:
       ACCOUNTS_CREDENTIAL_FILE: /run/secrets/pandemic_accounts_credential
       # PANDEMIC_RATED_ROOMS stays unset until rated play is announced.
     volumes:
-      # deploy-games.sh chowns a new volume to 65534 before first start.
-      - pandemic-state:/data
+      # deploy-games.sh chowns a new volume to 65534 before first start;
+      # nocopy stops Docker resetting it to the image's root-owned /data.
+      - type: volume
+        source: pandemic-state
+        target: /data
+        volume:
+          nocopy: true
       - ${DATA}/accounts/secrets/pandemic_accounts_credential:/run/secrets/pandemic_accounts_credential:ro
     mem_limit: 256m
     cpus: 0.5
@@ -661,7 +666,7 @@ services:
       ACCOUNTS_RULES_VERSION_PANDEMIC: "2"
       ACCOUNTS_ENGINE_BUILD_SORRY: sorry-server/0.1.0
       ACCOUNTS_RULES_VERSION_SORRY: "2"
-      ACCOUNTS_ENGINE_BUILD_SKYJO: e9c9cb9446a7414218092951d84bb24767625749
+      ACCOUNTS_ENGINE_BUILD_SKYJO: 3e95573cd44f11bf08f6d6c965f8a223410d98fb
       ACCOUNTS_RULES_VERSION_SKYJO: "2"
       RUST_LOG: info
     volumes:
@@ -684,6 +689,8 @@ services:
     networks:
       accounts_proxy:
         aliases: [accounts]
+        # Fixed so it never takes NPM's reserved .122.
+        ipv4_address: 10.253.240.123
       accounts_internal:
         ipv4_address: 10.253.240.106
         aliases: [accounts-internal]

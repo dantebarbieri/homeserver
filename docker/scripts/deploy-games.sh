@@ -278,6 +278,8 @@ deploy_game() {
     fi
 
     log "$GAME: deploying $REF"
+    # Before the gates, so their mounts don't create an unlabelled volume.
+    ensure_volume || return 1
     accepting_new off || { [ "$bootstrap" = yes ] || return 1; }
     local quiesced=no
     # From here on, a failure before promotion lifts the drain and the pause.
@@ -300,7 +302,6 @@ deploy_game() {
 
     if [ "$bootstrap" = no ]; then retag live prev || abort || return 1; fi
     retag candidate live || abort || return 1
-    ensure_volume || abort || return 1
     if start_pair; then
         log "$GAME: live at $REF"
         accepting_new on || return 1
