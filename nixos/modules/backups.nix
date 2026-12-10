@@ -136,7 +136,7 @@ in
               apk add -q --no-cache sqlite >/dev/null
               out=$(mktemp -d)
               cd "$STATE_DIR"
-              # Keeps a new, still empty volume above dump()'s size check.
+              # Keeps a new, still empty volume above the dump size check.
               printf "%s\n%s\n" "$HOSTNAME" "$(date -u)" >"$out/.backup-info"
               find . -type f ! -name "*-wal" ! -name "*-shm" ! -name "*-journal" |
                 while IFS= read -r f; do
