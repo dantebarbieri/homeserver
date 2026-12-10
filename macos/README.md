@@ -16,6 +16,14 @@ See [speech setup](ai/README.md), [model comparisons and limitations](ai/SPEECH.
 [intents and decisions](DECISIONS.md): it records what Dante wants, which
 pieces an agent chose, and how to remove each piece.
 
+For coding from TOTORO or iPhone, select No-Face at
+`http://no-face.home.arpa:49374` in both OpenCode apps. Use the same Mac
+project in both; they share one server, not two local histories. Away from
+the trusted home LAN, connect Tailscale before opening the paired app: HTTP
+does not verify who answered that name. See
+[shared OpenCode sessions](DECISIONS.md#shared-opencode-sessions) for
+per-device pairing, private-network requirements and removal.
+
 ## Identities and private transport
 
 | Component | Identity / boundary |
