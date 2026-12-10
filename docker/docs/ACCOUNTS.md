@@ -118,13 +118,16 @@ In order:
    `VITE_ACCOUNTS_URL=https://accounts.danteb.com` into the frontend). Commit,
    pull, then `docker compose up -d --no-deps skyjo_server` and
    `bash scripts/deploy-games.sh skyjo`.
-4. Run Skyjo's legacy sync (it pages `/internal/v1/legacy/skyjo/map` with its
-   credential) per the Skyjo README, then `scripts/accounts-seed.sh skyjo`.
+4. Run Skyjo's legacy sync once now (`bash scripts/skyjo-legacy-sync.sh`; it
+   pages `/internal/v1/legacy/skyjo/map` with Skyjo's credential), then
+   `scripts/accounts-seed.sh skyjo`. From then on the NixOS
+   `skyjo-legacy-sync` timer reruns it hourly as users claim their accounts;
+   it does nothing while `SKYJO_ACCOUNTS=0`. A mapping conflict exits 1 and
+   alerts through ntfy.
 
 ## Checks
 
 ```sh
-curl -fsS https://accounts.danteb.com/v1/health
 curl -fsS https://accounts.danteb.com/v1/ready
 docker exec accounts accounts-admin sync-games   # re-reads games.json
 ```
