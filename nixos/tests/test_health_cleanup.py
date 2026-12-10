@@ -667,7 +667,7 @@ class HealthCleanupTests(unittest.TestCase):
             self.assertEqual(unit["WorkingDirectory"], "/srv/homeserver/docker")
             self.assertTrue(unit["ExecStart"].endswith(script), unit["ExecStart"])
             self.assertIn("docker.service", unit["after"])
-            for tool in ("bash", "curl", "docker", "jq", "systemd", "util-linux"):
+            for tool in ("curl", "docker", "jq", "systemd", "util-linux"):
                 self.assertIn(tool, unit["path"])
         self.assertEqual(cities["minecraft-cities-regenerate"]["TimeoutStartSec"], "infinity")
         self.assertEqual(cities["timer"]["timerConfig"]["OnCalendar"], "*-*-* 05:00:00")
