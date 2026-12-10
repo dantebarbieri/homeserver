@@ -2,6 +2,7 @@
 { config, lib, pkgs, ... }:
 
 let
+  inherit (import ../lib/shared.nix { inherit config pkgs; }) rebootNeeded;
   jobs = [
     "postgres-backup"
     "rclone-offsite-daily"
@@ -25,7 +26,7 @@ let
   });
   command = pkgs.writeShellApplication {
     name = "safe-reboot";
-    runtimeInputs = [ pkgs.systemd pkgs.docker ];
+    runtimeInputs = [ pkgs.systemd pkgs.docker rebootNeeded ];
     text = ''
       exec ${pkgs.python3}/bin/python3 ${../safe-reboot.py} ${jobConfig} "$@"
     '';

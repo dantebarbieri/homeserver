@@ -190,6 +190,21 @@ def check(services):
     return 1 if waiting or refused else 0
 
 
+def reboot_needed():
+    """Run the shared read-only check; return (exit code, output). Never raises."""
+    try:
+        result = run("reboot-needed", check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 2, f"reboot-needed: cannot determine reboot need: {error}"
+    return result.returncode, (result.stdout + result.stderr).strip()
+
+
+def print_reboot_needed():
+    # Informational only: the caller's exit code keeps its own meaning.
+    print("\nIs a reboot needed? (reboot-needed)", flush=True)
+    print(reboot_needed()[1], flush=True)
+
+
 def pause_timers(timers):
     # Persist the original active set before any stop, including partial failures.
     active = []
@@ -293,24 +308,33 @@ def main(argv=None):
     parser.add_argument("config", help=argparse.SUPPRESS)
     modes = parser.add_mutually_exclusive_group()
     for mode, help_text in (
+        ("needed", "no sudo needed: report whether installed updates need a reboot "
+                   "(exit 0 = no, 1 = yes, 2 = unknown); changes nothing"),
         ("check", "dry run: show blockers, including logind shutdown inhibitors, without queuing a reboot"),
-        ("status", "show the queued reboot's status and recent journal"),
+        ("status", "show the queued reboot's status and recent journal, and whether a reboot is needed"),
         ("cancel", "cancel before shutdown begins and restore paused timers"),
         ("worker", argparse.SUPPRESS),
         ("cleanup", argparse.SUPPRESS),
     ):
         modes.add_argument(f"--{mode}", action="store_true", help=help_text)
     args = parser.parse_args(argv)
+    if args.needed:
+        code, output = reboot_needed()
+        print(output, file=sys.stdout if code in (0, 1) else sys.stderr, flush=True)
+        return code
     if os.geteuid() != 0:
         raise RebootError("Run this command with sudo")
     if (args.worker or args.cleanup) and not os.environ.get("INVOCATION_ID"):
         raise RebootError("Internal modes may only be run by systemd")
     config = json.loads(Path(args.config).read_text())
     if args.check:
-        return check(config["services"])
+        status = check(config["services"])
+        print_reboot_needed()
+        return status
     if args.status:
         result = run("systemctl", "--no-pager", "--full", "status", UNIT, check=False)
         print(result.stdout + result.stderr, end="")
+        print_reboot_needed()
         return result.returncode
     if args.cancel:
         cancel()

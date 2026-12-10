@@ -5,13 +5,10 @@
 
 let
   inherit (import ../lib/shared.nix { inherit config pkgs; })
-    ntfyNotify;
+    ntfyNotify rebootNeeded;
   # The upgrade stages something almost every night, so stay quiet for this
   # long after a reboot instead of nagging about every generation.
   staleDays = 7;
-  rebootNeeded = pkgs.writeShellScriptBin "reboot-needed" ''
-    exec ${pkgs.python3}/bin/python3 ${../reboot-needed.py} "$@"
-  '';
 in
 {
   environment.systemPackages = [ rebootNeeded ];
