@@ -53,7 +53,8 @@ The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` b
 
 Some Docker Compose services build from repos outside this monorepo. Their paths are configured via environment variables in `.env` (see `docker/sample.env`):
 - `${TRAVEL_PLANNER_PATH}` — SvelteKit travel planning app (`compose.websites.yml`)
-- `${SKYJO_PATH}` — Rust WASM + React card game (`compose.websites.yml`)
+
+The web games (Pandemic, Stratego, Sorry, Skyjo) and the shared accounts service build straight from their GitHub repositories at commits pinned in `docker/games.lock.env` (games) and `compose.websites.yml` (accounts). `docker/scripts/deploy-games.sh` builds and promotes the games through drain/quiesce/check-compat gates, keeping `:prev` for rollback; see `docker/docs/GAMES-DEPLOY.md` and `docker/docs/ACCOUNTS.md`.
 
 ## Docker Compose (`docker/`)
 
@@ -82,7 +83,7 @@ Some Docker Compose services build from repos outside this monorepo. Their paths
 | `compose.searxng.yml` | searxng, redis (valkey) |
 | `compose.starr.yml` | radarr, radarr-maint, sonarr, sonarr-maint, lidarr, lidarr-maint, bazarr, prowlarr, seerr, aurral, soularr, soularr-fallback, tdarr, recyclarr |
 | `compose.utilities.yml` | vaultwarden, syncthing, ntfy, adguardhome, it-tools, code-server, convertx, snapotter, stirling-pdf, changedetection-io, sockpuppetbrowser |
-| `compose.websites.yml` | travel-planner, vacation-planner, skyjo, skyjo_server, skyjo_postgres |
+| `compose.websites.yml` | travel-planner, vacation-planner, skyjo, skyjo_server, skyjo_postgres, sorry, sorry_server, pandemic, pandemic_server, stratego, stratego_server, accounts, accounts_postgres |
 
 ### Networking Patterns
 

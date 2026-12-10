@@ -11,19 +11,20 @@ valid wildcard certificate does not mean either game is deployed.
 
 Like Sorry and Skyjo, the frontend belongs on `proxy` and its own game
 network; only the frontend reaches the single room backend. Publish no host
-ports. These are intentionally public, accountless friend-room games; no
-Authelia, accounts database, public matchmaking or ratings. A backend restart
-loses its in-memory rooms. Reconnecting a client to the same running backend
-is **not** persistence across a restart. Normal nightly updates remain enabled;
-losing rooms on an application/server restart is accepted. An ordinary player
-disconnect must still allow reconnection to the retained seat.
+ports. These are public friend-room games without Authelia. Optional sign-in,
+matchmaking and ratings come from the shared accounts service
+([ACCOUNTS.md](ACCOUNTS.md)); each backend joins `accounts_internal` and keeps
+its rooms in a named state volume, so a gated deploy (quiesce, then restart)
+does not lose them. An ordinary player disconnect must still allow
+reconnection to the retained seat.
 
 Both games require a pair of source-pinned images. The WebSocket query
 carries the seat credential, so NPM disables both access and error logging
 for `/api/`. It sets `no-store` there, not on static assets.
 
 Pandemic builds `docker/frontend.Dockerfile` and `docker/backend.Dockerfile`
-from the same full `pandemic-game` commit in `compose.websites.yml`. NPM
+from the same full `pandemic-game` commit in `games.lock.env`
+([GAMES-DEPLOY.md](GAMES-DEPLOY.md)). NPM
 forwards to `pandemic:80`; its nginx resolves `backend:8080` **at startup**,
 so recreate the frontend after replacing the backend. The baked checks use
 IPv4 HTTP `/` and TCP 8080; also require the end-to-end `/api/health` to say
@@ -32,8 +33,7 @@ URLs, so frontend Docker log retention remains disabled to keep WebSocket
 seat tokens out of stored logs.
 
 Stratego builds `docker/frontend.Dockerfile` and `docker/backend.Dockerfile`
-from the same full `field-tactics-game` commit in `compose.websites.yml`.
-Keep both image tags and source/revision labels in sync. NPM forwards to
+from the same full `field-tactics-game` commit in `games.lock.env`. NPM forwards to
 `stratego:80`; nginx resolves `backend:8080` per request on the isolated
 `stratego` bridge. The images check `/healthz` and `/api/health`, respectively;
 the distroless backend bundles `/busybox` for its HTTP health check.
@@ -57,9 +57,9 @@ DS Field Tactics and Classic Stratego remain distinct game choices; the
    check and the 04:00 updater. If a revision, mount or route conflicts, stop;
    never reset the shared checkout. Verify each new private subnet against
    Docker IPAM and host routes: the automatic IPv4 pools are exhausted.
-3. Use the main Compose entry point from `/srv/homeserver/docker`. Build or
-   pull only this game's pair; start the backend, then the frontend, using
-   named services with `up -d --no-deps`. Check actual health and the API
+3. Use the main Compose entry point from `/srv/homeserver/docker`. Pin the
+   commit in `games.lock.env` and run `bash scripts/deploy-games.sh GAME`,
+   which builds the pair and starts the backend, then the frontend. Check actual health and the API
    *through the frontend* before creating a public route. No wiki, database,
    whole-stack or NPM container restart is part of this operation. Do not
    inspect `.env`, expanded Compose or container environments.

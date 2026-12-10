@@ -5,8 +5,10 @@
 # Alpine container as root), not sudo. docs/ACCOUNTS.md.
 #
 #   scripts/accounts-secrets.sh init        create missing secrets, fix perms
-#   scripts/accounts-secrets.sh fix-perms   only fix ownership/modes (after
-#                                           dropping OAuth files into oauth/)
+#   scripts/accounts-secrets.sh fix-perms   only fix ownership/modes
+#   scripts/accounts-secrets.sh oauth discord|github|google
+#                                           store an OAuth app's client ID and
+#                                           secret (prompted, or two stdin lines)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -17,7 +19,30 @@ DIR="$DATA/accounts/secrets"
 case "${1:-}" in
     init) mode=init ;;
     fix-perms) mode=fix ;;
-    *) echo "usage: $0 init|fix-perms" >&2; exit 64 ;;
+    oauth)
+        mode=fix
+        provider=${2:-}
+        case "$provider" in discord|github|google) ;; *) echo "usage: $0 oauth discord|github|google" >&2; exit 64 ;; esac
+        [ -d "$DIR" ] || { echo "run $0 init first" >&2; exit 1; }
+        if [ -t 0 ]; then
+            read -rp "$provider client ID: " id
+            read -rsp "$provider client secret: " secret
+            echo
+        else
+            IFS= read -r id
+            IFS= read -r secret
+        fi
+        [ -n "$id" ] && [ -n "$secret" ] || { echo "both values are required" >&2; exit 1; }
+        printf '%s\n%s\n' "$id" "$secret" | docker run --rm -i -e P="$provider" -v "$DIR:/s" alpine:3 sh -eu -c '
+            umask 077
+            mkdir -p /s/oauth
+            IFS= read -r id
+            IFS= read -r secret
+            printf %s "$id" >"/s/oauth/${P}_client_id"
+            printf %s "$secret" >"/s/oauth/${P}_client_secret"'
+        unset id secret
+        echo "stored $provider credentials; restart accounts to enable it: docker restart accounts" ;;
+    *) echo "usage: $0 init|fix-perms|oauth PROVIDER" >&2; exit 64 ;;
 esac
 
 # uid that reads each game's credential (the accounts service reads them all
