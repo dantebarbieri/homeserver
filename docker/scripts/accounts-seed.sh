@@ -26,7 +26,7 @@ status=0
 for game in "${games[@]}"; do
     case "$game" in
         pandemic) repo=pandemic-game ref=$PANDEMIC_REF cal=calibration/pandemic-coop.json ;;
-        stratego) repo=field-tactics-game ref=$STRATEGO_REF cal=calibration/stratego-1v1.json ;;
+        stratego) repo=field-tactics-game ref=$STRATEGO_REF cal="calibration/stratego-1v1.json calibration/fieldtactics-1v1.json" ;;
         sorry) repo=sorry-game ref=$SORRY_REF cal=calibration.json ;;
         skyjo) repo=skyjo ref=$SKYJO_REF cal=skyjo ;;
         *) echo "unknown game: $game" >&2; exit 64 ;;
@@ -47,7 +47,10 @@ for game in "${games[@]}"; do
                 echo "skyjo: restamp failed" >&2
                 status=1
             fi ;;
-        *) raw "$repo" "$ref" "$cal" | admin_with_file "$game-calibration.json" calibration import || status=1 ;;
+        *)
+            for f in $cal; do
+                raw "$repo" "$ref" "$f" | admin_with_file "$game-${f##*/}" calibration import || status=1
+            done ;;
     esac
 done
 exit "$status"
