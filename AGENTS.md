@@ -34,7 +34,7 @@ The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` b
 
 - **Server IP**: `192.168.50.100` (IPv4), `2603:8080:1e00:1c97:9e6b:ff:fe45:2bc2` (IPv6 GUA)
 - **Network**: `bond0` (active-backup) — `enp66s0f0` + `enp66s0f1`, MAC pinned to `enp66s0f1`
-- **Monorepo clone**: `/srv/homeserver` (pulled by systemd timer)
+- **Monorepo clone**: `/srv/homeserver` (pulled by systemd timer with its own root deploy key). Its `origin` is SSH, so a non-interactive `ssh calcifer 'git pull'` without Dante's agent fails with `Permission denied (publickey)`. The repo is public: agents can pull with `git pull --ff-only https://github.com/dantebarbieri/homeserver.git main` instead. Don't change the remote.
 - **Docker data**: `/srv/docker/data` (persistent service configs)
 - **Backward-compat symlink**: `/srv/docker/compose` → `/srv/homeserver/docker`
 - **Bulk storage**: `/data` (RAID6 mount, referenced as `${RAID}`)
