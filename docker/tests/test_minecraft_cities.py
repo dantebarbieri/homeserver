@@ -31,10 +31,14 @@ class CitiesConfigTests(unittest.TestCase):
 
     def test_server_mounts_cities_and_writable_commands(self):
         env = SERVICE["environment"]
-        self.assertEqual(env["TYPE"], "PAPER")
+        self.assertEqual(SERVICE["image"], "homeserver-cities:local")
+        self.assertEqual(SERVICE["build"], {"context": "./dockerfiles/cities", "no_cache": True})
+        # The image sets the type, version and plugins.
+        self.assertFalse({"TYPE", "VERSION", "MODRINTH_PROJECTS"} & set(env))
         self.assertEqual(env["MODE"], "creative")
         self.assertIs(env["ENABLE_WHITELIST"], True)
         self.assertIn("./minecraft-cities:/cities:ro", SERVICE["volumes"])
+        self.assertIn("minecraft-portal-feed:/portal", SERVICE["volumes"])
         # Bukkit rewrites commands.yml on start, so install-worlds.sh writes it into /data.
         self.assertFalse(any(v.endswith("/commands.yml:ro") for v in SERVICE["volumes"]))
 

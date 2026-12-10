@@ -213,22 +213,17 @@ vanilla Hardcore on December 3, 2026, on a fresh volume. Settings:
 - New worlds start in Austin, Texas on the BuildTheEarth (`bte-dymaxion-v1`)
   projection; `/earth goto` is open to everyone on the whitelist. See
   `docker/minecraft-earth/`.
-- Minecraft 1.21.1 and NeoForge, both pinned by the release `.mrpack` in
-  `MODRINTH_MODPACK`. Its client-only mods (Sodium, Iris, Photon shaders) are
-  skipped on the server.
+- Minecraft 1.21.1 and NeoForge, both set by the Earth Platform release the image
+  bakes in (see [Updating](#updating)). Its client-only mods (Sodium, Iris, Photon
+  shaders) are skipped on the server.
 
 ### Client
 
-Use the same release on the client: import
-`earth-platform-neoforge-combined-<N>.mrpack` from the matching
-[GitHub release](https://github.com/pirut/earth-platform/releases) into Prism
-Launcher or the Modrinth App, set the instance's memory to 6 GB, then join
-`earth.danteb.com`. Shaders are optional for joining; the Earth Platform version must
-match the server. The vanilla, Matcha and Cities clients cannot join.
-
-GitHub releases can be replaced, so check the download: `combined-90`'s NeoForge
-`.mrpack` (Minecraft 1.21.1, NeoForge 21.1.259) has SHA-256
-`92c6b1d4270a66c62eb1ac239c214ef70f5a395dbd6cbf11e7d6aa89b345d56b`.
+Download the pack from `earth.danteb.com`: it is the release the server runs, plus
+the server entry and any add-ons picked there. Import it into Prism Launcher, set
+the instance's memory to 6 GB, then join `earth.danteb.com`. Shaders are optional
+for joining; the Earth Platform version must match the server, so download the pack
+again after an update. The vanilla, Matcha and Cities clients cannot join.
 
 ### Resources
 
@@ -248,12 +243,22 @@ minecraft-server` after real sessions before changing them.
 
 ### Updating
 
-Bump the release tag in `MODRINTH_MODPACK` and have clients import the same
-release. itzg replaces the mod and loader on the next start. The release
-`combined-89` and earlier lack the fix for terrain left unloaded after a quick
-return teleport (upstream `36df20e9`); use `combined-90` or newer.
+Earth updates itself through the 04:00 server updater. `homeserver-earth:local`
+builds from `dockerfiles/earth/` with `build.no_cache`, so each nightly build asks
+GitHub for the newest [Earth Platform release](https://github.com/pirut/earth-platform/releases)
+(`combined-<N>`, NeoForge) that is at least two days old, since fixes often follow
+within a day. `combined-89` and earlier are never used: they lack the fix for
+terrain left unloaded after a quick return teleport (upstream `36df20e9`).
+The `.mrpack` is checked against GitHub's SHA-256 digest and baked into the image;
+a download failure or mismatch fails the build, and the updater keeps the running
+container. At start, itzg installs the pack's loader and mods (a new release name
+reinstalls them), and the pack is published to the `minecraft-portal-feed` volume
+for `earth.danteb.com`. `/data/.earth-release.json` records the installed release;
+an older one is refused. Read it with
+`docker compose exec minecraft-server cat /data/.earth-release.json`.
 
-Stop the server and copy the world before a mod update:
+Players must download the new pack after an update. To copy the world first,
+for example before a release that changes the Minecraft version:
 
 ```bash
 z /srv/homeserver/docker
@@ -321,9 +326,9 @@ real elevation, and every world's map items (street signs, info boards).
 
 ### Generating and installing worlds
 
-Worlds are generated off the server with
-[Arnis](https://github.com/louis-e/arnis) (the version in `cities.json`), then
-copied over. `cities.py` runs Arnis once per area and moves each world's map ids
+Worlds are generated with [Arnis](https://github.com/louis-e/arnis), then
+installed into the server. After a Minecraft upgrade this happens on its own
+(see [Updates](#updates)); by hand, `cities.py` runs Arnis once per area and moves each world's map ids
 into its own block of a million, so worlds don't overwrite each other's maps.
 Rerunning skips areas a world already has; adding an area to `cities.json` and
 rerunning extends the world.
@@ -344,7 +349,8 @@ its settings and a border around its areas. The server restarts once.
 
 ### Client
 
-Vanilla Minecraft at the server's version (26.3), with no mods. In Prism Launcher,
+Vanilla Minecraft at the server's version (shown on `cities.danteb.com`), with no
+mods. In Prism Launcher,
 give the instance 6-8 GB of memory: the worlds are about 4,000 blocks tall.
 Sodium and Distant Horizons are optional client-side extras.
 
@@ -365,13 +371,46 @@ building, for players too, until the server restarts.
 Distant Horizons 3.4 speaks protocol 17, which only the plugin's 0.16
 development build supports (older builds make clients report "This server's DH
 plugin is outdated" and send no LODs). A DH client update can need a newer plugin
-build again. The jar lives in `/srv/docker/data/minecraft-cities/plugins/`, which
-the server copies into its plugins at every start. To update it, replace the jar
-there with the
-[latest development build](https://gitlab.com/distant-horizons-team/distant-horizons-server-plugin/-/jobs/artifacts/develop/download?job=build),
-delete the old jar from the volume's `plugins/` and recreate the server. Once a
-release supports 26.3 on Modrinth, add `distant-horizons-support` to
-`MODRINTH_PROJECTS` instead.
+build again, so every image build takes the
+[latest development build](https://gitlab.com/distant-horizons-team/distant-horizons-server-plugin/-/jobs/artifacts/develop/download?job=build)
+and copies it into the server's `plugins/` at start, replacing the previous jar.
+
+### Updates
+
+Cities updates itself through the 04:00 server updater. `homeserver-cities:local`
+builds from `dockerfiles/cities/` with `build.no_cache`; each build picks the newest
+Minecraft release that has a **stable** Paper build, runs on the image's Java and
+has a Multiverse-Core release on Modrinth. ViaVersion is pinned to its newest
+release for that version (or beta). Anything missing holds the upgrade back, which
+is logged; a failed lookup or download fails the build, and the updater keeps the
+running container. Paper, its build and the plugin versions are pinned inside the
+image; `/data/.cities-release.json` records them and refuses an older Minecraft.
+Read the set with `docker compose exec minecraft-cities-server cat /opt/cities/release.json`.
+The release is published to the `minecraft-portal-feed` volume for
+`cities.danteb.com`.
+
+Each new Minecraft version also gets freshly generated worlds, from the newest
+Arnis. The
+`minecraft-cities-regenerate` timer (daily 05:00, `nixos/modules/minecraft-cities.nix`)
+runs `minecraft-cities/auto-regenerate.sh`, which compares the server's Minecraft
+version with `worlds/generated.json`. On a change it:
+
+1. Builds `cities-arnis:local` (`dockerfiles/cities-arnis/`) with the newest Arnis
+   release, checked against GitHub's SHA-256 digest.
+2. Generates every world into `worlds-next/` (about 13 hours with 16 CPUs; it
+   resumes where it stopped after a reboot), then verifies the map ids. It needs
+   free space for a second copy of the worlds plus 20 GB.
+3. Installs them with `install-worlds.sh` once nobody is online, under the shared
+   compose lock and never while a safe reboot is pending; otherwise the next
+   morning's run tries again. **Anything built in the worlds is lost.**
+4. Starts `minecraft-cities-pregen` to build Distant Horizons LODs around the
+   spawns and places.
+
+Until then players join the old worlds on the new version, which Minecraft
+upgrades as they load. To run it now:
+`sudo systemctl start --no-block minecraft-cities-regenerate`, then
+`journalctl -fu minecraft-cities-regenerate`. Delete `worlds/generated.json` to
+adopt the current worlds as up to date.
 
 ### Resources and backups
 
@@ -405,11 +444,12 @@ Homepage links to these pages.
 
 Where each server's mods come from:
 
-- **Earth:** its release `.mrpack` (`EARTH_MODPACK`).
+- **Earth:** the release `.mrpack` that `update.py` publishes to the
+  `minecraft-portal-feed` volume at startup.
 - **Matcha:** the release that `update.py` publishes to the `minecraft-portal-feed`
   volume at startup.
-- **Cities:** Paper. Its version comes from `CITIES_VERSION`, and its plugins are read
-  through Query.
+- **Cities:** Paper. Its version comes from the release `update.py` publishes to the
+  same volume, and its plugins are read through Query.
 
 A server's `server_supports` in `servers.json` tags add-ons whose server half it
 runs as a plugin (Cities: Distant Horizons through DH Support). Matcha's come from

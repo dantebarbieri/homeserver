@@ -1,5 +1,4 @@
 from pathlib import Path
-import re
 import tomllib
 import unittest
 
@@ -14,19 +13,11 @@ MINECRAFT = ("minecraft-server", "matcha-minecraft-server", "minecraft-cities-se
 
 
 class EarthMinecraftServerTests(unittest.TestCase):
-    def test_server_installs_a_release_with_the_return_teleport_fix(self):
-        env = SERVICES["minecraft-server"]["environment"]
-        self.assertEqual(SERVICES["minecraft-server"]["image"], "itzg/minecraft-server:java21")
-        self.assertEqual(env["TYPE"], "MODRINTH")
-        match = re.fullmatch(
-            r"https://github\.com/pirut/earth-platform/releases/download/"
-            r"combined-(\d+)/earth-platform-neoforge-combined-(\d+)\.mrpack",
-            env["MODRINTH_MODPACK"],
-        )
-        self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), match.group(2))
-        # combined-89 and earlier leave terrain unloaded after a quick return teleport.
-        self.assertGreaterEqual(int(match.group(1)), 90)
+    def test_server_builds_the_self_updating_image_and_shares_its_pack(self):
+        service = SERVICES["minecraft-server"]
+        self.assertEqual(service["image"], "homeserver-earth:local")
+        self.assertEqual(service["build"], {"context": "./dockerfiles/earth", "no_cache": True})
+        self.assertNotIn("MODRINTH_MODPACK", service["environment"])
 
     def test_earth_world_is_creative_private_and_bounded(self):
         service = SERVICES["minecraft-server"]
@@ -42,7 +33,7 @@ class EarthMinecraftServerTests(unittest.TestCase):
         self.assertEqual(service["ports"], ["36677:25565/tcp", "36677:25565/udp"])
         self.assertEqual(
             service["volumes"],
-            ["minecraft-earth-server:/data", "./minecraft-earth:/config:ro"],
+            ["minecraft-earth-server:/data", "./minecraft-earth:/config:ro", "minecraft-portal-feed:/portal"],
         )
 
     def test_old_hardcore_world_is_left_unmounted(self):
