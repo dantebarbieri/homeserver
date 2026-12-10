@@ -258,6 +258,81 @@ separate `studio-ollama` SSH forward on the private `arr-ai` Docker network,
 which the Spotify playlist mirror also joins to classify love songs. The mirror
 alone reaches the clean-edit API, through `studio-clean-edit` on `clean-edit`.
 
+## Shared OpenCode sessions
+
+**Intent** (*Dante*, 2026-12-10): drive one coding session from TOTORO or the
+iPhone, whether at home on the LAN or away on Tailscale. No public relay, no
+cloud sessions, no second host on calcifer. This is in addition to the Copilot
+app for Projects and Mirklurk. Keep OpenCode's default tool permissions.
+
+**Current**
+
+- Both official apps connect by address to **`http://no-face.home.arpa:49374`**.
+  Home DNS returns the Studio's Ethernet address `192.168.50.80`; tailnet split
+  DNS returns `100.94.21.37` for the same name. Tailscale is needed away from
+  home unless another private route reaches the Studio. The old `.140` is not
+  this Mac. Both private IPv4 addresses returned 401 without authentication
+  and 200 with it. Dante confirmed continuing the same Copilot chat from both
+  apps. Use a Mac project path (e.g. `~/src/homeserver`), not a Windows path.
+- OpenCode CLI **2.5.1** runs as the interactive account `dantebarbieri`, not
+  root or `_studio`: its work belongs to Dante's repositories and uses his
+  git access and GitHub Copilot sign-in. The [user LaunchAgent](com.danteb.opencode.plist)
+  invokes `serve --service`, which registers the same managed server the CLI
+  discovers. `KeepAlive` restarts it after an exit; no second standalone or
+  SSH-installed server is needed. A supervised restart kept the Copilot
+  account. After power loss it is unavailable until **FileVault is unlocked
+  and `dantebarbieri` logs in**.
+- The server listens on IPv4 `0.0.0.0:49374`, not IPv6; it need not wait for
+  Tailscale at login. There is no Tailscale Serve/Funnel route for OpenCode,
+  NPM host, OpenTunnel or new router rule. Keep `remote` false; **do not forward this
+  port** or use `pair --remote`. The IPv4 wildcard is not an access list:
+  recheck exposure if adding an interface, port forward or public IP.
+  *Dante chose native HTTP on the trusted home LAN*: traffic there, including
+  reusable credentials, is not encrypted. Tailscale encrypts the VPN leg.
+  A paired client can act as Dante; pair only devices he controls.
+- The verified arm64 binary lives at `~/.opencode/bin/opencode`.
+  `~/.config/opencode/opencode.json` sets `"update": "disable"`; upgrade the
+  pin manually when no task is running. The CLI-generated server password is
+  private to `~/.config/opencode/service.json`; the runtime registration in
+  `~/.local/state/opencode/service.json` is also sensitive (both mode 0600).
+  Sessions **and provider credentials** live in
+  `~/.local/share/opencode/opencode.db`. Don't print, sync or commit these
+  files. Normal logs are under `~/.local/share/opencode/log/`.
+
+**Pair a client:** from Windows Terminal, run
+`ssh -t no-face ~/.opencode/bin/opencode pair --url http://no-face.home.arpa:49374`.
+Paste the **whole link into the desktop app's Add Server field**, or scan the
+QR from the [official iPhone app](https://apps.apple.com/us/app/opencode/id6788226734).
+Run the command **again for the second device**: links expire in five minutes
+and work only once. Don't open them in a browser first or post them in chat.
+If iOS says it cannot reach the server, check its Local Network permission,
+home Wi-Fi or Tailscale, and try the address with `/api/info` in Safari: a
+login prompt/401 confirms the route without revealing a credential. Use
+`auth login github-copilot` on the Mac for device authorization; respect any
+organization denial.
+
+**Rebuild or upgrade:** as `dantebarbieri`, install the pinned
+[official CLI](https://opencode.ai/docs/) in `~/.opencode/bin` (the v2
+installer takes `--version 2.5.1 --no-modify-path`). Set the global update
+policy above; use `opencode service set hostname 0.0.0.0`,
+`opencode service set port 49374` and `opencode service set remote false`.
+Use the full binary path if it isn't on `PATH`. Let OpenCode generate the
+password. Stop any running managed server before installing the plist at
+`~/Library/LaunchAgents/com.danteb.opencode.plist` and loading it with
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.danteb.opencode.plist`.
+For an existing agent, boot it out before maintenance and bootstrap it again
+afterward. The Copilot login and pairing belong to the server, not each project.
+
+**Remove:** disconnect the server in both apps and use `opencode auth logout`
+on the Studio to remove its saved Copilot account (revoke the OpenCode OAuth
+grant in GitHub as well if no longer used elsewhere). Run
+`launchctl bootout gui/$(id -u)/com.danteb.opencode`, remove its user plist,
+then run `~/.opencode/bin/opencode uninstall --dry-run` before `uninstall`.
+Remove the manually installed binary when prompted. Uninstall deliberately
+keeps sessions, settings and state; treat their directories above as private
+and delete them only if intentionally discarding the history and credentials.
+Nothing to remove from calcifer, the router or Tailscale Serve.
+
 ## Tailnet: LAN admin routes and wake
 
 **Intent** (*Dante*, 2026-11-21): "get it onto hosted tailscale and lets get a
@@ -820,6 +895,7 @@ keeping storage, databases, *arr apps, DNS, NPM and auth on the server.
 | Item | Location | Remove |
 |---|---|---|
 | Admin setup | `/etc/ssh/sshd_config.d/000-studio-hardening.conf`, `/etc/resolver/home.arpa`, dotfiles, `~/.ssh` | Keep unless replacing |
+| Shared OpenCode server | `dantebarbieri`'s `~/Library/LaunchAgents/com.danteb.opencode.plist`, `~/.opencode/bin/`, private OpenCode config, state and session DB | [Pairing, maintenance and removal](#shared-opencode-sessions) |
 | Whisper, Ollama | `com.danteb.studio-whisper`, `com.danteb.studio-ollama`; models in the worker home | `sudo launchctl bootout system/<label>`, delete the plist and worker data |
 | Bazarr forwarding account | `_bazarr`, `/etc/ssh/sshd_config.d/002-bazarr-forwarding.conf`, `/etc/ssh/bazarr-forwarding-keys`, membership in `com.apple.access_ssh` | [Transport removal](ai/README.md#bazarr-transport-and-cutover) |
 | Clean-edit API | `com.danteb.studio-clean-edit`, `/var/lib/studio-worker/clean-edit/`, `logs/clean-edit*.log`, HTDemucs weights in the worker's Hugging Face cache | [Removal](clean-edit/README.md#removal) |
