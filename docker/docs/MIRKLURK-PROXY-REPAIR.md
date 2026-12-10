@@ -1,5 +1,65 @@
 # Bounded proxy-trust prerequisite repair
 
+## Current tracked-source privacy route (10 December 2026)
+
+The wiki's ONE nonsecret `MW_TRUSTED_PROXY_CIDRS` setting is now authoritative
+in tracked `compose.websites.yml`, not interpolated from the legacy
+`MIRKLURK_TRUSTED_PROXY_CIDRS` dotenv assignment. Existing real `.env` files
+are neither read, copied nor edited by this repair. Normal Compose consumption
+is permitted; never export its resolved model or container environment.
+Every other environment setting and the wiki image are unchanged.
+
+The reviewed values are NPM's independently observed exact current
+`compose_proxy` hosts `192.168.128.48/32` and `fd2b:92df:1a5b:1::30/128`.
+The map's two existing `set_real_ip_from` directives use the same hosts.
+The prior hosts `.66` and `::42` were observed to belong to `lk-jwt-service`;
+the cause of NPM's changed allocation is not established. These literals are
+not permanent ownership guarantees: recheck exclusive daemon/network ownership
+immediately before loading either application's configuration.
+
+This route deliberately does **not** follow the older private-dotenv/raw-model
+recipe below: its dotenv copies, raw inspections, resolved-model exports and
+archive-payload processing conflict with the current privacy restrictions.
+The old procedure and failed evidence remain historical, not clearance.
+The old image pins, page counts, IP addresses and lock/boot identities must
+not be reused as today's runtime assertions.
+
+Use the normal narrow source PR, checks and review. Before activation, freeze
+the actual current source, exact two running frontend image IDs, native Compose
+hashes, selected nonsecret runtime contracts, exclusive NPM peer ownership,
+effective rights, complete SQL row/text/history fingerprints, physical art,
+public Files/credits and storage/proxy boundaries. Preserve unrelated writers'
+ability to deploy; serialize only concrete canonical/lock conflicts. No real
+ENV read, inspect Env, raw model, mixed-secret capture or backup archive payload
+is part of this proof; known authorized backups may be size/digest checked
+opaquely. Fresh current evidence is prospective, not historical continuity.
+
+With the existing common lock and separately approved exact canonical
+fast-forward, apply only the wiki frontend and then map web, retaining their
+actual immutable images through a tiny image-ID override and using the main
+entry point, `--no-deps --no-build --pull never --force-recreate` and bounded
+healthy waits. No DB/uploads/NPM lifecycle, image/software upgrade, schema
+change or broad subnet trust is permitted. Record actual availability.
+Persist before, immediate actual-after, failure-before-recovery and unconditional
+final nonsecret projections. Reverify exclusive peer ownership at each boundary.
+
+Before any lifecycle, prepare a bounded same-image recovery using the exact
+predecessor wiki proxy value (nonsecret effective application config), the
+original public map config bytes and source/Git state. Recovery changes only
+the affected frontend setting/source and its retained image; it does not
+restore SQL, shares or real dotenv bytes. Returning to the stale trust is
+explicitly a failed repair, not success. Do not recover across unknown ownership,
+content, source, protection or in-flight command state.
+
+Verify actual effective wiki trust, ordinary IPv4/IPv6 anonymous identity and
+correlated real-client/spoof resistance, the map's actually loaded exact-peer
+policy and unchanged output/security contract, plus full protected-data and
+storage preservation. CONTENT publication remains held until this repair and
+a **fresh** full current CONTENT boundary pass. Preparation or merge is not
+deployment, and a config-only frontend restart is not zero downtime by assertion.
+
+## Historical private-dotenv route (not permitted for the current repair)
+
 This is a preparation/acceptance plan, **not permission to activate it**.
 Wiki content publication stays held until the coordinated host guard passes.
 Do not invoke the generic wiki release/updater, build an image, run a schema

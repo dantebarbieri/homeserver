@@ -24,7 +24,7 @@ discovery or changes. Those remain under the operator's control.
 | App | `mirklurk`, Apache port 80, Compose profile `mirklurk-release`, local tag `mirklurk-wiki:live` moved only by `mirklurk-release.py`, `pull_policy: never` |
 | Release state | Tags `mirklurk-wiki:live`, `:previous` and `:auto-<12 hex>`; `/var/lib/mirklurk-auto-update/{status.json,history.jsonl,hold}` |
 | Public URL | `MIRKLURK_SERVER_URL`; current production is `https://mirklurk.wiki` (the initial-domain Compose fallback is not the live value) |
-| Proxy trust | `MIRKLURK_TRUSTED_PROXY_CIDRS`, verified proxy addresses only |
+| Proxy trust | Tracked `mirklurk.environment.MW_TRUSTED_PROXY_CIDRS` in `compose.websites.yml`, exact verified NPM hosts only |
 | Database | `mirklurk-db:3306`, database/user `mirklurk`, named volume `compose_mirklurk-db` |
 | Images | `${DATA}/mirklurk/images` -> `/var/www/html/images` |
 | Branding | `${DATA}/mirklurk/branding` -> `/var/www/html/branding` (read-only) |
@@ -133,13 +133,15 @@ See [native uploads and recovery](MIRKLURK-UPLOADS.md)
 for the verified storage contract, control-directory provisioning, backup
 interruption, proxy limits and attended activation gates.
 
-`MIRKLURK_TRUSTED_PROXY_CIDRS` maps to the image's
-`MW_TRUSTED_PROXY_CIDRS`. Use the reverse proxy's actual container-side
+The tracked Compose `MW_TRUSTED_PROXY_CIDRS` value is authoritative; the
+legacy `.env` assignment `MIRKLURK_TRUSTED_PROXY_CIDRS` is no longer consumed.
+Leave the real `.env` untouched. Use the reverse proxy's actual container-side
 address(es), preferably `/32` and `/128`, not `0.0.0.0/0`, `::/0`, or the
 entire shared web-service network. Verify forwarding and rate-limit behavior
 with that configuration. Recheck the value if the proxy's address changes.
 For the configuration-only December 2026 prerequisite correction, see the
-[bounded exact-peer repair plan](MIRKLURK-PROXY-REPAIR.md); it does not authorize
+[bounded exact-peer repair plan](MIRKLURK-PROXY-REPAIR.md), including its
+privacy-safe tracked-source route; it does not authorize
 activation or the independently blocked runtime upgrade.
 
 mirklurk.wiki is proxied by Cloudflare. NPM restores each visitor's address
