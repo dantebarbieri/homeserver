@@ -398,14 +398,13 @@ services:
       DATABASE_URL: postgres://skyjo:${SKYJO_DB_PASSWORD:?SKYJO_DB_PASSWORD is required}@db:5432/skyjo
       SKYJO_JWT_SECRET: ${SKYJO_JWT_SECRET}
       SKYJO_DATA_DIR: /var/lib/skyjo
-      # Shared accounts stay OFF for Skyjo until the restore test and the
-      # legacy import have run (docs/ACCOUNTS.md, "Enabling Skyjo"). Then set
-      # SKYJO_ACCOUNTS=1 in games.lock.env (rebuilds the frontend with
-      # VITE_ACCOUNTS_URL) and uncomment these:
-      # <<: *game-accounts-env
-      # ACCOUNTS_GAME_ID: skyjo
-      # ACCOUNTS_CREDENTIAL_FILE: /run/secrets/skyjo_accounts_credential
-      # STATE_DIR: /var/lib/skyjo
+      # Shared accounts (docs/ACCOUNTS.md, "Enabling Skyjo"); enabled after the
+      # restore test passed. SKYJO_ACCOUNTS=1 in games.lock.env builds the
+      # frontend with VITE_ACCOUNTS_URL.
+      <<: *game-accounts-env
+      ACCOUNTS_GAME_ID: skyjo
+      ACCOUNTS_CREDENTIAL_FILE: /run/secrets/skyjo_accounts_credential
+      STATE_DIR: /var/lib/skyjo
     volumes:
       - skyjo-data:/var/lib/skyjo
       - ${DATA}/accounts/secrets/skyjo_accounts_credential:/run/secrets/skyjo_accounts_credential:ro
@@ -666,7 +665,7 @@ services:
       ACCOUNTS_RULES_VERSION_PANDEMIC: "2"
       ACCOUNTS_ENGINE_BUILD_SORRY: sorry-server/0.1.0
       ACCOUNTS_RULES_VERSION_SORRY: "2"
-      ACCOUNTS_ENGINE_BUILD_SKYJO: 3e95573cd44f11bf08f6d6c965f8a223410d98fb
+      ACCOUNTS_ENGINE_BUILD_SKYJO: 689512da2c151d243dc7f0bbc9af20c182db99b6
       ACCOUNTS_RULES_VERSION_SKYJO: "2"
       RUST_LOG: info
     volumes:
