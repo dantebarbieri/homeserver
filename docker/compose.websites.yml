@@ -621,6 +621,10 @@ services:
         FEATURES: ""
     container_name: accounts
     init: true
+    # Graceful shutdown waits for every open connection, and browsers hold
+    # /v1/events (SSE) open indefinitely, so the daemon default (180 s) became a
+    # 3-minute outage on each recreate. Clients reconnect on their own.
+    stop_grace_period: 10s
     user: "10001:10001"
     read_only: true
     cap_drop: [ALL]
