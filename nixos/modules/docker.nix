@@ -88,7 +88,7 @@ in
     wants = [ "network-online.target" ];
     unitConfig.OnFailure = "ntfy-failure@%n.service";
     unitConfig.ConditionPathExists = mirklurkDeploymentCondition;
-    path = [ pkgs.docker pkgs.git pkgs.openssh pkgs.bash pkgs.coreutils pkgs.diffutils pkgs.findutils pkgs.util-linux ];
+    path = [ pkgs.docker pkgs.git pkgs.openssh pkgs.bash pkgs.coreutils pkgs.diffutils pkgs.findutils pkgs.gnused pkgs.util-linux ];
     environment = {
       GIT_SSH_COMMAND = "ssh -i /root/.ssh/docker-compose-deploy -o StrictHostKeyChecking=accept-new";
     };
@@ -241,6 +241,13 @@ in
         bash scripts/tdarr-update-guard.sh release
         trap - EXIT
       fi
+      # The web games never build or pull through Compose (pull_policy: never).
+      # This builds the commits pinned in games.lock.env and promotes them
+      # through the drain/quiesce/check-compat gates, keeping :prev for
+      # rollback (docker/docs/GAMES-DEPLOY.md). A failed game keeps its live
+      # images and fails the unit at the end.
+      game_deploys=ok
+      HOMESERVER_COMPOSE_LOCK_HELD=1 bash scripts/deploy-games.sh --nightly || game_deploys=failed
       # Re-derive the custom Prowlarr definitions from the upstream ones Prowlarr
       # refreshes itself (docker/docs/PROWLARR.md). An unexpected upstream keeps
       # the installed copy and fails the unit for review.
@@ -262,8 +269,11 @@ in
       if [ "$prowlarr_definitions" = failed ]; then
         echo "Update finished, but Prowlarr's custom definitions need review (docker/docs/PROWLARR.md)." >&2
       fi
+      if [ "$game_deploys" = failed ]; then
+        echo "Update finished, but a web game deploy failed and kept its live images (docker/docs/GAMES-DEPLOY.md)." >&2
+      fi
       if [ "''${#failed_pulls[@]}" -ne 0 ] || [ "''${#failed_builds[@]}" -ne 0 ] ||
-        [ "$prowlarr_definitions" = failed ]; then
+        [ "$prowlarr_definitions" = failed ] || [ "$game_deploys" = failed ]; then
         exit 1
       fi
     '';

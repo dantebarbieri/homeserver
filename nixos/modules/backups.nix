@@ -34,12 +34,14 @@ in
       PG_DIR="$BACKUP_ROOT/postgres"
       MYSQL_DIR="$BACKUP_ROOT/mariadb"
       VW_DIR="$BACKUP_ROOT/vaultwarden"
+      GAME_DIR="$BACKUP_ROOT/game-state"
       DATE=$(date +%Y-%m-%d)
       DOW=$(date +%u)  # 1=Monday, 7=Sunday
 
       mkdir -p \
         "$PG_DIR/daily" "$PG_DIR/weekly" \
         "$MYSQL_DIR/daily" "$MYSQL_DIR/weekly" \
+        "$GAME_DIR/daily" "$GAME_DIR/weekly" \
         "$VW_DIR"
 
       FAILED=""
@@ -85,6 +87,8 @@ in
         nextcloud_postgres:nextcloud:nextcloud
         forgejo_postgres:forgejo:forgejo
         suwayomi_postgres:suwayomi:suwayomi_db
+        accounts_postgres:accounts:accounts
+        skyjo_postgres:skyjo:skyjo
       "
 
       for entry in $DATABASES; do
@@ -112,19 +116,62 @@ in
         FAILED="$FAILED romm-db($RESULT)"
       fi
 
+      # Web game state volumes (rooms, replays; docker/docs/GAMES-DEPLOY.md).
+      # SQLite files are copied with .backup so a live write can't tear them;
+      # sqlite may create -wal/-shm files, which get the database's owner back
+      # so the game (a non-root uid) can still open it.
+      GAME_STATE="
+        pandemic_server:/data
+        stratego_server:/var/lib/field-tactics
+        sorry_server:/data
+        skyjo_server:/var/lib/skyjo
+      "
+      for entry in $GAME_STATE; do
+        CONTAINER=''${entry%%:*}
+        STATE_DIR=''${entry#*:}
+        dump "$CONTAINER" "$GAME_DIR/daily/''${CONTAINER}-''${DATE}.tar.gz" \
+          docker run --rm --volumes-from "$CONTAINER" -e STATE_DIR="$STATE_DIR" \
+            --entrypoint sh alpine:3 -c '
+              set -e
+              apk add -q --no-cache sqlite >/dev/null
+              out=$(mktemp -d)
+              cd "$STATE_DIR"
+              # Keeps a new, still empty volume above dump()'s size check.
+              printf "%s\n%s\n" "$HOSTNAME" "$(date -u)" >"$out/.backup-info"
+              find . -type f ! -name "*-wal" ! -name "*-shm" ! -name "*-journal" |
+                while IFS= read -r f; do
+                  mkdir -p "$out/''${f%/*}"
+                  if [ "$(head -c 15 "$f")" = "SQLite format 3" ]; then
+                    own=$(stat -c %u:%g "$f")
+                    sqlite3 "$f" ".backup \"$out/$f\""
+                    for x in "$f-wal" "$f-shm"; do
+                      [ ! -e "$x" ] || chown "$own" "$x"
+                    done
+                  else
+                    cp -p "$f" "$out/$f"
+                  fi
+                done
+              tar -C "$out" -cf - .'
+        if [ "$RESULT" = ok ]; then
+          SUCCEEDED="$SUCCEEDED $CONTAINER"
+        else
+          FAILED="$FAILED $CONTAINER($RESULT)"
+        fi
+      done
+
       # Weekly rotation: copy Sunday's dumps
       if [ "$DOW" = "7" ]; then
-        for dir in "$PG_DIR" "$MYSQL_DIR"; do
-          for f in "$dir/daily/"*-"$DATE".sql.gz; do
+        for dir in "$PG_DIR" "$MYSQL_DIR" "$GAME_DIR"; do
+          for f in "$dir/daily/"*-"$DATE".*.gz; do
             [ -f "$f" ] && cp "$f" "$dir/weekly/"
           done
         done
       fi
 
       # Retention: 7 daily, 4 weekly
-      for dir in "$PG_DIR" "$MYSQL_DIR"; do
-        find "$dir/daily" -name "*.sql.gz" -mtime +7 -delete
-        find "$dir/weekly" -name "*.sql.gz" -mtime +28 -delete
+      for dir in "$PG_DIR" "$MYSQL_DIR" "$GAME_DIR"; do
+        find "$dir/daily" -name "*.gz" -mtime +7 -delete
+        find "$dir/weekly" -name "*.gz" -mtime +28 -delete
       done
 
       # Vaultwarden backup (SQLite WAL-mode safe for file copy)

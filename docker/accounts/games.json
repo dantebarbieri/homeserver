@@ -1,0 +1,26 @@
+[
+  {
+    "id": "pandemic",
+    "display_name": "Pandemic",
+    "origin": "https://pandemic.danteb.com",
+    "credential_file": "/run/secrets/pandemic_accounts_credential"
+  },
+  {
+    "id": "stratego",
+    "display_name": "Stratego",
+    "origin": "https://stratego.danteb.com",
+    "credential_file": "/run/secrets/stratego_accounts_credential"
+  },
+  {
+    "id": "sorry",
+    "display_name": "Sorry!",
+    "origin": "https://sorry.danteb.com",
+    "credential_file": "/run/secrets/sorry_accounts_credential"
+  },
+  {
+    "id": "skyjo",
+    "display_name": "Skyjo",
+    "origin": "https://skyjo.danteb.com",
+    "credential_file": "/run/secrets/skyjo_accounts_credential"
+  }
+]
