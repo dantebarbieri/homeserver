@@ -332,6 +332,173 @@ separate `studio-ollama` SSH forward on the private `arr-ai` Docker network,
 which the Spotify playlist mirror also joins to classify love songs. The mirror
 alone reaches the clean-edit API, through `studio-clean-edit` on `clean-edit`.
 
+## Shared OpenCode sessions
+
+**Intent** (*Dante*, 2026-12-10): drive one coding session from TOTORO or the
+iPhone, whether at home on the LAN or away on Tailscale. No public relay, no
+cloud sessions, no second host on calcifer. This is in addition to the Copilot
+app for Projects and Mirklurk. Keep OpenCode's default tool permissions except
+for [letting two helpers ask questions](#helper-questions).
+
+**Current**
+
+- Both official apps connect by address to **`http://no-face.home.arpa:49374`**.
+  Home DNS returns the Studio's Ethernet address `192.168.50.80`; tailnet split
+  DNS returns `100.94.21.37` for the same name via the Studio's
+  [tailnet DNS override](#tailnet-lan-admin-routes-and-wake), not a route to
+  `.80`. Tailscale is needed away from home unless another trusted private
+  route reaches the Studio. The old `.140` is not
+  this Mac. Both private IPv4 addresses returned 401 without authentication
+  and 200 with it. Dante confirmed continuing the same Copilot chat from both
+  apps. Use a Mac project path (e.g. `~/src/homeserver`), not a Windows path.
+- OpenCode CLI **2.5.1** runs as the interactive account `dantebarbieri`, not
+  root or `_studio`: its work belongs to Dante's repositories and uses his
+  git access and GitHub Copilot sign-in. The [user LaunchAgent](com.danteb.opencode.plist)
+  invokes `serve --service`, which registers the same managed server the CLI
+  discovers. `KeepAlive` restarts it after an exit; no second standalone or
+  SSH-installed server is needed. A supervised restart kept the Copilot
+  account. After power loss it is unavailable until **FileVault is unlocked
+  and `dantebarbieri` logs in**.
+- The IPv4 wildcard `0.0.0.0:49374` is **deliberate**: a single server accepts
+  LAN and Tailscale connections without waiting for Tailscale at login. It does
+  not listen on IPv6. There is no Tailscale Serve/Funnel route for OpenCode,
+  NPM host, OpenTunnel or new router rule. Keep `remote` false; **do not forward this
+  port** or use `pair --remote`. The IPv4 wildcard is not an access list:
+  recheck exposure if adding an interface, port forward or public IP.
+  *Dante chose native HTTP on the trusted home LAN*: traffic there, including
+  reusable credentials, is not encrypted. Tailscale encrypts the VPN leg.
+  A paired client can act as Dante; pair only devices he controls.
+  **Away from home, connect Tailscale before opening the paired app.** HTTP
+  doesn't authenticate the server: on unfamiliar Wi-Fi with the VPN off,
+  that network can answer `home.arpa` itself and receive the client's reusable
+  credential. This profile does **not** fail closed. Keep Tailscale connected
+  while using it; [iOS VPN On Demand](https://tailscale.com/kb/1291/ios-vpn-on-demand)
+  can help reconnect, but isn't server authentication. Use certificate-validated
+  HTTPS instead if the client must be safe to reconnect on untrusted Wi-Fi
+  without a working VPN.
+- The verified arm64 binary lives at `~/.opencode/bin/opencode`.
+  `~/.config/opencode/opencode.json` sets `"update": "disable"`; upgrade the
+  pin manually when no task is running. The CLI-generated server password is
+  private to `~/.config/opencode/service.json`; the runtime registration in
+  `~/.local/state/opencode/service.json` is also sensitive (both mode 0600).
+  Sessions **and OpenCode-managed provider credentials** live in
+  `~/.local/share/opencode/opencode.db`. Don't print, sync or commit these
+  files. Normal logs are under `~/.local/share/opencode/log/`.
+
+**Pair a client:** from Windows Terminal, run
+`ssh -t no-face ~/.opencode/bin/opencode pair --url http://no-face.home.arpa:49374`.
+Paste the **whole link into the desktop app's Add Server field**, or scan the
+QR from the [official iPhone app](https://apps.apple.com/us/app/opencode/id6788226734).
+Run the command **again for the second device**: links expire in five minutes
+and work only once. Don't open them in a browser first or post them in chat.
+If iOS says it cannot reach the server, check its Local Network permission,
+home Wi-Fi or Tailscale, and try the address with `/api/info` in Safari: a
+login prompt/401 confirms the route without revealing a credential. Use
+`auth login github-copilot` on the Mac for device authorization; respect any
+organization denial.
+
+**Rebuild or upgrade:** as `dantebarbieri`, install the pinned
+[official CLI](https://opencode.ai/docs/) in `~/.opencode/bin` (the v2
+installer takes `--version 2.5.1 --no-modify-path`). Set the global update
+policy above; use `opencode service set hostname 0.0.0.0`,
+`opencode service set port 49374` and `opencode service set remote false`.
+Use the full binary path if it isn't on `PATH`. Let OpenCode generate the
+password. Stop any running managed server before installing the plist at
+`~/Library/LaunchAgents/com.danteb.opencode.plist` and loading it with
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.danteb.opencode.plist`.
+For an existing agent, boot it out before maintenance and bootstrap it again
+afterward. The Copilot login and pairing belong to the server, not each project.
+
+**Remove:** disconnect the server in both apps and use `opencode auth logout`
+on the Studio to remove its saved Copilot account (revoke the OpenCode OAuth
+grant in GitHub as well if no longer used elsewhere). Run
+`launchctl bootout gui/$(id -u)/com.danteb.opencode`, remove its user plist,
+then run `~/.opencode/bin/opencode uninstall --dry-run` before `uninstall`.
+Remove the manually installed binary when prompted. Uninstall deliberately
+keeps sessions, settings and state; treat their directories above as private
+and delete them only if intentionally discarding the history and credentials.
+Nothing to remove from calcifer, the router or Tailscale Serve.
+
+### Claude Pro as an optional OpenCode provider
+
+**Intent** (*Dante*, 2026-12-10): use his Claude Pro plan when he chooses a
+Claude Agent model on either paired client. Keep GitHub Copilot for his usual
+work; don't switch web search or enable API billing.
+
+**Current:** [Claude Agent](https://opencode.ai/docs/claude-agent) delegates
+model calls to Anthropic's unmodified Claude Code on No-Face as `dantebarbieri`.
+The stable Homebrew cask `claude-code` installed the Anthropic-signed
+**2.1.332** binary at `/opt/homebrew/Caskroom/claude-code/2.1.332/claude`.
+Its `/opt/homebrew/bin/claude` link is already on the OpenCode LaunchAgent's
+`PATH`; no service override, restart or client-side install is needed.
+This cask does not self-update by default. Use `brew upgrade --cask claude-code`
+between tasks; OpenCode 2.5.1 requires Claude Code 2.1.248 or later.
+
+**Connect:** run `/opt/homebrew/bin/claude auth login --claudeai` on No-Face
+as `dantebarbieri`, complete Anthropic's subscription login privately, then run
+`~/.opencode/bin/opencode auth login claude-agent`. Claude Code owns its login;
+do not extract tokens, add an API key, or put OAuth credentials in OpenCode.
+In a No-Face chat, select **Claude Agent** explicitly: a similarly named model
+under **GitHub Copilot** uses Copilot instead. Dante verified one no-tools
+reply from `claude-agent/haiku` in a paired app.
+
+Selecting Haiku also changed OpenCode's implicit fallback for new sessions.
+The global `~/.config/opencode/opencode.json` now sets `"model"` to
+`"github-copilot/claude-opus-5.5"` (the model in the existing Copilot chats).
+`opencode api get /api/model/default` confirmed that default after reload.
+Claude remains selectable per chat; web search was not changed.
+
+**Remove only Claude:** run `~/.opencode/bin/opencode auth logout claude-agent`
+on the Mac and select the Claude Agent entry. If Claude Code is no longer used
+on its own, run `/opt/homebrew/bin/claude auth logout`, then
+`brew uninstall --cask claude-code`. Leave the OpenCode service, its database,
+the paired apps and Copilot login in place.
+
+### Helper questions
+
+**Intent** (*Dante*, 2026-12-10): General and Explore may ask him directly
+rather than guess or send a clarification back through the parent. OpenCode
+2.5.1 [denies questions for both by default](https://opencode.ai/docs/permissions#defaults).
+In the Studio user's `~/.config/opencode/opencode.json`, append this one rule
+to **each** of `agents.general.permissions` and `agents.explore.permissions`:
+
+```json
+{ "action": "question", "resource": "*", "effect": "allow" }
+```
+
+The trial enabled **General alone**. Its child session opened a form; Dante
+answered **General and Explore** in the paired app, and the server recorded
+that answer on the child's form. Only then was Explore enabled. Other rules
+are unchanged: Explore's `edit` action is still denied. An interactive form
+belongs to the child; open its entry from the parent if necessary.
+To revert, remove just the two added rules and run
+`~/.opencode/bin/opencode reload` when no questions or approvals are pending.
+
+### iPhone dictation vs. live calls
+
+**Intent** (*Dante*, 2026-12-10): use private, no-key speech input if possible,
+without disrupting Bazarr. **Use the microphone in the iPhone chat composer**:
+Dante verified it produced editable text without an API key or download prompt.
+The [official iOS client](https://github.com/anomalyco/opencode-mobile/blob/5a3b36cd5fecf4d6f32e180dd1684bbe1c177395/ios/OpenCode/Composer/DictationClient.swift#L350-L406)
+uses Apple's on-device `SpeechAnalyzer` and `SpeechTranscriber` (a missing
+language asset may need a download). It doesn't upload the recording to a
+server transcription model. Registering a Whisper provider would not switch
+that microphone to No-Face.
+
+**Live calls are separate.** OpenCode 2.5.1's
+[voice broker](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/voice.ts#L87-L131)
+matches built-in engines to catalogued provider/model IDs. No-Face listed nine
+OpenAI, xAI and Google realtime models, none available; the session endpoint
+rejected a custom `local-whisper` model as unsupported. Self-hostable realtime
+servers [do exist](https://localai.io/docs/api/openai-realtime/), but the stock
+broker doesn't offer an arbitrary local endpoint. Batch transcription alone
+wouldn't provide interactive playback or turn-taking anyway.
+
+No voice provider, relay, key or model was installed. The unchanged
+[Bazarr adapter](ai/README.md#bazarr-compatible-adapter) serves raw PCM at
+`POST /asr` on `127.0.0.1:9000`: `/status` returned 200 and an empty
+`POST /v1/audio/transcriptions` returned 404. Keep it on loopback.
+
 ## Tailnet: LAN admin routes and wake
 
 **Intent** (*Dante*, 2026-11-21): "get it onto hosted tailscale and lets get a
@@ -365,10 +532,15 @@ No-Face recovery routes.
   - `192.168.50.50/32`: the server's BMC (approved 2026-11-21);
   - `192.168.50.1/32`: the ASUS router's web UI;
   - `192.168.100.1/32`: the ARRIS SURFboard S33 cable modem's web UI.
-- The admin console's split DNS sends `home.arpa` to No-Face, which resolves
-  it with its own resolvers: calcifer's AdGuard, then `1.1.1.1` (which can't
-  answer `home.arpa`). `router.home.arpa` therefore only works remotely while
-  calcifer is up; the README gives the numeric fallback.
+- The tailnet's restricted nameserver for `home.arpa` is `100.94.21.37`.
+  On No-Face, `/Library/LaunchDaemons/com.danteb.tailnet-dns.plist` runs
+  Homebrew `dnsmasq` with `--conf-file=/etc/tailnet-dns.conf`. It binds to
+  the tailnet IP, serves `home.arpa` locally (`local=/home.arpa/`, `no-resolv`)
+  and does not forward these queries to AdGuard. Restore
+  `host-record=no-face.home.arpa,ai-studio.home.arpa,100.94.21.37` there for
+  the OpenCode name. `router.home.arpa` is also a static record (`192.168.50.1`).
+  Check from a tailnet client with `nslookup no-face.home.arpa 100.94.21.37`;
+  it should return `100.94.21.37`, not the home LAN's `.80`.
 - No NAT, IP forwarding or pf rules are needed: on macOS `tailscaled` serves
   subnet routes through its userspace network stack, so the targets see
   ordinary connections from `192.168.50.80`. Verified from DANTE-PC: its route
@@ -894,6 +1066,7 @@ keeping storage, databases, *arr apps, DNS, NPM and auth on the server.
 | Item | Location | Remove |
 |---|---|---|
 | Admin setup | `/etc/ssh/sshd_config.d/000-studio-hardening.conf`, `/etc/resolver/home.arpa`, dotfiles, `~/.ssh` | Keep unless replacing |
+| Shared OpenCode server | `dantebarbieri`'s `~/Library/LaunchAgents/com.danteb.opencode.plist`, `~/.opencode/bin/`, private OpenCode config, state and session DB | [Pairing, maintenance and removal](#shared-opencode-sessions) |
 | Whisper, Ollama | `com.danteb.studio-whisper`, `com.danteb.studio-ollama`; models in the worker home | `sudo launchctl bootout system/<label>`, delete the plist and worker data |
 | Bazarr forwarding account | `_bazarr`, `/etc/ssh/sshd_config.d/002-bazarr-forwarding.conf`, `/etc/ssh/bazarr-forwarding-keys`, membership in `com.apple.access_ssh` | [Transport removal](ai/README.md#bazarr-transport-and-cutover) |
 | Clean-edit API | `com.danteb.studio-clean-edit`, `/var/lib/studio-worker/clean-edit/`, `logs/clean-edit*.log`, HTDemucs weights in the worker's Hugging Face cache | [Removal](clean-edit/README.md#removal) |
