@@ -93,25 +93,24 @@ first restamped by the live Skyjo image to its commit.
 
 ## Enabling Skyjo
 
-Gated on the Skyjo restore test (design §14) and its legacy-sync release.
-In order:
+Done on 2026-12-10 at Skyjo 689512d (restore test passed). Kept as the
+runbook for redoing it, e.g. after a restore. Gated on the Skyjo restore test
+(design §14) and its legacy-sync release. In order:
 
 1. Run Skyjo's restore test (`scripts/restore-test.sh` in the skyjo repo)
    against the latest `skyjo_postgres` dump; it must pass.
-2. Import the legacy users. `accounts-admin` needs both databases, so run it
-   in a one-off container joined to both networks (the URL is read from the
-   running Skyjo container and never printed):
+2. Import the legacy users. `accounts-admin` needs both databases and the full
+   accounts runtime (a bare one-off container fails), so briefly join
+   `accounts` to Skyjo's network and pass the URL on stdin, never in argv:
 
    ```sh
-   env=$(mktemp); chmod 600 "$env"
-   printf 'SKYJO_DATABASE_URL=%s\n' "$(docker exec skyjo_server printenv DATABASE_URL)" >"$env"
-   printf 'DATABASE_URL=%s\n' "$(docker exec accounts printenv DATABASE_URL)" >>"$env"
-   docker create --name skyjo-legacy-import --env-file "$env" --network compose_accounts_db \
-     game-accounts:6ba37ebe accounts-admin legacy import-skyjo \
-     --database-url-env SKYJO_DATABASE_URL --restore-verified
-   docker network connect compose_skyjo skyjo-legacy-import
-   docker start -a skyjo-legacy-import; docker rm skyjo-legacy-import; rm -f "$env"
+   docker network connect compose_skyjo accounts
+   docker exec skyjo_server printenv DATABASE_URL | docker exec -i accounts sh -c \
+     'read -r SKYJO_DATABASE_URL; export SKYJO_DATABASE_URL; exec accounts-admin legacy import-skyjo --database-url-env SKYJO_DATABASE_URL --restore-verified'
+   docker network disconnect compose_skyjo accounts
    ```
+
+   Done on 2026-12-10 (1 user imported). Re-running is idempotent.
 
 3. In `compose.websites.yml`, uncomment the accounts block in `skyjo_server`;
    in `games.lock.env` set `SKYJO_ACCOUNTS=1` (bakes
