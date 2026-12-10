@@ -295,7 +295,7 @@ app for Projects and Mirklurk. Keep OpenCode's default tool permissions.
   pin manually when no task is running. The CLI-generated server password is
   private to `~/.config/opencode/service.json`; the runtime registration in
   `~/.local/state/opencode/service.json` is also sensitive (both mode 0600).
-  Sessions **and provider credentials** live in
+  Sessions **and OpenCode-managed provider credentials** live in
   `~/.local/share/opencode/opencode.db`. Don't print, sync or commit these
   files. Normal logs are under `~/.local/share/opencode/log/`.
 
@@ -332,6 +332,41 @@ Remove the manually installed binary when prompted. Uninstall deliberately
 keeps sessions, settings and state; treat their directories above as private
 and delete them only if intentionally discarding the history and credentials.
 Nothing to remove from calcifer, the router or Tailscale Serve.
+
+### Claude Pro as an optional OpenCode provider
+
+**Intent** (*Dante*, 2026-12-10): use his Claude Pro plan when he chooses a
+Claude Agent model on either paired client. Keep GitHub Copilot for his usual
+work; don't switch web search or enable API billing.
+
+**Current:** [Claude Agent](https://opencode.ai/docs/claude-agent) delegates
+model calls to Anthropic's unmodified Claude Code on No-Face as `dantebarbieri`.
+The stable Homebrew cask `claude-code` installed the Anthropic-signed
+**2.1.332** binary at `/opt/homebrew/Caskroom/claude-code/2.1.332/claude`.
+Its `/opt/homebrew/bin/claude` link is already on the OpenCode LaunchAgent's
+`PATH`; no service override, restart or client-side install is needed.
+This cask does not self-update by default. Use `brew upgrade --cask claude-code`
+between tasks; OpenCode 2.5.1 requires Claude Code 2.1.248 or later.
+
+**Connect:** run `/opt/homebrew/bin/claude auth login --claudeai` on No-Face
+as `dantebarbieri`, complete Anthropic's subscription login privately, then run
+`~/.opencode/bin/opencode auth login claude-agent`. Claude Code owns its login;
+do not extract tokens, add an API key, or put OAuth credentials in OpenCode.
+In a No-Face chat, select **Claude Agent** explicitly: a similarly named model
+under **GitHub Copilot** uses Copilot instead. Dante verified one no-tools
+reply from `claude-agent/haiku` in a paired app.
+
+Selecting Haiku also changed OpenCode's implicit fallback for new sessions.
+The global `~/.config/opencode/opencode.json` now sets `"model"` to
+`"github-copilot/claude-opus-5.5"` (the model in the existing Copilot chats).
+`opencode api get /api/model/default` confirmed that default after reload.
+Claude remains selectable per chat; web search was not changed.
+
+**Remove only Claude:** run `~/.opencode/bin/opencode auth logout claude-agent`
+on the Mac and select the Claude Agent entry. If Claude Code is no longer used
+on its own, run `/opt/homebrew/bin/claude auth logout`, then
+`brew uninstall --cask claude-code`. Leave the OpenCode service, its database,
+the paired apps and Copilot login in place.
 
 ## Tailnet: LAN admin routes and wake
 
