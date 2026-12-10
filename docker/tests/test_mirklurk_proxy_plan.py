@@ -1,7 +1,16 @@
 import copy
 import importlib.util
+import ipaddress
+import json
+import os
 from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
 import unittest
+
+import yaml
 
 
 SPEC = importlib.util.spec_from_file_location(
@@ -68,6 +77,45 @@ class ProxyRepairPlanTests(unittest.TestCase):
             plan.map_delta(before, after.replace("on;", "off;"), self.ipv4, self.ipv6)
         with self.assertRaises(ValueError):
             plan.map_delta(before, after + "set_real_ip_from 10.0.0.0/8;\n", self.ipv4, self.ipv6)
+
+    def test_tracked_wiki_and_map_trust_only_the_same_two_exact_hosts(self):
+        root = Path(__file__).resolve().parents[1]
+        compose = yaml.safe_load((root / "compose.websites.yml").read_text())
+        value = compose["services"]["mirklurk"]["environment"][plan.RUNTIME_ENV_KEY]
+        self.assertNotIn("$", value)
+        hosts = [ipaddress.ip_interface(item) for item in value.split(",")]
+        self.assertEqual([host.version for host in hosts], [4, 6])
+        self.assertTrue(all(host.network.prefixlen == host.max_prefixlen for host in hosts))
+        fragment = (root / "nginx" / "mirklurk-map.conf").read_text()
+        self.assertEqual(re.findall(r"^\s*set_real_ip_from\s+([^;]+);$", fragment, re.MULTILINE),
+                         [str(host.ip) for host in hosts])
+
+    @unittest.skipUnless(shutil.which("docker"), "Docker Compose fixture requires Docker CLI")
+    def test_tracked_value_wins_over_stale_synthetic_dotenv_env_file_and_shell(self):
+        root = Path(__file__).resolve().parents[1]
+        compose = yaml.safe_load((root / "compose.websites.yml").read_text())
+        value = compose["services"]["mirklurk"]["environment"][plan.RUNTIME_ENV_KEY]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            private = path / "synthetic.env"
+            private.write_text(f"{plan.ENV_KEY}=192.0.2.9/32\n"
+                               f"{plan.RUNTIME_ENV_KEY}=192.0.2.10/32\nOTHER=unchanged\n")
+            model = {"services": {"wiki": {"image": "fixture:never-run",
+                     "env_file": [str(private)], "environment": {
+                         plan.RUNTIME_ENV_KEY: value, "OTHER": "${OTHER:?fixture missing}"}}}}
+            fixture = path / "compose.json"
+            fixture.write_text(json.dumps(model))
+            env = dict(os.environ, MIRKLURK_TRUSTED_PROXY_CIDRS="192.0.2.11/32",
+                       MW_TRUSTED_PROXY_CIDRS="192.0.2.12/32", OTHER="unchanged")
+            process = subprocess.run(
+                ["docker", "compose", "--project-name", "proxy-precedence-fixture",
+                 "--project-directory", str(path), "--env-file", str(private),
+                 "--file", str(fixture), "config", "--format", "json"],
+                env=env, capture_output=True, text=True, timeout=30, check=True)
+            actual = json.loads(process.stdout)["services"]["wiki"]["environment"]
+            self.assertEqual(actual[plan.RUNTIME_ENV_KEY], value)
+            self.assertEqual(actual[plan.ENV_KEY], "192.0.2.9/32")
+            self.assertEqual(actual["OTHER"], "unchanged")
 
     def test_private_dotenv_only_changes_exact_assignment_preserving_bytes(self):
         new = self.ipv4 + "/32," + self.ipv6 + "/128"

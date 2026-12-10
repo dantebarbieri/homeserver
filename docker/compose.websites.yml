@@ -102,7 +102,8 @@ services:
     container_name: mirklurk
     environment:
       MW_SERVER_URL: ${MIRKLURK_SERVER_URL:-https://wiki.mirklurk.danteb.com}
-      MW_TRUSTED_PROXY_CIDRS: ${MIRKLURK_TRUSTED_PROXY_CIDRS:?Set the exact trusted reverse-proxy IPs/CIDRs in .env}
+      # Tracked nonsecret authority; reverify exclusive NPM ownership before rollout.
+      MW_TRUSTED_PROXY_CIDRS: 192.168.128.48/32,fd2b:92df:1a5b:1::30/128
       MW_LOGO_URL: ${MIRKLURK_LOGO_URL:-}
       MW_LOGO_ICON_URL: ${MIRKLURK_LOGO_ICON_URL:-}
       MW_FAVICON_URL: ${MIRKLURK_FAVICON_URL:-}
