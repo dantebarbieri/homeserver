@@ -170,7 +170,7 @@ convention for new reservations: a wireless NIC takes `**9`, a wired NIC `**8`.
 
 | Device | Reservation | Name | Notes |
 |---|---|---|---|
-| **jiji** (Steam Machine) | `192.168.50.9` | `jiji.home.arpa` | Wi-Fi NIC `5C:BA:75:EA:85:9B`. SSH and a custom fastfetch logo are still to come |
+| **jiji** (Steam Machine) | `192.168.50.9` | `jiji.home.arpa` | Wi-Fi NIC `5C:BA:75:EA:85:9B`. Key-only SSH as `deck`, native Tailscale, custom fastfetch and Wi-Fi wake: see [`docs/JIJI.md`](docs/JIJI.md) |
 
 The Studio's reservation and names are in [`macos/DECISIONS.md`](macos/DECISIONS.md).
 A new reservation applies when the device next renews its lease or reconnects.
