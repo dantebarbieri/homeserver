@@ -27,8 +27,9 @@ from the same full `pandemic-game` commit in `compose.websites.yml`. NPM
 forwards to `pandemic:80`; its nginx resolves `backend:8080` **at startup**,
 so recreate the frontend after replacing the backend. The baked checks use
 IPv4 HTTP `/` and TCP 8080; also require the end-to-end `/api/health` to say
-`ok`. This release uses nginx's stock access log, so frontend Docker log
-retention is disabled to keep WebSocket seat tokens out of stored logs.
+`ok`. Its access logs strip queries, but nginx errors can still contain full
+URLs, so frontend Docker log retention remains disabled to keep WebSocket
+seat tokens out of stored logs.
 
 Stratego builds `docker/frontend.Dockerfile` and `docker/backend.Dockerfile`
 from the same full `field-tactics-game` commit in `compose.websites.yml`.
@@ -85,7 +86,14 @@ not log invite secrets or reconnect credentials. Repeat for both Stratego
 variants. In Pandemic, both players and a spectator must see every player's
 hand; there is no hand-privacy setting or local handover curtain. Check a
 shared action and Undo, then refresh a player tab and confirm the same seat
-and game revision return. Verify the alias without following redirects:
+and game revision return. Close that tab and reopen the invite on the same
+device: it must offer **Rejoin as [name]** without opening a socket until
+clicked. Rejoining in a second tab must leave the first showing **Open
+somewhere else**, without a reconnect loop. Check that Leave forgets the
+seat and host Back to lobby succeeds. Older cached PWAs need the app update
+before the new two-tab handover behavior takes effect.
+
+Verify the alias without following redirects:
 
 ```sh
 curl -sS -D - -o /dev/null 'https://field-tactics.danteb.com/online?code=PROBE'

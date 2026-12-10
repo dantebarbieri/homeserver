@@ -6,10 +6,10 @@ x-mirklurk-mariadb: &mirklurk-mariadb
   image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 
 x-pandemic-build: &pandemic-build
-  context: "https://github.com/dantebarbieri/pandemic-game.git#f027edde5fa81772b11bd68cfc537d66b79897d8"
+  context: "https://github.com/dantebarbieri/pandemic-game.git#febbdada8509ec4e466dbb71079eb67003af5014"
   labels:
     org.opencontainers.image.source: https://github.com/dantebarbieri/pandemic-game
-    org.opencontainers.image.revision: f027edde5fa81772b11bd68cfc537d66b79897d8
+    org.opencontainers.image.revision: febbdada8509ec4e466dbb71079eb67003af5014
 
 x-stratego-build: &stratego-build
   context: "https://github.com/dantebarbieri/field-tactics-game.git#a507e8fc8dc9993e81ce4bc28fef5e2094eafa7a"
@@ -476,12 +476,12 @@ services:
       RUST_LOG: sorry_server=info,tower_http=info
 
   pandemic:
-    # This release's inner nginx logs full URLs (including WS seat tokens).
+    # Access logs strip queries, but nginx errors can still include WS seat tokens.
     # Don't inherit common-service's retained JSON log or its driver options.
     restart: unless-stopped
     logging:
       driver: none
-    image: pandemic-frontend:f027edde
+    image: pandemic-frontend:febbdada
     build:
       <<: *pandemic-build
       dockerfile: docker/frontend.Dockerfile
@@ -502,7 +502,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: pandemic-server:f027edde
+    image: pandemic-server:febbdada
     build:
       <<: *pandemic-build
       dockerfile: docker/backend.Dockerfile
