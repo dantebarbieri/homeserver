@@ -19,9 +19,12 @@ services:
       - "127.0.0.1:81:81"
       - "443:443"
     networks:
-      - proxy
-      - npm-internal
-      - wake-web
+      proxy:
+      npm-internal:
+      wake-web:
+      # Fixed: accounts trusts X-Forwarded-For only from this address.
+      accounts_proxy:
+        ipv4_address: 10.253.240.122
     volumes:
       - ${DATA}/nginxproxymanager/data:/data
       - ${DATA}/nginxproxymanager/letsencrypt:/etc/letsencrypt
@@ -115,6 +118,11 @@ networks:
         - subnet: fd2b:92df:1a5b:22::/64
   npm-internal:
   proxy:
+  # NPM ↔ accounts (compose.websites.yml declares it identically).
+  accounts_proxy:
+    ipam:
+      config:
+        - subnet: 10.253.240.120/29
   # NPM's only route to the native wake-web service (nixos/modules/wake-web.nix),
   # which needs host networking for Wake-on-LAN broadcasts. The host firewall
   # opens port 8787 on this bridge alone; NPM forwards to its gateway.

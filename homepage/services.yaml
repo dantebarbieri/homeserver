@@ -799,6 +799,16 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/sorry
+    - Game Accounts:
+        icon: mdi-account-group
+        href: https://accounts.danteb.com
+        description: Sign-in, friends and ratings for the web games
+        siteMonitor: https://accounts.danteb.com/v1/ready
+        server: my-docker
+        container: accounts
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/accounts
 
 - Media Helpers:
     - Recyclarr:

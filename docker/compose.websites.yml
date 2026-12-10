@@ -5,17 +5,25 @@
 x-mirklurk-mariadb: &mirklurk-mariadb
   image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 
-x-pandemic-build: &pandemic-build
-  context: "https://github.com/dantebarbieri/pandemic-game.git#febbdada8509ec4e466dbb71079eb67003af5014"
+x-accounts-build: &accounts-build
+  context: "https://github.com/dantebarbieri/game-accounts.git#6ba37ebef4ec612b0437d7961022e6a78d4fa81e"
   labels:
-    org.opencontainers.image.source: https://github.com/dantebarbieri/pandemic-game
-    org.opencontainers.image.revision: febbdada8509ec4e466dbb71079eb67003af5014
+    org.opencontainers.image.source: https://github.com/dantebarbieri/game-accounts
+    org.opencontainers.image.revision: 6ba37ebef4ec612b0437d7961022e6a78d4fa81e
 
-x-stratego-build: &stratego-build
-  context: "https://github.com/dantebarbieri/field-tactics-game.git#a507e8fc8dc9993e81ce4bc28fef5e2094eafa7a"
-  labels:
-    org.opencontainers.image.source: https://github.com/dantebarbieri/field-tactics-game
-    org.opencontainers.image.revision: a507e8fc8dc9993e81ce4bc28fef5e2094eafa7a
+# The four web games (Skyjo, Sorry, Pandemic, Stratego) never build or pull
+# through Compose. scripts/deploy-games.sh builds the commits pinned in
+# games.lock.env as :candidate images, runs their deploy gates and promotes the
+# backend and frontend together to :live (the previous pair stays as :prev).
+# Compose only runs whatever :live is. See docs/GAMES-DEPLOY.md.
+x-game-image: &game-image
+  pull_policy: never
+
+# Settings every accounts-enabled game backend shares; each adds its game ID,
+# credential mount and STATE_DIR. See docs/ACCOUNTS.md.
+x-game-accounts-env: &game-accounts-env
+  ACCOUNTS_INTERNAL_URL: http://accounts-internal:8081
+  ACCOUNTS_PUBLIC_URL: https://accounts.danteb.com
 
 services:
   # Intentionally public, read-only installer downloads; no accounts or APIs.
@@ -353,10 +361,8 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: skyjo-frontend
-    build:
-      context: ${SKYJO_PATH:?Set SKYJO_PATH in .env}
-      dockerfile: docker/frontend.Dockerfile
+    <<: *game-image
+    image: skyjo-frontend:live
     container_name: skyjo
     networks:
       proxy:
@@ -377,21 +383,32 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: skyjo-server
-    build:
-      context: ${SKYJO_PATH:?Set SKYJO_PATH in .env}
-      dockerfile: docker/backend.Dockerfile
+    <<: *game-image
+    image: skyjo-server:live
     container_name: skyjo_server
+    # On SIGTERM it snapshots rooms and waits up to 5 s for sockets to close.
+    stop_grace_period: 15s
     networks:
       skyjo:
         aliases:
           - backend
+      # Joined ahead of enablement so turning accounts on is an env-only change.
+      accounts_internal:
     environment:
       DATABASE_URL: postgres://skyjo:${SKYJO_DB_PASSWORD:?SKYJO_DB_PASSWORD is required}@db:5432/skyjo
       SKYJO_JWT_SECRET: ${SKYJO_JWT_SECRET}
       SKYJO_DATA_DIR: /var/lib/skyjo
+      # Shared accounts stay OFF for Skyjo until the restore test and the
+      # legacy import have run (docs/ACCOUNTS.md, "Enabling Skyjo"). Then set
+      # SKYJO_ACCOUNTS=1 in games.lock.env (rebuilds the frontend with
+      # VITE_ACCOUNTS_URL) and uncomment these:
+      # <<: *game-accounts-env
+      # ACCOUNTS_GAME_ID: skyjo
+      # ACCOUNTS_CREDENTIAL_FILE: /run/secrets/skyjo_accounts_credential
+      # STATE_DIR: /var/lib/skyjo
     volumes:
       - skyjo-data:/var/lib/skyjo
+      - ${DATA}/accounts/secrets/skyjo_accounts_credential:/run/secrets/skyjo_accounts_credential:ro
     depends_on:
       skyjo_postgres:
         condition: service_healthy
@@ -427,10 +444,8 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: sorry-frontend
-    build:
-      context: ${SORRY_PATH:?Set SORRY_PATH in .env}
-      dockerfile: docker/frontend.Dockerfile
+    <<: *game-image
+    image: sorry-frontend:live
     container_name: sorry
     networks:
       proxy:
@@ -458,22 +473,29 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: sorry-server
-    build:
-      context: ${SORRY_PATH:?Set SORRY_PATH in .env}
-      dockerfile: docker/backend.Dockerfile
+    <<: *game-image
+    image: sorry-server:live
     container_name: sorry_server
     init: true
+    stop_grace_period: 15s
     networks:
       sorry:
         aliases:
           - backend
+      accounts_internal:
     environment:
+      <<: *game-accounts-env
       SORRY_PORT: 8080
       # Same-origin deploy — nginx in `sorry` proxies /api/* under the same
       # hostname, so the server never needs to emit CORS headers.
       SORRY_CORS_ORIGIN: ""
       RUST_LOG: sorry_server=info,tower_http=info
+      STATE_DIR: /data
+      ACCOUNTS_GAME_ID: sorry
+      ACCOUNTS_CREDENTIAL_FILE: /run/secrets/sorry_accounts_credential
+    volumes:
+      - sorry-state:/data
+      - ${DATA}/accounts/secrets/sorry_accounts_credential:/run/secrets/sorry_accounts_credential:ro
 
   pandemic:
     # Access logs strip queries, but nginx errors can still include WS seat tokens.
@@ -481,10 +503,8 @@ services:
     restart: unless-stopped
     logging:
       driver: none
-    image: pandemic-frontend:febbdada
-    build:
-      <<: *pandemic-build
-      dockerfile: docker/frontend.Dockerfile
+    image: pandemic-frontend:live
+    <<: *game-image
     container_name: pandemic
     init: true
     environment:
@@ -502,10 +522,8 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: pandemic-server:febbdada
-    build:
-      <<: *pandemic-build
-      dockerfile: docker/backend.Dockerfile
+    <<: *game-image
+    image: pandemic-server:live
     container_name: pandemic_server
     init: true
     user: "65534:65534"
@@ -514,13 +532,23 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
+      <<: *game-accounts-env
       PANDEMIC_PORT: "8080"
       PANDEMIC_CORS_ORIGIN: ""
+      STATE_DIR: /data
+      ACCOUNTS_GAME_ID: pandemic
+      ACCOUNTS_CREDENTIAL_FILE: /run/secrets/pandemic_accounts_credential
+      # PANDEMIC_RATED_ROOMS stays unset until rated play is announced.
+    volumes:
+      # deploy-games.sh chowns a new volume to 65534 before first start.
+      - pandemic-state:/data
+      - ${DATA}/accounts/secrets/pandemic_accounts_credential:/run/secrets/pandemic_accounts_credential:ro
     mem_limit: 256m
     cpus: 0.5
     networks:
       pandemic:
         aliases: [backend]
+      accounts_internal:
 
   # DS Field Tactics and Classic Stratego share one in-memory room server.
   # Both Dockerfiles provide their own IPv4 health checks (docs/WEB-GAMES.md).
@@ -530,10 +558,8 @@ services:
     restart: unless-stopped
     logging:
       driver: none
-    image: field-tactics-frontend:a507e8fc
-    build:
-      <<: *stratego-build
-      dockerfile: docker/frontend.Dockerfile
+    image: field-tactics-frontend:live
+    <<: *game-image
     container_name: stratego
     init: true
     environment:
@@ -551,10 +577,8 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: field-tactics-server:a507e8fc
-    build:
-      <<: *stratego-build
-      dockerfile: docker/backend.Dockerfile
+    <<: *game-image
+    image: field-tactics-server:live
     container_name: stratego_server
     init: true
     read_only: true
@@ -562,13 +586,132 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
+      <<: *game-accounts-env
       FIELD_TACTICS_PORT: "8080"
       FIELD_TACTICS_CORS_ORIGIN: ""
+      STATE_DIR: /var/lib/field-tactics
+      ACCOUNTS_GAME_ID: stratego
+      ACCOUNTS_CREDENTIAL_FILE: /run/secrets/stratego_accounts_credential
+    volumes:
+      # The image owns this path as nonroot (65532); a new volume inherits it.
+      - stratego-state:/var/lib/field-tactics
+      - ${DATA}/accounts/secrets/stratego_accounts_credential:/run/secrets/stratego_accounts_credential:ro
     mem_limit: 128m
     cpus: 0.5
     networks:
       stratego:
         aliases: [backend]
+      accounts_internal:
+
+  # accounts.danteb.com: shared accounts, ratings and matchmaking for the games
+  # above (github.com/dantebarbieri/game-accounts). docs/ACCOUNTS.md.
+  accounts:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: game-accounts:6ba37ebe
+    build:
+      <<: *accounts-build
+      args:
+        FEATURES: ""
+    container_name: accounts
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Each OAuth provider is wired only when both of its files exist and are
+    # non-empty: a missing *_FILE is a startup error, and an empty one would
+    # enable the provider with a blank ID. Drop the files in
+    # ${DATA}/accounts/secrets/oauth and restart (docs/ACCOUNTS.md).
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -eu
+        for p in DISCORD GITHUB GOOGLE; do
+          l=$${p,,}
+          if [ -s "/run/secrets/oauth/$${l}_client_id" ] && [ -s "/run/secrets/oauth/$${l}_client_secret" ]; then
+            export "ACCOUNTS_OAUTH_$${p}_CLIENT_ID_FILE=/run/secrets/oauth/$${l}_client_id"
+            export "ACCOUNTS_OAUTH_$${p}_CLIENT_SECRET_FILE=/run/secrets/oauth/$${l}_client_secret"
+          fi
+        done
+        ACCOUNTS_VAPID_PUBLIC_KEY=$$(tr -d '\n' < /run/secrets/vapid_public)
+        export ACCOUNTS_VAPID_PUBLIC_KEY
+        exec accounts-server
+    environment:
+      DATABASE_URL: postgres://accounts:${ACCOUNTS_DB_PASSWORD:?ACCOUNTS_DB_PASSWORD is required}@accounts_postgres:5432/accounts
+      ACCOUNTS_PUBLIC_URL: https://accounts.danteb.com
+      ACCOUNTS_PUBLIC_BIND: 0.0.0.0:8080
+      # Internal API: only on accounts_internal, which only game backends join.
+      ACCOUNTS_INTERNAL_BIND: 10.253.240.106:8081
+      ACCOUNTS_GAMES_FILE: /etc/accounts/games.json
+      ACCOUNTS_SIGNING_KEY_FILE: /run/secrets/signing_key.pem
+      ACCOUNTS_SIGNING_KID: ${ACCOUNTS_SIGNING_KID:-k1}
+      ACCOUNTS_ROTATE_KEY_FILE: /run/secrets/rotate_key
+      ACCOUNTS_VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private.pem
+      ACCOUNTS_VAPID_SUBJECT: https://accounts.danteb.com
+      # NPM's fixed address on accounts_proxy, the only network it reaches us on.
+      ACCOUNTS_TRUSTED_PROXIES: 10.253.240.122
+      # Deployed engine builds/rules for calibration imports. Pandemic and Sorry
+      # use their calibration's engine_build; Skyjo's is its commit, so keep it
+      # equal to SKYJO_REF in games.lock.env.
+      ACCOUNTS_ENGINE_BUILD_PANDEMIC: pandemic-core-src:81d726a22849fa56f28052bc7fb8fa2e99ce5978
+      ACCOUNTS_RULES_VERSION_PANDEMIC: "2"
+      ACCOUNTS_ENGINE_BUILD_SORRY: sorry-server/0.1.0
+      ACCOUNTS_RULES_VERSION_SORRY: "2"
+      ACCOUNTS_ENGINE_BUILD_SKYJO: e9c9cb9446a7414218092951d84bb24767625749
+      ACCOUNTS_RULES_VERSION_SKYJO: "2"
+      RUST_LOG: info
+    volumes:
+      - ./accounts/games.json:/etc/accounts/games.json:ro
+      # Includes oauth/, where the provider client files go.
+      - ${DATA}/accounts/secrets:/run/secrets:ro
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /v1/ready HTTP/1.0\\r\\nHost: accounts.danteb.com\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: 256m
+    networks:
+      accounts_proxy:
+        aliases: [accounts]
+      accounts_internal:
+        ipv4_address: 10.253.240.106
+        aliases: [accounts-internal]
+      accounts_db:
+    depends_on:
+      accounts_postgres:
+        condition: service_healthy
+
+  accounts_postgres:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    container_name: accounts_postgres
+    image: postgres:17-alpine
+    networks:
+      - accounts_db
+    volumes:
+      - accounts-pgdata:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: accounts
+      POSTGRES_PASSWORD: ${ACCOUNTS_DB_PASSWORD:?ACCOUNTS_DB_PASSWORD is required}
+      POSTGRES_DB: accounts
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U accounts -d accounts"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   # admin.danteb.com:
   #   build:
@@ -618,9 +761,31 @@ networks:
     ipam:
       config:
         - subnet: 10.253.240.96/29
+  # accounts' internal API (8081) binds .106 here; only game backends join.
+  accounts_internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.104/29
+  accounts_db:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.112/29
+  # NPM ↔ accounts, with NPM pinned to .122 (ACCOUNTS_TRUSTED_PROXIES). Not
+  # internal: accounts needs egress for OAuth and Web Push. Declared
+  # identically in compose.core.yml.
+  accounts_proxy:
+    ipam:
+      config:
+        - subnet: 10.253.240.120/29
 
 volumes:
   mirklurk-db:
   mirklurk-map-shares:
   skyjo-pgdata:
   skyjo-data:
+  sorry-state:
+  pandemic-state:
+  stratego-state:
+  accounts-pgdata:
