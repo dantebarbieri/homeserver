@@ -659,12 +659,15 @@ services:
       # NPM's fixed address on accounts_proxy, the only network it reaches us on.
       ACCOUNTS_TRUSTED_PROXIES: 10.253.240.122
       # Deployed engine builds/rules for calibration imports. Pandemic and Sorry
-      # use their calibration's engine_build; Skyjo's is its commit, so keep it
+      # use their calibration's engine_build (Stratego's is a git tree hash of
+      # field-tactics-core, not a commit); Skyjo's is its commit, so keep it
       # equal to SKYJO_REF in games.lock.env.
       ACCOUNTS_ENGINE_BUILD_PANDEMIC: pandemic-core-src:81d726a22849fa56f28052bc7fb8fa2e99ce5978
       ACCOUNTS_RULES_VERSION_PANDEMIC: "2"
       ACCOUNTS_ENGINE_BUILD_SORRY: sorry-server/0.1.0
       ACCOUNTS_RULES_VERSION_SORRY: "2"
+      ACCOUNTS_ENGINE_BUILD_STRATEGO: 20081928308dc924e8f7db45ecaa079e4721c342
+      ACCOUNTS_RULES_VERSION_STRATEGO: "2"
       ACCOUNTS_ENGINE_BUILD_SKYJO: 689512da2c151d243dc7f0bbc9af20c182db99b6
       ACCOUNTS_RULES_VERSION_SKYJO: "2"
       RUST_LOG: info
