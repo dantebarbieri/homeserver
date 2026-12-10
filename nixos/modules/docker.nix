@@ -288,4 +288,30 @@ in
       RandomizedDelaySec = "5m";
     };
   };
+
+  # Maps claimed legacy Skyjo users to shared accounts. A no-op until
+  # docker/games.lock.env sets SKYJO_ACCOUNTS=1 (docker/docs/ACCOUNTS.md).
+  systemd.services.skyjo-legacy-sync = {
+    description = "Sync claimed Skyjo legacy accounts";
+    after = [ "docker.service" ];
+    requires = [ "docker.service" ];
+    unitConfig.OnFailure = "ntfy-failure@%n.service";
+    path = [ pkgs.docker pkgs.bash pkgs.coreutils pkgs.util-linux ];
+    serviceConfig = {
+      Type = "oneshot";
+      TimeoutStartSec = "10min";
+    };
+    script = ''
+      exec bash /srv/homeserver/docker/scripts/skyjo-legacy-sync.sh
+    '';
+  };
+
+  systemd.timers.skyjo-legacy-sync = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "hourly";
+      Persistent = true;
+      RandomizedDelaySec = "5m";
+    };
+  };
 }
