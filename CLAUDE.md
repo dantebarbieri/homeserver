@@ -45,8 +45,8 @@ The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` b
 | Setting Change | Reboots? |
 |----------------|----------|
 | LAN → DHCP Server → DNS Server | **Yes** |
-| Firewall → IPv6 Firewall inbound rules | **Yes** |
-| WAN → Virtual Server / Port Forwarding (IPv4) | No |
+| Firewall → General → IPv6 Firewall inbound rules | No on firmware 3.0.0.6.102_39442: Apply only restarted the firewall and the sites stayed up (2026-12-09). Earlier firmware rebooted, so check again after a firmware update. |
+| WAN → Virtual Server / Port Forwarding (IPv4) | No; edits save on the dialog's OK and only restart the firewall |
 | LAN → DHCP Server → Manual Assignment (adding a reservation) | Wi-Fi restarted when Jiji's reservation was applied (2026-11-28). A full router reboot was not confirmed. |
 
 ### External Projects (not in this repo)
