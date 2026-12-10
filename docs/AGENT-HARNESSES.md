@@ -85,6 +85,76 @@ from the cross-platform preference for `uv`. It does not rewrite documented
 system/service Python commands on managed hosts. These are local files, not
 tracked personal settings or an automatic cross-host sync.
 
+## No-Face projects and native worktrees
+
+The canonical homeserver clone is `/Users/dantebarbieri/src/homeserver`.
+Keep editable clones in a stable, user-owned local directory, outside synced
+Desktop/Documents, cloud-placeholder storage and OpenCode's reference caches.
+`~/src` and `~/Developer` both meet that requirement; OpenCode does not require
+either name. Reusing the existing clone avoids needless relocation once those
+properties are satisfied, rather than being the reason the location is suitable.
+
+On 2026-12-10, the home, `src` and clone directories resolved without symlinks,
+were writable by the user, and had no dataless directory flags. The clone is on
+the local macOS Data volume. With no sessions associated with the clone, no
+process using it as its working directory, and a clean `main`, it was fetched
+and fast-forwarded from `0b53fd0` to `7c6620c`
+(`origin/main` at that check). Its existing HTTPS origin was retained; no
+unmerged PR was checked out. OpenCode's native location API registered it as a
+Git project. Select that server-side folder when adding/opening the project
+in a client; project discovery does not necessarily pin it in every client.
+
+### Desktop and iPhone defaults are different
+
+On Windows desktop, **Settings > Preferences > Default environment >
+New worktree** is the native setting; Dante confirmed selecting it. In 2.5.1,
+it is a client preference, not an `opencode.json` property. The desktop/web
+implementation persists `settings.v3` locally and uses a `BroadcastChannel`
+for local synchronization, not the shared Mac server. An existing session or
+an explicitly placed draft keeps its location; the preference does not move it.
+
+The supplied native iPhone **1.0.2 (769)** screenshots have different controls:
+**Settings > Sessions > Start In** offers **Default Directory** or
+**Recent Project**, not a new-worktree default. Default Directory points at the
+server's starting directory, `/Users/dantebarbieri`; Recent Project is not a
+guarantee of an isolated checkout. **Open at Launch > Last Session** controls
+which screen opens, not where new work runs. No iPhone setting was changed.
+
+For now, create a new coding task on desktop with **homeserver**, **New worktree**
+and the intended base ref selected, then reopen that same shared session on the
+phone. Do not assume the desktop preference applies to sessions newly created
+by the native iPhone app. Recheck its capabilities after a client update.
+
+### Normal Git workflow
+
+Before a new task, fetch without changing any working files:
+
+```sh
+git -C ~/src/homeserver fetch origin
+git -C ~/src/homeserver status --short --branch
+```
+
+Only when the canonical checkout is clean, idle and still on `main`, advance it
+with `git -C ~/src/homeserver merge --ff-only origin/main`. If it is in use, leave
+its files alone and select the intended fetched ref for the new worktree.
+Never periodically pull/reset active task worktrees; there is no custom sync
+service. OpenCode's separately refreshed reference cache is not an editable
+project checkout.
+
+Native worktree creation uses the requested ref or the source checkout's
+`HEAD`; it does **not** fetch first. The default destination remains
+`~/.local/share/opencode/worktree/<project-prefix>/`. The 2.5.1 Git backend
+initially creates a detached checkout: check the task's branch before committing
+or pushing, and create a feature branch if it is still detached. Isolation and
+a named branch are separate things.
+
+Verification used the native worktree API to create one disposable checkout at
+the freshly updated HEAD, create a zero-cost session associated with it, archive
+that session, and remove only that clean worktree through the native API
+(`force: false`). The final Git and OpenCode inventories contain only the
+canonical clone. No model call, service restart, existing-session move, custom
+worktree directory, or direct app-database edit was needed.
+
 ## Audit inventory (2026-12-10)
 
 | Disposition | What and why |
@@ -180,7 +250,12 @@ can cancel pending forms and permissions in other sessions.
 
 - [OpenCode instructions](https://opencode.ai/docs/instructions/),
   [skills and precedence](https://opencode.ai/docs/skills/),
-  [MCP V2 schema](https://opencode.ai/docs/mcp-servers/)
+  [MCP V2 schema](https://opencode.ai/docs/mcp-servers/),
+  [worktree configuration](https://opencode.ai/docs/config/#worktrees)
+- OpenCode 2.5.1 sources: [client settings](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/app/src/settings/model.tsx),
+  [local persistence](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/app/src/runtime/persistence/storage.ts),
+  [new-session selection](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/app/src/new-session/workspace/controller.ts),
+  [Git worktree creation](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/git.ts#L1399-L1417)
 - [Copilot CLI instructions/import boundaries](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions),
   [skills](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills)
 - [Claude memory/imports](https://code.claude.com/docs/en/memory),

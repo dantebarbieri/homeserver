@@ -57,6 +57,33 @@ instruction references/files, or restore unchanged targets from their backups;
 retain later edits such as a user-added Browse MCP entry. No shared server
 restart is necessary just to undo these instruction files.
 
+### Editable projects and worktrees
+
+**Intent** (*Dante*, 2026-12-10): use OpenCode's normal project/worktree workflow,
+prepare homeserver first by reusing its existing clone, and default new coding
+sessions to isolated worktrees. Choose the directory on technical merits, not
+just because it was used before.
+
+**Current:** `/Users/dantebarbieri/src/homeserver` is the canonical clone and a
+registered native OpenCode Git project. Its location is writable, local and
+outside synced folders/reference caches, with no symlink or dataless directory
+indirection. `~/Developer` would be equally valid; relocation has no technical
+benefit. The clean, idle `main` was fetched and fast-forwarded to `origin/main`.
+Native managed worktrees retain their default location under
+`~/.local/share/opencode/worktree/`; no sync job or wrapper was installed.
+
+Dante confirmed **New worktree** as the Windows desktop's default environment.
+That preference is client-local. The native iPhone 1.0.2 settings shown in his
+screenshots have no equivalent default: start an isolated task on desktop,
+then continue that same shared session on the phone. Phone settings and
+existing session locations are unchanged. See the [normal Git workflow and
+verification](../docs/AGENT-HARNESSES.md#no-face-projects-and-native-worktrees).
+
+**Undo:** restore the desktop's default environment to **Last used per project**
+in its native Preferences UI if desired. The clone was not relocated, and
+there is no new background service to remove. A disposable validation worktree
+was created and removed through OpenCode's native API, without a model call.
+
 ## The machine and how to reach it
 
 Dante bought this Mac Studio as a compute companion for the homeserver.
