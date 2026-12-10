@@ -206,6 +206,7 @@ not a substitute for rebooting after a driver update.
 
 ```bash
 reboot-needed             # Read-only; no sudo required
+safe-reboot --needed      # Same check, from safe-reboot (also no sudo)
 ```
 
 This checks **installed changes waiting for a reboot**, not whether a reboot is
@@ -226,6 +227,9 @@ boot-menu or one-shot override.
 
 When it reports changes, use `sudo safe-reboot` to queue a backup-aware reboot;
 `sudo safe-reboot --check` separately shows whether it could proceed right now.
+Both `--check` and `--status` end with a "Is a reboot needed?" section from this
+same command, so you can tell whether you already rebooted into the staged
+updates; that section never changes their exit codes.
 
 `modules/reboot-reminder.nix` uses this same command daily at 10:00 and sends an
 ntfy "Reboot needed" notice when installed changes are waiting. Unlike the
@@ -240,8 +244,9 @@ Use the Nix-managed command instead of `sudo reboot`:
 
 ```bash
 sudo safe-reboot           # Queue now; wait as long as needed, even after SSH disconnects
+safe-reboot --needed       # No sudo: do installed updates need a reboot? (exit 0 no / 1 yes / 2 unknown)
 sudo safe-reboot --check   # Dry run: list every blocker without queuing a reboot
-sudo safe-reboot --status  # Service state and recent progress
+sudo safe-reboot --status  # Service state, recent progress, and whether a reboot is needed
 sudo safe-reboot --cancel # Cancel while still waiting; restore previously active timers
 ```
 

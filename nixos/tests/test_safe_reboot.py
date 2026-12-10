@@ -399,6 +399,43 @@ class SafeRebootTests(unittest.TestCase):
             with self.assertRaisesRegex(reboot.RebootError, "systemd"):
                 reboot.main(["unused.json", "--worker"])
 
+    def test_needed_works_without_sudo_and_passes_exit_code_through(self):
+        for code, text in ((0, "No reboot needed for installed updates.\n"),
+                           (1, "Reboot needed to activate installed changes:\n- Kernel changed since boot.\n"),
+                           (2, "")):
+            with self.subTest(code=code), patch.object(reboot.os, "geteuid", return_value=1000), \
+                 patch.object(reboot, "run", return_value=subprocess.CompletedProcess(
+                     ("reboot-needed",), code, text, "cannot read" if code == 2 else "")) as run, \
+                 redirect_stdout(io.StringIO()) as output, patch.object(reboot.sys, "stderr", io.StringIO()):
+                self.assertEqual(reboot.main(["unused.json", "--needed"]), code)
+                run.assert_called_once_with("reboot-needed", check=False)
+                if code < 2:
+                    self.assertIn(text.strip(), output.getvalue())
+
+    def test_missing_reboot_needed_command_is_unknown(self):
+        with patch.object(reboot, "run", side_effect=FileNotFoundError("reboot-needed")):
+            code, output = reboot.reboot_needed()
+        self.assertEqual(code, 2)
+        self.assertIn("cannot determine", output)
+
+    def test_check_and_status_report_reboot_need_without_changing_exit_code(self):
+        config = self.root / "config.json"
+        config.write_text(json.dumps(self.config))
+        needed = subprocess.CompletedProcess(("reboot-needed",), 1, "Reboot needed: kernel\n", "")
+        original = self.run_command
+
+        def run_command(*args, check=True):
+            return needed if args == ("reboot-needed",) else original(*args, check=check)
+
+        self.patch("run", run_command)
+        for mode in ("--check", "--status"):
+            with self.subTest(mode=mode), patch.object(reboot.os, "geteuid", return_value=0), \
+                 redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(reboot.main([str(config), mode]), 0)
+                self.assertIn("Is a reboot needed?", output.getvalue())
+                self.assertIn("Reboot needed: kernel", output.getvalue())
+        self.assertNotIn(REBOOT_REQUEST, self.commands)
+
 
 class UnitStateTests(unittest.TestCase):
     def test_missing_masked_and_incomplete_units_fail_closed(self):

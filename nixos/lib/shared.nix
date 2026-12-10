@@ -67,6 +67,12 @@ let
     exit "$status"
   '';
 
+  # Read-only check for installed changes waiting for a reboot. One definition
+  # so `reboot-needed`, `safe-reboot --needed` and the ntfy reminder agree.
+  rebootNeeded = pkgs.writeShellScriptBin "reboot-needed" ''
+    exec ${pkgs.python3}/bin/python3 ${../reboot-needed.py} "$@"
+  '';
+
   # smartd alert handler (called via -M exec; receives SMARTD_* env vars)
   smartdAlert = pkgs.writeShellScript "smartd-ntfy" ''
     exec ${ntfyNotify}/bin/ntfy-notify \
@@ -114,5 +120,5 @@ let
   '';
 in
 {
-  inherit ntfyUrl ntfyTopic ntfySpool ntfyCurl mirklurkDeploymentCondition ntfyNotify smartdAlert mdadmAlert;
+  inherit ntfyUrl ntfyTopic ntfySpool ntfyCurl mirklurkDeploymentCondition ntfyNotify rebootNeeded smartdAlert mdadmAlert;
 }
