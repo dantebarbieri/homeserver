@@ -263,7 +263,8 @@ alone reaches the clean-edit API, through `studio-clean-edit` on `clean-edit`.
 **Intent** (*Dante*, 2026-12-10): drive one coding session from TOTORO or the
 iPhone, whether at home on the LAN or away on Tailscale. No public relay, no
 cloud sessions, no second host on calcifer. This is in addition to the Copilot
-app for Projects and Mirklurk. Keep OpenCode's default tool permissions.
+app for Projects and Mirklurk. Keep OpenCode's default tool permissions except
+for [letting two helpers ask questions](#helper-questions).
 
 **Current**
 
@@ -282,8 +283,9 @@ app for Projects and Mirklurk. Keep OpenCode's default tool permissions.
   SSH-installed server is needed. A supervised restart kept the Copilot
   account. After power loss it is unavailable until **FileVault is unlocked
   and `dantebarbieri` logs in**.
-- The server listens on IPv4 `0.0.0.0:49374`, not IPv6; it need not wait for
-  Tailscale at login. There is no Tailscale Serve/Funnel route for OpenCode,
+- The IPv4 wildcard `0.0.0.0:49374` is **deliberate**: a single server accepts
+  LAN and Tailscale connections without waiting for Tailscale at login. It does
+  not listen on IPv6. There is no Tailscale Serve/Funnel route for OpenCode,
   NPM host, OpenTunnel or new router rule. Keep `remote` false; **do not forward this
   port** or use `pair --remote`. The IPv4 wildcard is not an access list:
   recheck exposure if adding an interface, port forward or public IP.
@@ -367,6 +369,51 @@ on the Mac and select the Claude Agent entry. If Claude Code is no longer used
 on its own, run `/opt/homebrew/bin/claude auth logout`, then
 `brew uninstall --cask claude-code`. Leave the OpenCode service, its database,
 the paired apps and Copilot login in place.
+
+### Helper questions
+
+**Intent** (*Dante*, 2026-12-10): General and Explore may ask him directly
+rather than guess or send a clarification back through the parent. OpenCode
+2.5.1 [denies questions for both by default](https://opencode.ai/docs/permissions#defaults).
+In the Studio user's `~/.config/opencode/opencode.json`, append this one rule
+to **each** of `agents.general.permissions` and `agents.explore.permissions`:
+
+```json
+{ "action": "question", "resource": "*", "effect": "allow" }
+```
+
+The trial enabled **General alone**. Its child session opened a form; Dante
+answered **General and Explore** in the paired app, and the server recorded
+that answer on the child's form. Only then was Explore enabled. Other rules
+are unchanged: Explore's `edit` action is still denied. An interactive form
+belongs to the child; open its entry from the parent if necessary.
+To revert, remove just the two added rules and run
+`~/.opencode/bin/opencode reload` when no questions or approvals are pending.
+
+### iPhone dictation vs. live calls
+
+**Intent** (*Dante*, 2026-12-10): use private, no-key speech input if possible,
+without disrupting Bazarr. **Use the microphone in the iPhone chat composer**:
+Dante verified it produced editable text without an API key or download prompt.
+The [official iOS client](https://github.com/anomalyco/opencode-mobile/blob/5a3b36cd5fecf4d6f32e180dd1684bbe1c177395/ios/OpenCode/Composer/DictationClient.swift#L350-L406)
+uses Apple's on-device `SpeechAnalyzer` and `SpeechTranscriber` (a missing
+language asset may need a download). It doesn't upload the recording to a
+server transcription model. Registering a Whisper provider would not switch
+that microphone to No-Face.
+
+**Live calls are separate.** OpenCode 2.5.1's
+[voice broker](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/voice.ts#L87-L131)
+matches built-in engines to catalogued provider/model IDs. No-Face listed nine
+OpenAI, xAI and Google realtime models, none available; the session endpoint
+rejected a custom `local-whisper` model as unsupported. Self-hostable realtime
+servers [do exist](https://localai.io/docs/api/openai-realtime/), but the stock
+broker doesn't offer an arbitrary local endpoint. Batch transcription alone
+wouldn't provide interactive playback or turn-taking anyway.
+
+No voice provider, relay, key or model was installed. The unchanged
+[Bazarr adapter](ai/README.md#bazarr-compatible-adapter) serves raw PCM at
+`POST /asr` on `127.0.0.1:9000`: `/status` returned 200 and an empty
+`POST /v1/audio/transcriptions` returned 404. Keep it on loopback.
 
 ## Tailnet: LAN admin routes and wake
 
