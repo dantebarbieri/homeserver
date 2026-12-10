@@ -86,7 +86,11 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: itzg/minecraft-server:java21
+    image: homeserver-earth:local
+    build:
+      context: ./dockerfiles/earth
+      # Re-resolve the newest settled Earth Platform release during each nightly build.
+      no_cache: true
     container_name: minecraft-server
     tty: true
     stdin_open: true
@@ -99,11 +103,9 @@ services:
       - "36677:25565/udp"
     environment:
       EULA: true
-      # Players import this same .mrpack; it pins Minecraft and NeoForge, and
-      # its client-only mods (Sodium, Iris, Photon) are skipped here. Bump the
-      # release tag for both sides together.
-      TYPE: MODRINTH
-      MODRINTH_MODPACK: &earth-modpack https://github.com/pirut/earth-platform/releases/download/combined-90/earth-platform-neoforge-combined-90.mrpack
+      # The image installs the newest Earth Platform .mrpack that is two days
+      # old and publishes it for the portal, so players get the same pack. Its
+      # client-only mods (Sodium, Iris, Photon) are skipped here.
       LEVEL_TYPE: earthplatform:earth
       MODE: creative
       MOTD: "§2§lEarth§r Minecraft Server\nThe real world at 1:1 - Earth Platform"
@@ -128,18 +130,24 @@ services:
     volumes:
       - minecraft-earth-server:/data
       - ./minecraft-earth:/config:ro
+      # update.py publishes the running pack here for minecraft-portal.
+      - minecraft-portal-feed:/portal
     networks:
       - minecraft
 
   # Real cities at 1:1 with buildings, for unmodded Java clients: Arnis worlds
   # (github.com/louis-e/arnis), one Multiverse world per city on Paper.
-  # Replaced RLCraft; worlds are generated off-server and installed with
-  # minecraft-cities/install-worlds.sh. See docs/MINECRAFT.md.
+  # Replaced RLCraft; minecraft-cities/auto-regenerate.sh regenerates the worlds
+  # after Minecraft upgrades. See docs/MINECRAFT.md.
   minecraft-cities-server:
     extends:
       file: compose.common.yml
       service: common-service
-    image: itzg/minecraft-server:java25
+    image: homeserver-cities:local
+    build:
+      context: ./dockerfiles/cities
+      # Re-resolve Minecraft, Paper and the plugins during each nightly build.
+      no_cache: true
     container_name: minecraft-cities-server
     tty: true
     stdin_open: true
@@ -152,15 +160,10 @@ services:
       - "36676:25565/udp"
     environment:
       EULA: true
-      TYPE: PAPER
-      VERSION: &cities-version "26.3"
-      # ViaVersion lets newer clients join before Paper catches up.
-      MODRINTH_PROJECTS: |
-        multiverse-core
-        viaversion
-      # DH Support (sends Distant Horizons clients far terrain) comes from
-      # ${DATA}/minecraft-cities/plugins: DH 3.3+ clients need its unreleased
-      # 0.15 build. See docs/MINECRAFT.md.
+      # The image picks the newest Minecraft release with a stable Paper build
+      # and a Multiverse-Core release, plus ViaVersion (lets newer clients join)
+      # and DH Support's develop build (sends Distant Horizons clients far
+      # terrain). See docs/MINECRAFT.md.
       APPLY_EXTRA_FILES: plugins/DHSupport</cities/dhsupport
       # The main world is an empty void lobby that only holds what Paper keeps
       # globally: the arnis_tall datapack and every city's map items.
@@ -195,7 +198,8 @@ services:
       - minecraft-cities-server:/data
       - ./minecraft-cities/permissions.yml:/data/permissions.yml:ro
       - ./minecraft-cities:/cities:ro
-      - ${DATA}/minecraft-cities/plugins:/plugins:ro
+      # update.py publishes the running release here for minecraft-portal.
+      - minecraft-portal-feed:/portal
     networks:
       - minecraft
 
@@ -219,8 +223,6 @@ services:
     cpus: 1
     pids_limit: 64
     environment:
-      EARTH_MODPACK: *earth-modpack
-      CITIES_VERSION: *cities-version
       # Tells "starting" and "running but not answering" apart from "stopped".
       DOCKER_HOST: tcp://minecraft-portal-docker:2375
     volumes:

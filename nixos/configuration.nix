@@ -24,6 +24,7 @@
     ./modules/reboot-reminder.nix
     ./modules/safe-reboot.nix
     ./modules/plex-album-check.nix
+    ./modules/minecraft-cities.nix
     ./modules/ntfy.nix
     ./modules/backups.nix
     ./modules/nvidia.nix

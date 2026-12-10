@@ -504,20 +504,23 @@ class Portal:
 
     # Base packs --------------------------------------------------------------
 
+    def _feed_key(self, name):
+        """What a server last published to the feed; it rewrites the file when it updates."""
+        try:
+            stat = (self.feed / name).stat()
+        except FileNotFoundError:
+            raise PortalError("The server hasn't published its release yet. It does on its next start.")
+        return (name, stat.st_mtime_ns, stat.st_size)
+
     def base(self, server):
         source = server["source"]
         kind = source["type"]
         if kind == "matcha-feed":
-            path = self.feed / source["path"]
-            try:
-                stat = path.stat()
-            except FileNotFoundError:
-                raise PortalError("The server hasn't published its mod list yet. It does on its next start.")
-            key = (stat.st_mtime_ns, stat.st_size)
+            key = self._feed_key(source["path"])
         elif kind == "mrpack":
-            key = source["url"]
+            key = self._feed_key(source["path"]) if "path" in source else source["url"]
         elif kind == "vanilla":
-            key = source["minecraft"]
+            key = self._feed_key(source["feed"]) if "feed" in source else source["minecraft"]
         else:
             raise ValueError(f"Unknown source type {kind}")
         cached = self._bases.get(server["id"])
@@ -586,8 +589,32 @@ class Portal:
                 partial.replace(path)
         return path
 
+    def _feed_mrpack(self, server):
+        """A private copy of the published pack, so replacing it never changes an archive in use."""
+        data = (self.feed / server["source"]["path"]).read_bytes()
+        prefix = f"mrpack-{server['id']}-"
+        path = self.cache / (prefix + hashlib.sha256(data).hexdigest()[:24] + ".mrpack")
+        with self._download:
+            if not path.exists():
+                try:
+                    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                        if archive.testzip() is not None:
+                            raise zipfile.BadZipFile
+                except zipfile.BadZipFile:
+                    raise PortalError("The server's published modpack is corrupt")
+                self.cache.mkdir(parents=True, exist_ok=True)
+                partial = path.with_suffix(".partial")
+                partial.write_bytes(data)
+                partial.replace(path)
+                # Builds still reading a superseded pack get an hour to finish.
+                for old in self.cache.glob(prefix + "*.mrpack"):
+                    if old != path and time.time() - old.stat().st_mtime > 3600:
+                        old.unlink(missing_ok=True)
+        return path
+
     def _mrpack_base(self, server):
-        path = self._mrpack(server["source"]["url"])
+        source = server["source"]
+        path = self._feed_mrpack(server) if "path" in source else self._mrpack(source["url"])
         with zipfile.ZipFile(path) as archive:
             index = json.loads(archive.read("modrinth.index.json"))
             names = archive.namelist()
@@ -631,10 +658,14 @@ class Portal:
 
     def _vanilla_base(self, server):
         source = server["source"]
+        if "feed" in source:
+            game = json.loads((self.feed / source["feed"]).read_text())["minecraft"]
+        else:
+            game = source["minecraft"]
         return {
-            "minecraft": source["minecraft"], "loader": None, "addon_loader": source["addon_loader"],
-            "loader_version": None, "dependencies": {"minecraft": source["minecraft"]},
-            "version": source["minecraft"], "files": [], "projects": set(), "mods": [],
+            "minecraft": game, "loader": None, "addon_loader": source["addon_loader"],
+            "loader_version": None, "dependencies": {"minecraft": game},
+            "version": game, "files": [], "projects": set(), "mods": [],
             "server_mods": [], "supported": [], "pinned": {}, "extras": [], "archive": None,
         }
 

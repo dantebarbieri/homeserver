@@ -143,6 +143,20 @@ class HealthCleanupTests(unittest.TestCase):
                       inherit (c.systemd.timers.plex-album-check) wantedBy timerConfig;
                     };
                   };
+                  minecraftCities = builtins.listToAttrs (map (name: {
+                    inherit name;
+                    value = {
+                      inherit (c.systemd.services.${name}) restartIfChanged after;
+                      failure = c.systemd.services.${name}.unitConfig.OnFailure;
+                      inherit (c.systemd.services.${name}.serviceConfig)
+                        Type WorkingDirectory ExecStart TimeoutStartSec;
+                      path = map system.pkgs.lib.getName c.systemd.services.${name}.path;
+                    };
+                  }) [ "minecraft-cities-regenerate" "minecraft-cities-pregen" ]) // {
+                    timer = {
+                      inherit (c.systemd.timers.minecraft-cities-regenerate) wantedBy timerConfig;
+                    };
+                  };
                 }
                 """,
             ],
@@ -638,6 +652,27 @@ class HealthCleanupTests(unittest.TestCase):
         self.assertEqual(check["timer"]["timerConfig"]["OnCalendar"], "*-*-* 06:30:00")
         self.assertIn("timers.target", check["timer"]["wantedBy"])
         self.assertIn("remind_days=7\n", check["script"])
+
+    def test_minecraft_cities_units(self):
+        cities = self.config["minecraftCities"]
+        for name, script in (
+            ("minecraft-cities-regenerate", "/minecraft-cities/auto-regenerate.sh"),
+            ("minecraft-cities-pregen", "/minecraft-cities/pregen-lods.sh --spots"),
+        ):
+            unit = cities[name]
+            self.assertEqual(unit["Type"], "oneshot")
+            # A rebuild must never kill hours of generation or pregeneration.
+            self.assertFalse(unit["restartIfChanged"])
+            self.assertEqual(unit["failure"], "ntfy-failure@%n.service")
+            self.assertEqual(unit["WorkingDirectory"], "/srv/homeserver/docker")
+            self.assertTrue(unit["ExecStart"].endswith(script), unit["ExecStart"])
+            self.assertIn("docker.service", unit["after"])
+            for tool in ("bash", "curl", "docker", "jq", "systemd", "util-linux"):
+                self.assertIn(tool, unit["path"])
+        self.assertEqual(cities["minecraft-cities-regenerate"]["TimeoutStartSec"], "infinity")
+        self.assertEqual(cities["timer"]["timerConfig"]["OnCalendar"], "*-*-* 05:00:00")
+        self.assertNotIn("Persistent", cities["timer"]["timerConfig"])
+        self.assertIn("timers.target", cities["timer"]["wantedBy"])
 
     def test_plex_album_check_decisions(self):
         script = self.config["plexAlbumCheck"]["script"]

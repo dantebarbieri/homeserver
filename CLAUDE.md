@@ -143,6 +143,7 @@ The guiding principle: prefer the **concept, protocol, or canonical project name
 - `dockerfiles/bmc-monitor/` — BMC IP monitor (ipmitool + NPM API updater)
 - `dockerfiles/port-sync/` — qBittorrent VPN port sync (gluetun forwarded port → qBit API)
 - `dockerfiles/minecraft-portal/` — public status pages and Prism Launcher `.mrpack` builder for the Minecraft servers (`minecraft`/`mc`/`matcha`/`cities.danteb.com`); container states come from a list-only socket proxy. See `docker/docs/MINECRAFT.md`
+- `dockerfiles/earth/`, `dockerfiles/cities/` — itzg images that pick the newest Earth Platform release / stable Paper with Multiverse at each nightly build (`no_cache`), like `dockerfiles/matcha/`, and publish it to the portal. `dockerfiles/cities-arnis/` runs Arnis for `minecraft-cities/auto-regenerate.sh`, which regenerates the Cities worlds after a Minecraft upgrade
 
 ### Adding a New Service
 

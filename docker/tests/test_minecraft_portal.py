@@ -10,7 +10,6 @@ import struct
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
 import urllib.error
 import urllib.parse
 import zipfile
@@ -123,11 +122,11 @@ CONFIG = {
          "recommended": ["sodium", "lithium"], "shaders": "*"},
         {"id": "cities", "name": "Cities", "tagline": "Towns", "hosts": ["cities.example"],
          "address": "cities.example", "internal": "cities", "port": 25565,
-         "source": {"type": "vanilla", "minecraft": GAME, "addon_loader": "fabric"},
+         "source": {"type": "vanilla", "feed": "cities.json", "addon_loader": "fabric"},
          "description": "Cities.", "addons": ["sodium", "zoomify", "ok-zoomer"], "shaders": ["photon"]},
         {"id": "earth", "name": "Earth", "tagline": "World", "hosts": ["mc.example"],
          "address": "mc.example", "internal": "earth", "port": 25565,
-         "source": {"type": "mrpack", "url": "https://example.com/earth.mrpack"},
+         "source": {"type": "mrpack", "path": "earth.mrpack"},
          "description": "Earth.", "addons": ["sodium", "lithium"], "shaders": []},
     ],
     "groups": ["Performance", "Quality of life"],
@@ -160,9 +159,9 @@ RELEASE = {
 }
 
 
-def earth_mrpack():
+def earth_mrpack(release=90):
     index = {
-        "formatVersion": 1, "game": "minecraft", "versionId": "combined-90", "name": "Earth Platform",
+        "formatVersion": 1, "game": "minecraft", "versionId": f"combined-{release}", "name": "Earth Platform",
         "dependencies": {"minecraft": "1.21.1", "neoforge": "21.1.200"},
         "files": [
             {"path": "mods/sodium.jar", "hashes": {"sha1": "a", "sha512": "b"},
@@ -198,6 +197,8 @@ class PortalTestCase(unittest.TestCase):
         self.feed, self.cache = root / "feed", root / "cache"
         self.feed.mkdir()
         (self.feed / "matcha.json").write_text(json.dumps(RELEASE))
+        (self.feed / "cities.json").write_text(json.dumps({"minecraft": GAME, "paper_build": 273}))
+        (self.feed / "earth.mrpack").write_bytes(earth_mrpack())
         self.fetch = FakeModrinth(
             versions={
                 "sodium": [version("SODIUM", "s2", date="2026-12-02"), version("SODIUM", "s1"),
@@ -215,7 +216,6 @@ class PortalTestCase(unittest.TestCase):
             },
             projects=[project("API", "fabric-api"), project("SHULK", "easy-shulker-boxes"),
                       project("SRV", "server-thing", client_side="unsupported"), project("SODIUM", "sodium")],
-            blobs={"https://example.com/earth.mrpack": earth_mrpack()},
         )
         self.status = {
             "description": {"text": "Hi ", "extra": [{"text": "there", "color": "green"}]},
@@ -275,14 +275,11 @@ class ProtocolTests(unittest.TestCase):
         plain = read_nbt(portal.servers_dat([{"name": "A", "ip": "b", "icon": None}]))
         self.assertNotIn("icon", plain["servers"][0])
 
-    def test_shipped_config_loads_with_its_placeholders(self):
-        with patch.dict(os.environ, {"EARTH_MODPACK": "https://x/e.mrpack", "CITIES_VERSION": GAME}):
-            config = portal.load_config(PORTAL_DIR / "servers.json")
+    def test_shipped_config_loads(self):
+        config = portal.load_config(PORTAL_DIR / "servers.json")
         sources = {s["id"]: s["source"] for s in config["servers"]}
-        self.assertEqual(sources["earth"]["url"], "https://x/e.mrpack")
-        self.assertEqual(sources["cities"]["minecraft"], GAME)
-        with patch.dict(os.environ, {}, clear=True), self.assertRaises(KeyError):
-            portal.load_config(PORTAL_DIR / "servers.json")
+        self.assertEqual(sources["earth"], {"type": "mrpack", "path": "earth.mrpack"})
+        self.assertEqual(sources["cities"]["feed"], "cities.json")
 
 
 class BaseTests(PortalTestCase):
@@ -328,6 +325,31 @@ class BaseTests(PortalTestCase):
         self.assertIn("bundled.jar", names)
         self.assertEqual(base["extras"], [{"label": "Shaderpacks", "value": "photon.zip"}])
         self.assertEqual(len(list(self.cache.glob("mrpack-*.mrpack"))), 1)
+
+    def test_servers_publish_new_releases_to_the_feed(self):
+        self.assertEqual(self.portal.base(self.server["cities"])["minecraft"], GAME)
+        earth = self.portal.base(self.server["earth"])
+        (old,) = self.cache.glob("mrpack-*.mrpack")
+        (self.feed / "cities.json").write_text(json.dumps({"minecraft": "26.4", "paper_build": 2}))
+        (self.feed / "earth.mrpack").write_bytes(earth_mrpack(release=91))
+        self.assertEqual(self.portal.base(self.server["cities"])["minecraft"], "26.4")
+        newer = self.portal.base(self.server["earth"])
+        self.assertIsNot(newer, earth)
+        self.assertEqual(newer["version"], "combined-91")
+        # A build that started before the update can still read the old pack for a while.
+        self.assertTrue(old.exists())
+        os.utime(old, (0, 0))
+        (self.feed / "earth.mrpack").write_bytes(earth_mrpack(release=92))
+        self.portal.base(self.server["earth"])
+        self.assertFalse(old.exists())
+
+    def test_a_missing_or_corrupt_published_pack_explains_itself(self):
+        (self.feed / "earth.mrpack").unlink()
+        with self.assertRaisesRegex(portal.PortalError, "hasn't published"):
+            self.portal.base(self.server["earth"])
+        (self.feed / "earth.mrpack").write_bytes(b"not a zip")
+        with self.assertRaises(portal.PortalError):
+            self.portal.base(self.server["earth"])
 
 
 class AddonTests(PortalTestCase):
@@ -568,7 +590,7 @@ class HttpTests(PortalTestCase):
         (self.feed / "matcha.json").unlink()
         self.assertEqual(self.get("/matcha/pack.mrpack")[0], 502)
         self.assertEqual(self.get("/api/matcha/addons")[0], 503)
-        self.assertIn(b"published its mod list yet", self.get("/matcha")[2])
+        self.assertIn(b"published its release yet", self.get("/matcha")[2])
 
     def test_static_files_are_limited_to_known_types(self):
         self.assertEqual(self.get("/static/portal.js")[0], 200)
@@ -611,14 +633,13 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(proxy["networks"], ["minecraft-portal-docker"])
         self.assertIs(self.compose["networks"]["minecraft-portal-docker"]["internal"], True)
 
-    def test_portal_follows_the_servers_versions(self):
-        env = self.services["minecraft-portal"]["environment"]
-        self.assertEqual(env["EARTH_MODPACK"], self.services["minecraft-server"]["environment"]["MODRINTH_MODPACK"])
-        self.assertEqual(env["CITIES_VERSION"], self.services["minecraft-cities-server"]["environment"]["VERSION"])
+    def test_portal_reads_the_servers_releases_from_the_feed(self):
+        self.assertNotIn("EARTH_MODPACK", self.services["minecraft-portal"]["environment"])
+        for name in ("minecraft-server", "minecraft-cities-server"):
+            self.assertIn("minecraft-portal-feed:/portal", self.services[name]["volumes"])
 
     def test_config_targets_the_compose_service_names(self):
-        with patch.dict(os.environ, {"EARTH_MODPACK": "x", "CITIES_VERSION": "y"}):
-            config = portal.load_config(PORTAL_DIR / "servers.json")
+        config = portal.load_config(PORTAL_DIR / "servers.json")
         for server in config["servers"]:
             self.assertIn(server["internal"], self.services)
             # The container lookup goes by container name.
