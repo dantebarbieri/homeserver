@@ -11,6 +11,12 @@ x-pandemic-build: &pandemic-build
     org.opencontainers.image.source: https://github.com/dantebarbieri/pandemic-game
     org.opencontainers.image.revision: f027edde5fa81772b11bd68cfc537d66b79897d8
 
+x-stratego-build: &stratego-build
+  context: "https://github.com/dantebarbieri/field-tactics-game.git#a507e8fc8dc9993e81ce4bc28fef5e2094eafa7a"
+  labels:
+    org.opencontainers.image.source: https://github.com/dantebarbieri/field-tactics-game
+    org.opencontainers.image.revision: a507e8fc8dc9993e81ce4bc28fef5e2094eafa7a
+
 services:
   # Intentionally public, read-only installer downloads; no accounts or APIs.
   starr:
@@ -516,6 +522,54 @@ services:
       pandemic:
         aliases: [backend]
 
+  # DS Field Tactics and Classic Stratego share one in-memory room server.
+  # Both Dockerfiles provide their own IPv4 health checks (docs/WEB-GAMES.md).
+  stratego:
+    # Access logs strip query strings, but nginx errors can still include WS tokens.
+    # As with Pandemic, avoid retained frontend logs and inherited driver options.
+    restart: unless-stopped
+    logging:
+      driver: none
+    image: field-tactics-frontend:a507e8fc
+    build:
+      <<: *stratego-build
+      dockerfile: docker/frontend.Dockerfile
+    container_name: stratego
+    init: true
+    environment:
+      NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE: "1"
+    mem_limit: 64m
+    cpus: 0.25
+    networks:
+      - proxy
+      - stratego
+    depends_on:
+      stratego_server:
+        condition: service_healthy
+
+  stratego_server:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: field-tactics-server:a507e8fc
+    build:
+      <<: *stratego-build
+      dockerfile: docker/backend.Dockerfile
+    container_name: stratego_server
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      FIELD_TACTICS_PORT: "8080"
+      FIELD_TACTICS_CORS_ORIGIN: ""
+    mem_limit: 128m
+    cpus: 0.5
+    networks:
+      stratego:
+        aliases: [backend]
+
   # admin.danteb.com:
   #   build:
   #     context: .
@@ -559,6 +613,11 @@ networks:
     ipam:
       config:
         - subnet: 10.253.240.88/29
+  stratego:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.96/29
 
 volumes:
   mirklurk-db:

@@ -30,6 +30,17 @@ IPv4 HTTP `/` and TCP 8080; also require the end-to-end `/api/health` to say
 `ok`. This release uses nginx's stock access log, so frontend Docker log
 retention is disabled to keep WebSocket seat tokens out of stored logs.
 
+Stratego builds `docker/frontend.Dockerfile` and `docker/backend.Dockerfile`
+from the same full `field-tactics-game` commit in `compose.websites.yml`.
+Keep both image tags and source/revision labels in sync. NPM forwards to
+`stratego:80`; nginx resolves `backend:8080` per request on the isolated
+`stratego` bridge. The images check `/healthz` and `/api/health`, respectively;
+the distroless backend bundles `/busybox` for its HTTP health check.
+Its access-log format strips queries, but nginx errors can still include
+WebSocket URLs, so frontend Docker log retention is disabled here too.
+DS Field Tactics and Classic Stratego remain distinct game choices; the
+`field-tactics.danteb.com` alias redirects to the canonical Stratego origin.
+
 ## Release and routing
 
 1. Get the game owner's tested, **published** release and verify the full
