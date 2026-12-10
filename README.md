@@ -34,7 +34,7 @@ production-configs/  Gitignored production config copies for debugging
 
 **NixOS** is the declarative OS layer — it manages the Docker daemon, a daily auto-update timer, RAID/drive health monitoring, and SSH. Terminal mail/calendar tooling and its synchronization timer have been retired; existing data is preserved.
 
-**Docker Compose** is the service orchestration layer. `docker-compose.yml` uses the `include:` directive to pull in self-contained category files (`compose.*.yml`). Each category can run independently. Services extend from shared base templates in `compose.common.yml`.
+**Docker Compose** is the service orchestration layer. `docker-compose.yml` uses the `include:` directive to pull in category files (`compose.*.yml`). Validate categories independently, but always deploy through the main index to preserve shared networks and volumes. Services extend from shared base templates in `compose.common.yml`.
 
 **Mac Studio** is an isolated compute companion for native speech, advisory models,
 and a native Tdarr node that takes the CPU x265 encoding of TV episodes over from
@@ -68,7 +68,9 @@ docker compose up -d plex
 docker compose config
 ```
 
-See [`CLAUDE.md`](CLAUDE.md) for detailed architecture documentation.
+See [`AGENTS.md`](AGENTS.md) for shared agent guidance and architecture,
+and [agent harness maintenance](docs/AGENT-HARNESSES.md) for the native adapters,
+portable skills, and discovery checks.
 
 ## Hardware admin portals
 

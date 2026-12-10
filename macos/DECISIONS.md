@@ -29,6 +29,80 @@ Operational detail: [`README.md`](README.md) (worker account, transport, Tdarr
 install), [`ai/README.md`](ai/README.md) and [`ai/SPEECH.md`](ai/SPEECH.md)
 (speech services and models), [`docker/docs/TDARR.md`](../docker/docs/TDARR.md).
 
+## Portable coding guidance
+
+**Intent** (*Dante*, 2026-12-10): consolidate the homeserver's Copilot/Claude
+guidance for OpenCode as well, including the user-level setup on TOTORO and
+No-Face, without retiring either existing harness or changing active services.
+
+**Current:** repository instructions are rooted in `AGENTS.md` with scoped
+files and native import adapters; shared development skills use `.agents/skills`.
+On No-Face, the personal Python/uv preference is
+`~/.copilot/portable/AGENTS.md`, imported by `~/.copilot/copilot-instructions.md`
+and `~/.claude/CLAUDE.md`. OpenCode's existing
+`~/.config/opencode/opencode.json` adds only an `instructions` reference to that
+same source. The Copilot-contained location accommodates its user import
+boundary without requiring Windows symlink privileges or a synchronization
+service.
+
+Provider credentials, model selection, web search, helper question permissions,
+and launch services are unchanged. Conversation contents are retained; the
+later disposable-chat cleanup below uses native archival. Mirklurk's Windows
+workflow remains on TOTORO. See the [harness inventory, discovery checks and
+limits](../docs/AGENT-HARNESSES.md), including Claude's nested-start import
+approval and the separate Windows Claude authentication issue.
+
+**Remove/restore:** the exact-file backup and hash manifest are under
+`~/.agent-harness-backups/20261210-portable/` on each host. Remove only the new
+instruction references/files, or restore unchanged targets from their backups;
+retain later edits such as a user-added Browse MCP entry. No shared server
+restart is necessary just to undo these instruction files.
+
+### Editable projects and worktrees
+
+**Intent** (*Dante*, 2026-12-10): use OpenCode's normal project/worktree workflow,
+prepare homeserver first by reusing its existing clone, and default new coding
+sessions to isolated worktrees. Choose the directory on technical merits, not
+just because it was used before.
+
+**Current:** `/Users/dantebarbieri/src/homeserver` is the canonical clone and a
+registered native OpenCode Git project. Its location is writable, local and
+outside synced folders/reference caches, with no symlink or dataless directory
+indirection. `~/Developer` would be equally valid; relocation has no technical
+benefit. The clean, idle `main` was fetched and fast-forwarded to `origin/main`.
+Native managed worktrees retain their default location under
+`~/.local/share/opencode/worktree/`; no sync job or wrapper was installed.
+
+Dante confirmed **New worktree** as the Windows desktop's default environment.
+That preference is client-local. The native iPhone 1.0.2 settings shown in his
+screenshots have no equivalent default. Dante also wants to start tasks from
+the phone, not only resume desktop sessions. Native OpenCode-only guidance now
+lives at `~/.config/opencode/AGENTS.md`: an editing task in a canonical Git
+checkout fetches, creates a native worktree, moves its own session at a safe
+boundary, and branches from the freshly fetched remote default before editing.
+Read-only questions can stay put; dirty/busy canonical checkouts and existing
+task worktrees must not be pulled/reset. Cleanup is offered, not forced.
+The shared personal Python guidance and repository instructions are unchanged.
+Phone settings and pre-existing user session locations were not changed.
+See the [normal Git workflow and
+verification](../docs/AGENT-HARNESSES.md#no-face-projects-and-native-worktrees).
+
+**Undo:** restore the desktop's default environment to **Last used per project**
+in its native Preferences UI if desired. The clone was not relocated, and
+there is no new background service to remove. The phone-rule manifest is in
+`~/.agent-harness-backups/20261210-phone-workflow/`; its native `AGENTS.md` was
+new, so remove only that file if its installed hash still matches. One bounded
+agent check verified the phone-started editing flow; all check worktrees and
+branches were removed and their sessions archived.
+
+**Project cleanup:** keep `homeserver` and the `dantebarbieri` home project for
+repo work and general chats respectively. Seven fixture chats were archived,
+and `/private/tmp/opencode-client-check.NMpWvo` (two clean stub repos and the
+report Dante explicitly chose to delete) was removed. Server records await
+OpenCode's native missing-directory sweep; desktop **Close** is separate,
+client-local hiding. Native iPhone manual hiding remains unverified. Keep the
+real OpenCode configuration, private backups and OS temporary root intact.
+
 ## The machine and how to reach it
 
 Dante bought this Mac Studio as a compute companion for the homeserver.
