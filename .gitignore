@@ -14,8 +14,9 @@ homepage/custom.js
 homepage/kubernetes.yaml
 homepage/proxmox.yaml
 
-# Claude Code — track shared config (hooks, skills, settings.json), ignore local
+# Native Claude settings stay local; shared guidance/skills live in AGENTS.md/.agents
 .claude/settings.local.json
+CLAUDE.local.md
 
 # Python bytecode
 __pycache__/

@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .claude/hooks/nixos-verify.sh"
+            "command": "uv run --no-project python \"$CLAUDE_PROJECT_DIR/.claude/hooks/nixos-verify.py\""
           }
         ]
       }

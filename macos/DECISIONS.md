@@ -29,6 +29,34 @@ Operational detail: [`README.md`](README.md) (worker account, transport, Tdarr
 install), [`ai/README.md`](ai/README.md) and [`ai/SPEECH.md`](ai/SPEECH.md)
 (speech services and models), [`docker/docs/TDARR.md`](../docker/docs/TDARR.md).
 
+## Portable coding guidance
+
+**Intent** (*Dante*, 2026-12-10): consolidate the homeserver's Copilot/Claude
+guidance for OpenCode as well, including the user-level setup on TOTORO and
+No-Face, without retiring either existing harness or changing active services.
+
+**Current:** repository instructions are rooted in `AGENTS.md` with scoped
+files and native import adapters; shared development skills use `.agents/skills`.
+On No-Face, the personal Python/uv preference is
+`~/.copilot/portable/AGENTS.md`, imported by `~/.copilot/copilot-instructions.md`
+and `~/.claude/CLAUDE.md`. OpenCode's existing
+`~/.config/opencode/opencode.json` adds only an `instructions` reference to that
+same source. The Copilot-contained location accommodates its user import
+boundary without requiring Windows symlink privileges or a synchronization
+service.
+
+Provider credentials, model selection, web search, helper question permissions,
+launch services and session/history stores are unchanged. Mirklurk's Windows
+workflow remains on TOTORO. See the [harness inventory, discovery checks and
+limits](../docs/AGENT-HARNESSES.md), including Claude's nested-start import
+approval and the separate Windows Claude authentication issue.
+
+**Remove/restore:** the exact-file backup and hash manifest are under
+`~/.agent-harness-backups/20261210-portable/` on each host. Remove only the new
+instruction references/files, or restore unchanged targets from their backups;
+retain later edits such as a user-added Browse MCP entry. No shared server
+restart is necessary just to undo these instruction files.
+
 ## The machine and how to reach it
 
 Dante bought this Mac Studio as a compute companion for the homeserver.
