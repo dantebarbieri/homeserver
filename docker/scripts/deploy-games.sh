@@ -165,6 +165,9 @@ candidate_gate() {
         skyjo)
             running skyjo_server || { warn "skyjo: no live server; skipping $1"; return 0; }
             skyjo_env || { warn "skyjo: could not read the live DATABASE_URL"; return 1; }
+            # Rooms persist from migration 006 on; an older database has none to check.
+            [ "$(docker exec skyjo_postgres psql -U skyjo -d skyjo -tAc "SELECT to_regclass('public.game_rooms') IS NOT NULL")" = t ] ||
+                { log "skyjo: no saved rooms yet (before migration 006); skipping $1"; return 0; }
             out=$(docker run --rm --env-file "$SKYJO_ENV" --network "${PROJECT}_skyjo" \
                 "${@:2}" "$BACK_IMG:candidate" game-admin "$1" "${GATE_ARGS[@]}" 2>&1) || rc=$? ;;
         *)
