@@ -51,6 +51,7 @@ The Mac Studio is set up by hand, not declaratively. Read `macos/DECISIONS.md` b
 | Firewall → General → IPv6 Firewall inbound rules | No on firmware 3.0.0.6.102_39442: Apply only restarted the firewall and the sites stayed up (2026-12-09). Earlier firmware rebooted, so check again after a firmware update. |
 | WAN → Virtual Server / Port Forwarding (IPv4) | No; edits save on the dialog's OK and only restart the firewall |
 | LAN → DHCP Server → Manual Assignment (adding a reservation) | Wi-Fi restarted when Jiji's reservation was applied (2026-11-28). A full router reboot was not confirmed. |
+| 6 GHz group key rotation (`wl1`/`wl2`[`.1`]`_wpa_gtk_rekey`) via `ssh router` (port 2882), `nvram commit` and `service restart_wireless` | No. Only Wi-Fi restarted; router uptime kept counting (2026-11-29). See [`docs/JIJI.md`](docs/JIJI.md#sleep-and-wake) |
 
 ### External Projects (not in this repo)
 
