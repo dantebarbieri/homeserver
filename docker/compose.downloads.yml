@@ -136,6 +136,8 @@ services:
     volumes:
       - media-upload-guard-state:/state
       - "${DATA}/plex/config/Library/Application Support/Plex Media Server/Preferences.xml:/plex/Preferences.xml:ro"
+      # Directory, not file, so the guard follows Plex's log rotation.
+      - "${DATA}/plex/config/Library/Application Support/Plex Media Server/Logs:/plex/Logs:ro"
       - ./dockerfiles/media-upload-guard/resolv.conf:/etc/resolv.conf:ro
       - type: bind
         source: /run/media-upload-guard

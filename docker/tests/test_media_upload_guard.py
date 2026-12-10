@@ -73,6 +73,65 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(app.activity([plex, jellyfin]), (None, False))
 
 
+PREFIX = "Dec 08, 2026 20:20:57.400 [140406792325944] DEBUG - "
+
+
+def request_line(path, req="17bc0f", client="172.59.192.191:55595 (WAN)"):
+    return (f"{PREFIX}Request: [{client}] GET {path}?directPlay=1&session=abc "
+            f"(13 live) #{req} TLS GZIP Signed-in Token (user)\n")
+
+
+def wan_line(req="17bc0f", text="Adding session 0x7f:A9C1 which is using 7479kbps"):
+    return (f"{PREFIX}[Req#{req}/Transcode] Streaming Resource: {text} of WAN "
+            "bandwidth.  Used is now 7479kbps\n")
+
+
+class PlexStartDetectorTests(unittest.TestCase):
+    def test_remote_video_decision_and_quality_change_trigger(self):
+        detector = app.PlexStartDetector()
+        self.assertFalse(detector.feed(request_line("/video/:/transcode/universal/decision")))
+        self.assertTrue(detector.feed(wan_line()))
+        self.assertTrue(detector.feed(wan_line(
+            text="Session 0x7f:A9C1 changed from using 1987kbps to 7479kbps")))
+
+    def test_music_lan_and_unrelated_requests_do_not_trigger(self):
+        detector = app.PlexStartDetector()
+        detector.feed(request_line("/music/:/transcode/universal/decision", req="a1"))
+        detector.feed(request_line("/video/:/transcode/universal/decision", req="b2"))
+        for line in (wan_line("a1"), wan_line("c3"),
+                     wan_line("b2").replace("WAN bandwidth", "LAN bandwidth"),
+                     wan_line("b2").replace("Adding", "Terminating")):
+            self.assertFalse(detector.feed(line))
+
+    def test_follow_starts_at_end_and_survives_rotation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "Plex Media Server.log"
+            log.write_text("old\n")
+
+            def append(text):
+                with log.open("a") as output:
+                    output.write(text)
+
+            def rotate():
+                log.rename(log.with_name("Plex Media Server.1.log"))
+                log.write_text("rotated\n")
+
+            # Each idle poll performs the next write, as Plex would meanwhile.
+            writes = [lambda: append("new\npart"), lambda: append("ial\n"), rotate]
+            lines = app.follow(log, sleep=lambda _: writes.pop(0)())
+            self.assertEqual([next(lines) for _ in range(3)],
+                             ["new\n", "partial\n", "rotated\n"])
+            lines.close()
+
+    def test_startup_signal_holds_protection_for_window(self):
+        signal = app.StartupSignal()
+        self.assertFalse(signal.active(1000))
+        signal.trigger(1000)
+        self.assertTrue(signal.event.is_set())
+        self.assertTrue(signal.active(1000 + app.STARTUP_SECONDS - 1))
+        self.assertFalse(signal.active(1000 + app.STARTUP_SECONDS))
+
+
 class FakeTarget:
     name = "qbittorrent"
     cap = 131072

@@ -1,10 +1,13 @@
 import argparse
+from collections import OrderedDict
 import io
 import ipaddress
 import json
 import logging
 import os
 from pathlib import Path
+import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -17,6 +20,16 @@ from ruamel.yaml.error import YAMLError
 
 LOG = logging.getLogger("media-upload-guard")
 API_ERRORS = (OSError, ValueError, RuntimeError, ET.ParseError)
+POLL_SECONDS = 5
+STARTUP_SECONDS = 180
+# Plex's request log labels some LAN clients as WAN; its bandwidth accounting
+# honours the LAN networks setting, so only "WAN bandwidth" sessions count.
+VIDEO_REQUEST = re.compile(
+    r"Request: \[[^\]]*\] (?:GET|POST|PUT) /video/:/transcode/universal/"
+    r"(?:decision|start)\b.*?\(\d+ live\) #([0-9a-f]+)\b")
+WAN_SESSION = re.compile(
+    r"\[Req#([0-9a-f]+)/Transcode\] Streaming Resource: (?:Adding session \S+ which "
+    r"is using \d+kbps|Session \S+ changed from using \d+kbps to \d+kbps) of WAN bandwidth")
 
 
 def request(url, *, method="GET", headers=None, data=None):
@@ -57,6 +70,100 @@ class Plex:
             os.environ.get("PLEX_URL", "http://plex:32400") + "/status/sessions",
             headers={"X-Plex-Token": token},
         ))
+
+
+class PlexStartDetector:
+    """Spots remote video playback decisions before clients report a session.
+
+    Direct Play stays out of /status/sessions until the client's first timeline
+    report, which can take many seconds while it buffers under upload contention.
+    """
+
+    def __init__(self, limit=256):
+        self.video_requests = OrderedDict()
+        self.limit = limit
+
+    def feed(self, line):
+        match = VIDEO_REQUEST.search(line)
+        if match:
+            self.video_requests[match.group(1)] = None
+            while len(self.video_requests) > self.limit:
+                self.video_requests.popitem(last=False)
+            return False
+        match = WAN_SESSION.search(line)
+        return bool(match and match.group(1) in self.video_requests)
+
+
+def follow(path, *, sleep=time.sleep, interval=0.25):
+    """Yield lines appended to path, reopening it when Plex rotates the log."""
+    handle, inode, start_at_end, missing = None, None, True, False
+    try:
+        while True:
+            if handle is None:
+                try:
+                    handle = open(path, "rb")
+                except FileNotFoundError:
+                    if not missing:
+                        LOG.warning("Plex log %s is missing; startup detection paused", path)
+                        missing = True
+                    sleep(5)
+                    continue
+                if missing:
+                    LOG.info("Plex log %s found; startup detection resumed", path)
+                    missing = False
+                inode = os.fstat(handle.fileno()).st_ino
+                if start_at_end:
+                    handle.seek(0, os.SEEK_END)
+                    start_at_end = False
+            position = handle.tell()
+            line = handle.readline()
+            if line.endswith(b"\n"):
+                yield line.decode("utf-8", "replace")
+                continue
+            handle.seek(position)
+            try:
+                current = os.stat(path)
+            except FileNotFoundError:
+                current = None
+            if current is None or current.st_ino != inode or current.st_size < position:
+                handle.close()
+                handle = None
+                continue
+            sleep(interval)
+    finally:
+        if handle is not None:
+            handle.close()
+
+
+class StartupSignal:
+    def __init__(self):
+        self.until = 0
+        self.event = threading.Event()
+
+    def trigger(self, now):
+        self.until = now + STARTUP_SECONDS
+        self.event.set()
+
+    def active(self, now):
+        return now < self.until
+
+    def wait(self, timeout):
+        self.event.wait(timeout)
+        self.event.clear()
+
+
+def watch_plex_log(path, signal):
+    detector = PlexStartDetector()
+    while True:
+        try:
+            for line in follow(path):
+                if detector.feed(line):
+                    LOG.info("Remote Plex video starting; protecting uploads for %d s",
+                             STARTUP_SECONDS)
+                    signal.trigger(time.time())
+        except OSError as error:
+            LOG.error("Plex log watch failed: %s", error)
+            time.sleep(5)
 
 
 def jellyfin_remote_video_active(sessions):
@@ -307,6 +414,11 @@ def main():
                   [Qbit(), Slskd()], dry_run=args.dry_run,
                   status_path=os.environ.get("STATUS_FILE", "/backup-state/streaming.json"))
     sources = [Plex(), Jellyfin()]
+    startup = StartupSignal()
+    if not (args.once or args.restore):
+        threading.Thread(target=watch_plex_log, daemon=True, args=(
+            os.environ.get("PLEX_LOG", "/plex/Logs/Plex Media Server.log"), startup,
+        )).start()
     while True:
         try:
             if args.restore:
@@ -314,13 +426,16 @@ def main():
                 success = guard.step(False, time.time())
             else:
                 active, healthy = activity(sources)
-                success = guard.step(active, time.time()) and healthy
+                now = time.time()
+                if startup.active(now):
+                    active = True
+                success = guard.step(active, now) and healthy
         except API_ERRORS as error:
             LOG.error("State update failed; retaining saved limits: %s", error)
             success = False
         if args.once or args.restore:
             return 0 if success else 1
-        time.sleep(15)
+        startup.wait(POLL_SECONDS)
 
 
 if __name__ == "__main__":

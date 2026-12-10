@@ -5,13 +5,25 @@ see [Music setup](MUSIC.md).
 
 ## Upload contention and automatic protection
 
-`media-upload-guard` polls Plex and Jellyfin every 15 seconds. While either has
+`media-upload-guard` polls Plex and Jellyfin every 5 seconds. While either has
 a **remote video** session (including paused/buffering sessions), it caps
 qBittorrent and Soulseek uploads to **128 KiB/s each**. NixOS offsite-backup jobs
 also use **128 KiB/s per running job** during protection. That is about
 **3.15 Mbps combined** with one backup running, plus protocol overhead.
 It waits two minutes after the last remote video session disappears before
 restoring prior application limits and releasing the backup limiter.
+
+**Startup protection.** Plex lists a Direct Play session only after the client's
+first timeline report — about 10 seconds after pressing Play in a December 2026
+test, and plausibly much longer while it buffers under torrent upload. The guard
+therefore also follows Plex's log (read-only `Logs` directory mount) and caps
+within about a second when Plex records a `/video/` playback decision using
+**WAN bandwidth**, including a remote quality change. That holds protection for
+3 minutes, then the normal session check and grace period take over. Plex's
+request log labels some LAN clients as WAN, so only the bandwidth-accounting
+line (which honours *LAN Networks*) counts; music decisions are ignored. This
+relies on Plex's **debug logging** staying enabled; without it, or if the log
+is missing (logged once), the 5-second session check still works.
 Downloads, torrent states, seeding rules, and qBittorrent's speed scheduler are
 not changed. Both normal and alternative qBittorrent upload limits are capped,
 so a scheduled speed-mode change cannot bypass protection. Existing lower caps
@@ -38,8 +50,8 @@ The guard must be running to restore limits; stopping it alone leaves caps set.
 
 The guard shares `vpn-netns` to use qBittorrent's existing localhost API access;
 it does not weaken Web UI authentication, mount the Docker socket, publish a
-port, or change either VPN's routes. Plex's token is read from its read-only
-preferences file. Soulseek reads limits using the existing `SLSKD_API_KEY`;
+port, or change either VPN's routes. Plex's token and logs are read from read-only
+mounts of its preferences file and `Logs` directory. Soulseek reads limits using the existing `SLSKD_API_KEY`;
 updates use the existing `SLSKD_WEB_USERNAME` / `SLSKD_WEB_PASSWORD` to obtain a
 short-lived administrator session for its YAML configuration API. The
 `PATCH /options` overlay accepts listen settings only and silently ignores
