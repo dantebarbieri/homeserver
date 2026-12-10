@@ -90,6 +90,29 @@ No-Face also has native `~/.config/opencode/AGENTS.md` for the
 OpenCode-only: do not copy its native tool instructions into the shared
 Python guidance or the repository's `AGENTS.md`, which other harnesses read.
 
+## Desktop clients
+
+TOTORO and **Okkoto** (Dante's MacBook Pro) use OpenCode Desktop **2.5.1**
+paired to the existing No-Face server. Dante confirmed Okkoto is connected.
+Okkoto accepts no inbound SSH and needs none: it is an outbound client.
+Desktop starts its own local helper, but sessions selected on No-Face execute
+on No-Face, not on the client.
+
+To pair from TOTORO PowerShell, quote the entire remote command and use the
+absolute Mac path; an unquoted `~` was expanded locally to the Windows home:
+
+```powershell
+ssh -t no-face '/Users/dantebarbieri/.opencode/bin/opencode pair --url http://no-face.home.arpa:49374'
+```
+
+In the desktop app, use **Add server > Pairing link**. The private, single-use
+link expires in five minutes; do not post it in chat or open it in a browser.
+Connect Tailscale before using No-Face away from home.
+
+Recommended client-local settings: **Preferences > Default environment >
+New worktree** and **Experimental > Media in the timeline** on. Set these on
+each desktop separately; they do not move existing sessions.
+
 ## No-Face projects and native worktrees
 
 The canonical homeserver clone is `/Users/dantebarbieri/src/homeserver`.
@@ -108,6 +131,23 @@ and fast-forwarded from `0b53fd0` to `7c6620c`
 unmerged PR was checked out. OpenCode's native location API registered it as a
 Git project. Select that server-side folder when adding/opening the project
 in a client; project discovery does not necessarily pin it in every client.
+
+### Project icons
+
+Homeserver uses the approved A2 Big flame artwork in repository-root
+[`icon.svg`](../icon.svg), discovered from No-Face's canonical clone with no
+override. For the non-Git home project, use `/Users/dantebarbieri/icon.png`
+on No-Face for Dante's GitHub avatar; keep that personal image outside Git.
+OpenCode serves the discovered icons to its clients, so the files need not be
+copied to TOTORO, Okkoto or the phone.
+
+The [pinned 2.5.1 discovery code](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/project/icon.ts)
+accepts root `icon.svg` and `icon.png`, **not** root `app-icon.svg`. Use genuine
+image bytes matching the extension; both the file and its full base64 data URL
+must fit within 64 KiB. Discovery also works for non-Git projects (except the
+special `global` project), and refreshes asynchronously when a local project
+is resolved. If a client shows an old icon, reopen the project in that client;
+do not restart or reload the shared server.
 
 ### Desktop and iPhone defaults are different
 

@@ -334,23 +334,32 @@ alone reaches the clean-edit API, through `studio-clean-edit` on `clean-edit`.
 
 ## Shared OpenCode sessions
 
-**Intent** (*Dante*, 2026-12-10): drive one coding session from TOTORO or the
-iPhone, whether at home on the LAN or away on Tailscale. No public relay, no
+**Intent** (*Dante*, 2026-12-10): drive one coding session from TOTORO, Okkoto or
+the iPhone, whether at home on the LAN or away on Tailscale. No public relay, no
 cloud sessions, no second host on calcifer. This is in addition to the Copilot
 app for Projects and Mirklurk. Keep OpenCode's default tool permissions except
 for [letting two helpers ask questions](#helper-questions).
 
 **Current**
 
-- Both official apps connect by address to **`http://no-face.home.arpa:49374`**.
+- The official clients connect by address to **`http://no-face.home.arpa:49374`**.
   Home DNS returns the Studio's Ethernet address `192.168.50.80`; tailnet split
   DNS returns `100.94.21.37` for the same name via the Studio's
   [tailnet DNS override](#tailnet-lan-admin-routes-and-wake), not a route to
   `.80`. Tailscale is needed away from home unless another trusted private
   route reaches the Studio. The old `.140` is not
   this Mac. Both private IPv4 addresses returned 401 without authentication
-  and 200 with it. Dante confirmed continuing the same Copilot chat from both
-  apps. Use a Mac project path (e.g. `~/src/homeserver`), not a Windows path.
+  and 200 with it. Dante confirmed continuing the same Copilot chat between
+  TOTORO and the iPhone. Use a Mac project path (e.g. `~/src/homeserver`),
+  not a Windows path.
+- **Okkoto**, Dante's MacBook Pro, is also paired using OpenCode Desktop
+  **2.5.1**; Dante confirmed it is connected. It has no inbound SSH and needs
+  none. The desktop's local helper does not move No-Face sessions onto Okkoto.
+  Use the client-local **New worktree** default and **Media in the timeline**
+  setting; see [desktop setup and project icons](../docs/AGENT-HARNESSES.md#desktop-clients).
+  Homeserver uses its repo-root `icon.svg`; the non-Git home uses
+  `~/icon.png` on No-Face. Both are file-discovered, server-shared icons, not
+  overrides; the personal avatar stays outside the repository.
 - OpenCode CLI **2.5.1** runs as the interactive account `dantebarbieri`, not
   root or `_studio`: its work belongs to Dante's repositories and uses his
   git access and GitHub Copilot sign-in. The [user LaunchAgent](com.danteb.opencode.plist)
@@ -385,11 +394,13 @@ for [letting two helpers ask questions](#helper-questions).
   `~/.local/share/opencode/opencode.db`. Don't print, sync or commit these
   files. Normal logs are under `~/.local/share/opencode/log/`.
 
-**Pair a client:** from Windows Terminal, run
-`ssh -t no-face ~/.opencode/bin/opencode pair --url http://no-face.home.arpa:49374`.
-Paste the **whole link into the desktop app's Add Server field**, or scan the
+**Pair a client:** from TOTORO PowerShell, run
+`ssh -t no-face '/Users/dantebarbieri/.opencode/bin/opencode pair --url http://no-face.home.arpa:49374'`.
+Keep the remote command quoted and the path absolute: unquoted `~` expanded
+to the Windows home and failed. Paste the **whole link into Add server >
+Pairing link** in the desktop app, or scan the
 QR from the [official iPhone app](https://apps.apple.com/us/app/opencode/id6788226734).
-Run the command **again for the second device**: links expire in five minutes
+Run the command **again for each additional device**: links expire in five minutes
 and work only once. Don't open them in a browser first or post them in chat.
 If iOS says it cannot reach the server, check its Local Network permission,
 home Wi-Fi or Tailscale, and try the address with `/api/info` in Safari: a
@@ -409,7 +420,7 @@ password. Stop any running managed server before installing the plist at
 For an existing agent, boot it out before maintenance and bootstrap it again
 afterward. The Copilot login and pairing belong to the server, not each project.
 
-**Remove:** disconnect the server in both apps and use `opencode auth logout`
+**Remove:** disconnect the server in all paired apps and use `opencode auth logout`
 on the Studio to remove its saved Copilot account (revoke the OpenCode OAuth
 grant in GitHub as well if no longer used elsewhere). Run
 `launchctl bootout gui/$(id -u)/com.danteb.opencode`, remove its user plist,
