@@ -79,6 +79,13 @@ function sourceLabel(item, fallback = item.ip) {
   return label;
 }
 
+// One line for map cards: the hostname with its IP badge, then the loaded event count.
+function mapSourceLabel(item, count) {
+  const line = node("span", undefined, "map-source");
+  line.append(sourceLabel(item), node("span", `· ${loadedEvents(count)}`));
+  return line;
+}
+
 function hostnameField(item) {
   const name = item.rdns?.name;
   if (!name) return undefined;
@@ -1320,7 +1327,7 @@ function tooltip(point) {
   const head = node("div", undefined, "tip-head");
   head.append(node("strong", item.title), node("time", ago(item.timestamp), "tip-ago"));
   target.replaceChildren(head,
-    node("span", `${item.ip} · ${loadedEvents(count)}`), ...mixBadges(source), locationLabel(place), networkBadges(item),
+    mapSourceLabel(item, count), ...mixBadges(source), locationLabel(place), networkBadges(item),
     node("span", `${count > 1 ? "Latest: " : ""}${TYPES[item.type].label} · port ${item.port}${item.user ? ` · user ${item.user}` : ""}`),
     ...trapBadges(item),
     node("small", `${new Date(item.timestamp * 1000).toLocaleString()} · ${clickHint(count)}`));
@@ -1387,7 +1394,7 @@ function arrival(source) {
     arrivals.get(oldest).node.remove(); arrivals.delete(oldest); arrivalsOmitted++;
   }
   const card = node("div", undefined, `arrival-summary type-${item.type}`);
-  const label = node("span", undefined, "mono"), entry = {node: card, label, mix: [], expires: performance.now() + 4500, spot: previous?.spot};
+  const label = node("span", undefined, "map-source"), entry = {node: card, label, mix: [], expires: performance.now() + 4500, spot: previous?.spot};
   card.append(node("strong", item.title), label, locationLabel(place),
     node("small", `${TYPES[item.type].label} · ${item.verdict}${item.user ? ` · user ${item.user}` : item.path ? ` · ${item.path}` : ` · port ${item.port}`}`),
     ...trapBadges(item), networkBadges(item));
@@ -1398,7 +1405,7 @@ function arrival(source) {
 
 // Keeps an open card's count and mix current when more of its source's events load.
 function refreshArrival(entry, source) {
-  entry.label.textContent = `${source.ip} · ${loadedEvents(source.count)}`;
+  entry.label.replaceChildren(...mapSourceLabel(source.latest, source.count).childNodes);
   for (const old of entry.mix) old.remove();
   entry.mix = mixBadges(source);
   entry.label.after(...entry.mix);
@@ -1632,7 +1639,7 @@ function mapPoints() {
       drawMix(point, source);
       const pos = pointPosition(place);
       placePoint(point, pos);
-      point.setAttribute("aria-label", `${ip}, ${place.location}: ${loadedEvents(count)}.${mixText(source)} Latest: ${item.title}. ${clickHint(count)}.`);
+      point.setAttribute("aria-label", `${item.rdns?.name ? `${item.rdns.name} (${ip})` : ip}, ${place.location}: ${loadedEvents(count)}.${mixText(source)} Latest: ${item.title}. ${clickHint(count)}.`);
       if (!$("map-tooltip").hidden && $("map-tooltip").dataset.sourceIp === ip) tooltip(point);
       if (arrivals.has(ip)) refreshArrival(arrivals.get(ip), source);
       if (previous?.latest.id !== item.id && pulses.get(ip)?.id === item.id) {

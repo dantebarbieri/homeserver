@@ -233,3 +233,4 @@ select,input,.button{background:#202024;border-color:#39393f;color:var(--text)}
 @media(max-width:1000px){#loading-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
 .source-name{display:flex;align-items:center;gap:6px;min-width:0}.source-host{overflow:hidden;text-overflow:ellipsis;min-width:0}.source-ip{flex:none;--color:#8fa2b8}.rdns-known{flex:none;--color:#8bdcd4}.ip-field{display:inline-flex;align-items:center;gap:10px}.copy-ip{padding:3px 8px;font-size:10px}.rdns-link{color:var(--accent);text-decoration:underline}
+.map-source{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}.map-source .source-name{font-size:inherit}
