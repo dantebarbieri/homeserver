@@ -26,9 +26,59 @@ export const SEVERITIES = [
 const SEVERITY_BY_KIND = {
   endlessh_open: "suspicious", endlessh_close: "low", ssh_failure: "high", ssh_accepted: "info", ssh_accepted_unknown: "critical",
   ssh_disconnect: "suspicious", ssh_probe: "suspicious", ssh_ban: "high", auth_failure: "high", http_probe: "high",
-  http_denied: "low", service_connection: "low", plex_client: "info", plex_reachability: "info", plex_public: "low",
-  plex_probe: "suspicious", hytale_rejected: "suspicious", port_scan: "low",
+  http_recon: "suspicious", http_denied: "low", service_connection: "low", plex_client: "info", plex_reachability: "info",
+  plex_public: "low", plex_probe: "suspicious", hytale_rejected: "suspicious", port_scan: "low", game_ping: "low",
+  game_join: "low", game_exploit: "high",
 };
+
+// What an event was after. Mirrors TECHNIQUES in attacks/events.py.
+export const TECHNIQUES = {
+  exploit: {label: "Exploit attempt", hint: "Aimed at a specific vulnerability in software that may not even run here; the CVE says which."},
+  secrets: {label: "Secrets hunting", hint: "Asked for credential, environment, source-control, key or backup files that no site here serves."},
+  webshell: {label: "Web-shell hunting", hint: "Looked for a backdoor another attacker may have planted, such as a stray PHP file in a CGI or WordPress folder."},
+  traversal: {label: "Path traversal", hint: "Used ../ sequences or absolute system paths to try to read files outside the web root."},
+  exposure: {label: "Exposed debug or API", hint: "Asked for debug pages, logs or unauthenticated admin APIs (phpinfo, Spring actuator, Docker API) that leak configuration when left open."},
+  login: {label: "Login hunting", hint: "Looked for an administration panel or login form of software that doesn't run here, often before guessing passwords."},
+  fingerprint: {label: "Fingerprinting", hint: "Asked for version files, readmes or discovery endpoints that identify software, usually before choosing an exploit."},
+  scanner: {label: "Service probe", hint: "A port scanner's generic probe, such as Nmap's, sent to learn what answers here."},
+  crawler: {label: "Crawler file", hint: "robots.txt, a sitemap or security.txt: routine for search crawlers and scanners alike."},
+  "syn-scan": {label: "SYN scan", hint: "Never completed a TCP connection: it reset it or never answered, or its SYN lacked the options every operating system sends. That is how mass scanners such as ZMap and Masscan find open ports."},
+  connect: {label: "Connect only", hint: "Completed the TCP handshake, then sent nothing for 8 seconds. Port scanners do this, and so do uptime monitors; real clients speak first."},
+  "wrong-protocol": {label: "Wrong protocol", hint: "Opened with a different protocol (HTTP, TLS, …) than this service speaks: a scanner learning what answers here."},
+  "server-ping": {label: "Server-list ping", hint: "Asked a game server for its status, as server lists, status sites, players' clients and Minecraft server scanners do."},
+  join: {label: "Join attempt", hint: "Started logging in to a game server. A whitelisted player looks the same; the server refuses anyone else."},
+  "port-scan": {label: "Port scan", hint: "Reached a port no real client has a reason to contact."},
+};
+
+// First-bytes labels from the host capture. Mirrors PROTOCOLS in attacks/events.py.
+export const PROTOCOLS = {
+  "minecraft-status": "Minecraft status ping", "minecraft-login": "Minecraft login", "minecraft-transfer": "Minecraft transfer login",
+  "minecraft-handshake": "Minecraft handshake", "minecraft-legacy-ping": "Minecraft legacy ping", "minecraft-query": "Minecraft query (GS4)",
+  "bedrock-ping": "Minecraft Bedrock ping", http: "HTTP", tls: "TLS", ssh: "SSH", rdp: "RDP", smb: "SMB", redis: "Redis",
+  jdwp: "Java debug (JDWP)", sip: "SIP", rtsp: "RTSP", mqtt: "MQTT", postgres: "PostgreSQL", telnet: "Telnet",
+  "blank-lines": "Blank lines (Nmap probe)", quic: "QUIC", dns: "DNS", snmp: "SNMP", ssdp: "SSDP", ntp: "NTP", stun: "STUN",
+  memcached: "memcached", text: "Unrecognized text", binary: "Unrecognized binary",
+};
+
+export const HANDSHAKES = {
+  data: "Completed, then sent data", reset: "Reset right after the server answered (half-open scan)",
+  unanswered: "Never answered the server (half-open scan)", silent: "Completed, then sent nothing for 8 seconds",
+  closed: "Completed, then closed without sending anything",
+};
+
+export function cvesOf(item) {
+  return typeof item.cves === "string" ? item.cves.split(",").filter(cve => /^CVE-\d{4}-\d{4,7}$/.test(cve)) : [];
+}
+
+// A short badge label: the CVE says more than "Exploit attempt" does.
+export function techniqueLabel(item) {
+  const technique = TECHNIQUES[item.technique];
+  if (!technique) return "";
+  const cves = cvesOf(item);
+  if (cves.length) return `${cves[0]}${cves.length > 1 ? ` +${cves.length - 1}` : ""}`;
+  if (item.technique === "wrong-protocol" && PROTOCOLS[item.payload]) return `Wrong protocol: ${PROTOCOLS[item.payload]}`;
+  return technique.label;
+}
 
 export function severityOf(item) {
   return SEVERITIES.some(([level]) => level === item.severity) ? item.severity : SEVERITY_BY_KIND[item.kind] || "low";
@@ -55,9 +105,12 @@ function reputationOk(grade, reported, selected) {
 // Mirrors the server's event query so synthetic and just-arrived events obey the same filters.
 export function matchesFilters(item, parameters) {
   const levels = SEVERITIES.map(([level]) => level);
-  const types = list(parameters.type), outcomes = list(parameters.outcome);
+  const types = list(parameters.type), outcomes = list(parameters.outcome), techniques = list(parameters.technique);
+  const cves = list(parameters.cve);
   return (!types.length || types.includes(item.type)) && (!outcomes.length || outcomes.includes(item.verdict))
     && (!parameters.severity || levels.indexOf(severityOf(item)) >= levels.indexOf(parameters.severity))
+    && (!techniques.length || techniques.includes(item.technique))
+    && (!cves.length || cvesOf(item).some(cve => cves.includes(cve)))
     && (!parameters.ip || item.ip === parameters.ip) && (!parameters.country || item.countryCode === parameters.country)
     && (!parameters.asn || String(item.asn) === parameters.asn)
     && reputationOk(reputationGrade(item), !!item.reputation?.reportedAt, list(parameters.reputation))
@@ -74,16 +127,19 @@ const hostile = item => item.origin !== "own" && item.origin !== "poller";
 export function facetCounts(rows, parameters) {
   const levels = SEVERITIES.map(([level]) => level);
   const types = list(parameters.type), outcomes = list(parameters.outcome), grades = list(parameters.reputation);
+  const techniques = list(parameters.technique);
   const floor = Math.max(0, levels.indexOf(parameters.severity || levels[0]));
-  const result = {type: {}, outcome: {}, reputation: {}, severity: Object.fromEntries(levels.map(level => [level, 0]))};
-  for (const {type, outcome, severity, reputation, reported, count} of rows) {
+  const result = {type: {}, outcome: {}, reputation: {}, technique: {}, severity: Object.fromEntries(levels.map(level => [level, 0]))};
+  for (const {type, outcome, severity, technique = "", reputation, reported, count} of rows) {
     const typeOk = !types.length || types.includes(type), outcomeOk = !outcomes.length || outcomes.includes(outcome);
+    const techniqueOk = !techniques.length || techniques.includes(technique);
     const gradeOk = reputationOk(reputation, reported, grades);
     const level = Math.max(0, levels.indexOf(severity));
-    if (outcomeOk && gradeOk && level >= floor) result.type[type] = (result.type[type] || 0) + count;
-    if (typeOk && gradeOk && level >= floor) result.outcome[outcome] = (result.outcome[outcome] || 0) + count;
-    if (typeOk && outcomeOk && gradeOk) for (let i = 0; i <= level; i++) result.severity[levels[i]] += count;
-    if (typeOk && outcomeOk && level >= floor && reputation) {
+    if (outcomeOk && techniqueOk && gradeOk && level >= floor) result.type[type] = (result.type[type] || 0) + count;
+    if (typeOk && techniqueOk && gradeOk && level >= floor) result.outcome[outcome] = (result.outcome[outcome] || 0) + count;
+    if (typeOk && outcomeOk && gradeOk && level >= floor && technique) result.technique[technique] = (result.technique[technique] || 0) + count;
+    if (typeOk && outcomeOk && techniqueOk && gradeOk) for (let i = 0; i <= level; i++) result.severity[levels[i]] += count;
+    if (typeOk && outcomeOk && techniqueOk && level >= floor && reputation) {
       result.reputation[reputation] = (result.reputation[reputation] || 0) + count;
       if (reported) result.reputation.reported = (result.reputation.reported || 0) + count;
     }
@@ -212,6 +268,31 @@ export function slicePath({start, end}, ring = false) {
 export function countryFlag(code) {
   if (typeof code !== "string" || !/^[A-Z]{2}$/.test(code) || ["ZZ", "XX"].includes(code)) return "";
   return [...code].map(letter => String.fromCodePoint(0x1f1e6 + letter.charCodeAt(0) - 65)).join("");
+}
+
+// Subdivisions with a flag of their own, shown instead of the country's. Texas has no emoji outside
+// WhatsApp, so the page shows a drawing in the browser's emoji style (attacks/build_flags.py);
+// England, Scotland and Wales are standard emoji tag sequences.
+export const REGIONS = {"US-TX": "Texas", "GB-ENG": "England", "GB-SCT": "Scotland", "GB-WLS": "Wales"};
+const DRAWN = {"US-TX": "/flag-us-tx"};
+
+// The drawing for a region in an emoji style ("apple" or "noto"), or "".
+export function regionFlagImage(region, style) {
+  return DRAWN[region] && ["apple", "noto"].includes(style) ? `${DRAWN[region]}-${style}.svg` : "";
+}
+
+export function regionOf(item) {
+  if (typeof item.region === "string" && /^[A-Z]{2}-[A-Z0-9]{1,3}$/.test(item.region)) return item.region;
+  // Events from before regions were stored name a US state only in their location.
+  const state = item.countryCode === "US" && /, ([A-Z]{2}), United States$/.exec(item.location || "");
+  return state ? `US-${state[1]}` : "";
+}
+
+// A black flag, the ISO 3166-2 code in tag letters, then a cancel tag.
+export function regionFlag(region) {
+  if (!["GB-ENG", "GB-SCT", "GB-WLS"].includes(region)) return "";
+  const tags = [...region.replace("-", "").toLowerCase()].map(letter => String.fromCodePoint(0xe0000 + letter.charCodeAt(0)));
+  return `\u{1f3f4}${tags.join("")}\u{e007f}`;
 }
 
 export function mergeEvents(current, incoming, limit = 1000) {
@@ -372,7 +453,8 @@ const DEMO_PLACES = [[-74, 40.7, "New York, United States", "US"], [13.4, 52.5, 
   [21, 52.2, "Warsaw, Poland", "PL"], [29, 41, "Istanbul, Türkiye", "TR"], [116.4, 39.9, "Beijing, China", "CN"],
   [-0.1, 51.5, "London, United Kingdom", "GB"], [-118.2, 34.1, "Los Angeles, United States", "US"], [-77.5, 39, "Ashburn, United States", "US"],
   [4.9, 52.4, "Amsterdam, Netherlands", "NL"], [72.9, 19.1, "Mumbai, India", "IN"], [121, 14.6, "Manila, Philippines", "PH"],
-  [30.5, 50.4, "Kyiv, Ukraine", "UA"], [-21.9, 64.1, "Reykjavik, Iceland", "IS"], [-149.9, 61.2, "Anchorage, United States", "US"]];
+  [30.5, 50.4, "Kyiv, Ukraine", "UA"], [-21.9, 64.1, "Reykjavik, Iceland", "IS"], [-149.9, 61.2, "Anchorage, United States", "US"],
+  [-97.7, 30.3, "Austin, TX, United States", "US"], [-3.2, 55.95, "Edinburgh, United Kingdom", "GB", "GB-SCT"]];
 const DEMO_PROVIDERS = ["AWS", "Azure", "Google Cloud", "Oracle Cloud", "Vercel", "Hetzner", "Cloudflare", "Example ISP"];
 // A game-port status check, hidden unless status pollers are shown.
 const DEMO_POLLER = 14;
@@ -386,16 +468,36 @@ const DEMO_TITLES = {
   plex_reachability: ["Probable Plex remote-access check", "observed"], plex_public: ["Public Plex endpoint request", "observed"],
   hytale_rejected: ["Hytale identity token rejected", "failure"], ssh_failure: ["SSH authentication failed", "failure"],
   ssh_disconnect: ["SSH disconnected before login", "incomplete"], ssh_probe: ["Targeted real SSH port", "unclassified"],
-  port_scan: ["Port scan: not a game client", "suspected"],
+  port_scan: ["Port scan", "suspected"], game_ping: ["Server-list ping", "observed"], game_join: ["Game join attempt", "observed"],
+  http_recon: ["Web reconnaissance", "suspected"], http_probe: ["Suspicious web request", "suspected"],
 };
+// Web and Minecraft demo variants: what each looked like and which technique it showed.
+const DEMO_WEB = [
+  {path: "/.env", technique: "secrets", signature: "secrets-env", signatureLabel: "Environment file (.env)"},
+  {path: "/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php", method: "POST", technique: "exploit", signature: "phpunit",
+    signatureLabel: "PHPUnit eval-stdin.php remote code execution", cves: "CVE-2017-9841", kev: true},
+  {path: "/login/hostinfo.cgi", technique: "exploit", signature: "cve:CVE-2024-54763", signatureLabel: "ipTIME A2004 - Unauthorized Access",
+    cves: "CVE-2024-54763", service: "NPM default site", host: undefined, port: undefined},
+  {path: "/wp-content/plugins/hippoo/readme.txt", kind: "http_recon", technique: "fingerprint", signature: "fingerprint-wp-plugin",
+    signatureLabel: "WordPress plugin or theme version check"},
+];
+const DEMO_MINECRAFT = [
+  {kind: "game_ping", technique: "server-ping", handshake: "data", syn: "os", payload: "minecraft-status", gameVersion: 767, gameAddress: "name"},
+  {kind: "port_scan", technique: "syn-scan", handshake: "reset", syn: "raw", scanner: "ZMap"},
+  {kind: "port_scan", technique: "wrong-protocol", handshake: "data", syn: "os", payload: "http"},
+  {kind: "game_join", technique: "join", handshake: "data", syn: "os", payload: "minecraft-login", gameVersion: 773, gameAddress: "name"},
+];
 // Demo events that repeat an earlier event's source (same IP, place and network), so mixed dots show on load.
 const DEMO_SHARED = {10: 0, 31: 0, 11: 3, 19: 3, 21: 3};
+// Sources placed in Texas and Scotland so the preview shows their own flags.
+const DEMO_REGIONAL = {6: 32, 7: 33};
 // Endlessh connections that already ended (index into the events below, seconds held). The newest one, 0, is still open.
 const DEMO_TRAPPED = [[24, 312.6], [16, 41.2], [8, 2.4]];
 export function demoEvents(now = Date.now()) {
   const events = Array.from({length: 32}, (_, i) => {
     const host = DEMO_SHARED[i] ?? i;
-    const item = demoEvent(i, (now - i * 17000) / 1000, `demo-${i}`, `192.0.2.${host + 1}`, DEMO_PLACES[(host * 3) % 8], host);
+    const item = demoEvent(i, (now - i * 17000) / 1000, `demo-${i}`, `192.0.2.${host + 1}`,
+      DEMO_PLACES[DEMO_REGIONAL[host] ?? (host * 3) % 8], host);
     if (item.kind === "endlessh_open") item.sourcePort = 40000 + (i * 7919) % 10000;
     return item;
   });
@@ -420,7 +522,7 @@ export function demoTrapping(events, now) {
 // One synthetic arrival for the simulated live stream. Addresses stay inside the RFC 5737 documentation ranges.
 export function demoLiveEvent(sequence, now = Date.now(), random = Math.random) {
   const type = DEMO_MIX[Math.floor(random() * DEMO_MIX.length)];
-  const variants = {1: [0, 0, 0, 0, 1, 2, 3], 5: [0, 1, 1, 2, 3, 4], 6: [0, 0, 1, 1], 7: [0, 1, 1, 2, 3]}[type];
+  const variants = {1: [0, 0, 0, 0, 1, 2, 3], 3: [0, 0, 0, 1, 2, 3], 4: [0, 0, 1, 2, 3], 5: [0, 1, 1, 2, 3, 4], 6: [0, 0, 1, 1], 7: [0, 1, 1, 2, 3]}[type];
   const variant = variants ? variants[Math.floor(random() * variants.length)] : 0;
   const place = DEMO_PLACES[Math.floor(random() * DEMO_PLACES.length)];
   const prefix = ["192.0.2", "198.51.100", "203.0.113"][Math.floor(random() * 3)];
@@ -439,7 +541,7 @@ function demoEvent(i, timestamp, id, ip, place, network = i) {
     ip, port: [22, 28, 443, 443, 36676, 32400, 5205, 2222][i % 8],
     service: TYPES[type].label, source: "synthetic", user: type === "authelia" ? "example-user" : undefined,
     path: type === "web" ? "/.env" : undefined,
-    longitude: place[0], latitude: place[1], location: place[2], countryCode: place[3],
+    longitude: place[0], latitude: place[1], location: place[2], countryCode: place[3], ...(place[4] ? {region: place[4]} : {}),
     networkLookup: "ready", networkProvider: DEMO_PROVIDERS[n], asn: 64512 + n,
     networkOrganization: "Synthetic example network (private-use ASN)", networkEvidence: "Synthetic preview association, not a real IP lookup",
     reputation: i === 9 || i === DEMO_POLLER ? undefined : {score: [100, 0, 37, 88, 0, 12, 100, 64][n], reports: [412, 0, 6, 91, 0, 2, 1503, 30][n],
@@ -471,6 +573,12 @@ function demoEvent(i, timestamp, id, ip, place, network = i) {
   } else if (type === "git" && variant > 0) {
     const kind = ["ssh_failure", "ssh_disconnect", "ssh_probe"][(variant - 1) % 3];
     set(kind, {service: "Forgejo SSH", port: 2222, user: kind === "ssh_failure" ? "root" : undefined, protocol: "tcp"});
+  } else if (type === "web") {
+    const {kind = "http_probe", ...fields} = DEMO_WEB[variant % DEMO_WEB.length];
+    set(kind, {method: "GET", status: 404, userAgent: "Mozilla/5.0 (synthetic preview)", ...fields});
+  } else if (type === "minecraft") {
+    const {kind, ...fields} = DEMO_MINECRAFT[variant % DEMO_MINECRAFT.length];
+    set(kind, {service: "Minecraft Cities", protocol: "tcp", ...fields});
   }
   return item;
 }

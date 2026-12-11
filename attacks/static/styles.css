@@ -74,7 +74,7 @@
 .verdict-accepted,.key-recognized{--color:#94dfa5}
 .key-unregistered{--color:#efc477}
 .verdict-incomplete{--color:#aab8ca}
-@font-face{font-family:"Country Flags";src:url("/flags.woff2") format("woff2");font-style:normal;font-weight:400;font-display:swap;unicode-range:U+1f1e6-1f1ff}
+@font-face{font-family:"Country Flags";src:url("/flags.woff2") format("woff2");font-style:normal;font-weight:400;font-display:swap;unicode-range:U+1f1e6-1f1ff,U+1f3f4,U+e0062-e007f}
 body{background:radial-gradient(ellipse at 75% -40%,#303034 0,transparent 58%),var(--bg)}
 .appbar{background:#101012e8}.stats{background:linear-gradient(130deg,#23232699,#151517)}
 select,input,.button{background:#202024;border-color:#39393f;color:var(--text)}
@@ -86,6 +86,14 @@ select,input,.button{background:#202024;border-color:#39393f;color:var(--text)}
 .event-row time{color:#b3b3bf}.event-arrow{color:#898995}.event-row.highlighted{background:#293331}
 .badge{--color:#a7a7b3}.type-endlessh{--color:var(--endlessh)}.type-ssh{--color:var(--ssh)}.type-authelia{--color:var(--authelia)}.type-web{--color:var(--web)}.type-minecraft{--color:var(--minecraft)}.type-plex{--color:var(--plex)}.type-game{--color:var(--game)}.type-git{--color:var(--git)}
 .verdict-failure{--color:#f397ad}.verdict-suspected,.key-unregistered{--color:#efc477}.verdict-blocked{--color:#bd9bed}.verdict-accepted,.key-recognized{--color:#94dfa5}
+/* Techniques: red for exploits, warm colours for hunting, cool for scanning, green for game traffic. */
+.technique-exploit{--color:#ff6b6b}.technique-secrets{--color:#f2b84b}.technique-webshell{--color:#d98cff}.technique-traversal{--color:#f0875f}.technique-exposure{--color:#e8d36a}.technique-login{--color:#f397ad}.technique-fingerprint{--color:#7fd1ff}.technique-scanner,.technique-crawler,.technique-connect{--color:#9aa0ab}.technique-syn-scan,.technique-port-scan{--color:#82a8ff}.technique-wrong-protocol{--color:#71d5ed}.technique-server-ping,.technique-join{--color:#94dfa5}
+.badge.technique{white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}.badge.technique-kev::after{content:"KEV";margin-left:5px;font-size:8px;font-weight:700;letter-spacing:.5px;color:#ff6b6b}
+.technique-menu,.cve-menu{width:300px;max-width:calc(100vw - 32px)}#technique,#cve{display:flex;flex-direction:column}.technique-menu>small,.cve-menu>small{color:var(--muted);font-size:10px;line-height:1.6;white-space:normal;padding:6px 10px}
+.cve-links{display:flex;flex-wrap:wrap;gap:4px 10px}.cve-links a{color:var(--accent)}
+/* Drawn flags, sized and placed like their emoji style's glyph (printed by attacks/build_flags.py). */
+.region-flag.noto{width:1.1533em;height:0.8613em;margin:0 0.0459em 0 0.0459em;vertical-align:-0.0889em}
+.region-flag.apple{width:0.8875em;height:0.6425em;margin:0 0.0575em 0 0.0550em;vertical-align:0.0550em}
 .network-owner{--color:#c5c5ce;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
 .privacy-service{--color:#c7afe9}.reputation-clean{--color:#9aa0ab}.reputation-medium{--color:#f2b84b}.reputation-high{--color:#ff6b6b}.reputation-reported{--color:#7fd1ff}.reputation-unchecked{--color:#5d6370}.network-badges{max-width:100%}
 .location-line{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%}

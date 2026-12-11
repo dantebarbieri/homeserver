@@ -4,15 +4,15 @@
 const MAP_FILES = {"110m":"/world-110m-308dfeb0b90b.json","50m":"/world-50m-c4ac46bd8d55.json","10m":"/world-10m-d597e8ffe7d8.json"};
 
 /* Public static assets only. Navigation authenticates; APIs never enter a cache. */
-const CACHE = "attacks-shell-v29";
+const CACHE = "attacks-shell-v30";
 const MAP_CACHE = "attacks-maps-v1";
 const ASSETS = ["/", "/styles.css", "/app.mjs", "/model.mjs", "/map-view.mjs", "/globe.mjs", "/globe-draw.mjs",
   "/atlas.mjs", "/atlas-worker.mjs", "/geo-vendor.mjs", "/geo-vendor-LICENSE.txt", "/pwa.mjs",
-  "/flags.woff2", "/flags-LICENSE.txt", "/favicon.svg", "/apple-touch-icon.png",
+  "/flags.woff2", "/flags-LICENSE.txt", "/flag-us-tx-apple.svg", "/flag-us-tx-noto.svg", "/favicon.svg", "/apple-touch-icon.png",
   "/icon-192.png", "/icon-512.png", "/manifest.webmanifest"];
 const allowed = new Set(ASSETS);
 const maps = new Set(Object.values(MAP_FILES));
-const cacheFirst = new Set(["/flags.woff2", "/flags-LICENSE.txt", "/favicon.svg",
+const cacheFirst = new Set(["/flags.woff2", "/flags-LICENSE.txt", "/flag-us-tx-apple.svg", "/flag-us-tx-noto.svg", "/favicon.svg",
   "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"]);
 
 function cacheable(response) {

@@ -1,4 +1,4 @@
-import {TYPES, OUTCOMES, SEVERITIES, REPUTATIONS, reputationGrade, severityOf, matchesFilters, facetCounts, mergeEvents, diffEvents, project, duration, liveTrapping, trapDuration, trapTime, trapSince, ago, demoEvents, demoLiveEvent, demoCloseEvent, demoTrapping, FLASH, FOLLOW, isFresh, countryFlag, MAP_DEFAULTS, mapSettings, mapActivity, notDrawn, TYPE_ORDER, SEVERITY_ORDER, slices, slicePath, groupBySource, rateSummary} from "./model.mjs";
+import {TYPES, OUTCOMES, SEVERITIES, REPUTATIONS, TECHNIQUES, PROTOCOLS, HANDSHAKES, REGIONS, reputationGrade, severityOf, matchesFilters, facetCounts, mergeEvents, diffEvents, project, duration, liveTrapping, trapDuration, trapTime, trapSince, ago, demoEvents, demoLiveEvent, demoCloseEvent, demoTrapping, FLASH, FOLLOW, isFresh, countryFlag, regionOf, regionFlag, regionFlagImage, cvesOf, techniqueLabel, MAP_DEFAULTS, mapSettings, mapActivity, notDrawn, TYPE_ORDER, SEVERITY_ORDER, slices, slicePath, groupBySource, rateSummary} from "./model.mjs";
 import {createMapView, fitView, placeArrival} from "./map-view.mjs";
 import {createGlobe, detailLevel, followCenter, prepareGrid} from "./globe.mjs";
 import {MAP_FILES} from "./atlas.mjs";
@@ -9,6 +9,9 @@ const demo = new URLSearchParams(location.search).get("demo") === "1";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 // Live queries, so the per-frame map code never parses a new one.
 const coarse = matchMedia("(pointer: coarse)"), narrow = matchMedia("(max-width: 650px)"), hovering = matchMedia("(hover: hover)");
+// Apple devices show flags in Apple Color Emoji, first in the page's font list; everything else uses the bundled Noto
+// font. Drawn flags (Texas) come in both styles so they sit among the others.
+const EMOJI_STYLE = /^(mac|iphone|ipad|ipod)/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "apple" : "noto";
 let events = [], world = null, live = true, latest = null, older = null, hasOlder = false;
 let generation = 0, busy = false, selected = null, selectedCount = 0, parameters = {range: "24h"};
 const errors = new Map(), pulses = new Map(), freshIds = new Set();
@@ -191,15 +194,39 @@ const aborted = error => error?.name === "AbortError";
 
 function locationLabel(item) {
   const line = node("span", undefined, "location-line");
-  const flag = countryFlag(item.countryCode);
-  if (flag) {
-    const icon = node("span", flag, "country-flag");
-    icon.setAttribute("role", "img");
-    icon.setAttribute("aria-label", `${item.countryCode} country flag`);
-    line.append(icon);
-  }
+  const flag = regionalFlag(item) || countryFlagIcon(item);
+  if (flag) line.append(flag);
   line.append(node("span", item.location || "Location unavailable", "event-secondary"));
   return line;
+}
+
+function countryFlagIcon(item) {
+  const flag = countryFlag(item.countryCode);
+  if (!flag) return null;
+  const icon = node("span", flag, "country-flag");
+  icon.setAttribute("role", "img");
+  icon.setAttribute("aria-label", `${item.countryCode} country flag`);
+  return icon;
+}
+
+// Texas, England, Scotland and Wales have flags of their own; they replace the country's.
+function regionalFlag(item) {
+  const region = regionOf(item), name = REGIONS[region];
+  if (!name) return null;
+  const label = `${name} flag (${countryName(item.countryCode)})`;
+  const drawing = regionFlagImage(region, EMOJI_STYLE);
+  if (drawing) {
+    // Sized and placed in ems like the emoji glyph it stands in for (attacks/build_flags.py prints the numbers).
+    const box = node("span", undefined, "country-flag"), image = node("img", undefined, `region-flag ${EMOJI_STYLE}`);
+    Object.assign(image, {src: drawing, alt: label, title: name, decoding: "async"});
+    box.append(image);
+    return box;
+  }
+  const icon = node("span", regionFlag(region), "country-flag");
+  icon.setAttribute("role", "img");
+  icon.setAttribute("aria-label", label);
+  icon.title = name;
+  return icon;
 }
 
 function networkBadges(item) {
@@ -362,6 +389,20 @@ function tickTrapping() {
 // Rows are rebuilt only when their event or its trapped state changes, so a redraw touches just what moved.
 const rowCache = new WeakMap();
 
+// What the event targeted, and where: a user, a request path, or for a connection what it opened with.
+const targetOf = item => item.user ? `user: ${item.user}` : item.path || PROTOCOLS[item.payload] || item.service;
+const whereOf = item => item.host || (item.port ? `port ${item.port}` : item.service || "");
+
+function techniqueBadge(item) {
+  const label = techniqueLabel(item);
+  if (!label) return null;
+  const badge = node("span", label, `badge technique technique-${item.technique}${item.kev ? " technique-kev" : ""}`);
+  const cves = cvesOf(item);
+  badge.title = [item.signatureLabel || TECHNIQUES[item.technique].label, cves.length > 1 ? cves.join(", ") : "",
+    item.kev ? "On CISA's Known Exploited Vulnerabilities list" : "", TECHNIQUES[item.technique].hint].filter(Boolean).join("\n");
+  return badge;
+}
+
 function eventRow(item) {
   const trap = trapOf(item), key = trapSignature(item, trap), cached = rowCache.get(item);
   if (cached?.key === key) return cached.row;
@@ -378,6 +419,8 @@ function eventRow(item) {
   const category = node("span", undefined, `badge type-${item.type}`);
   category.append(node("span", undefined, "legend-dot"), node("span", TYPES[item.type].label));
   badges.append(severityBadge(item), category, node("span", item.verdict, `badge verdict-${item.verdict}`));
+  const technique = techniqueBadge(item);
+  if (technique) badges.append(technique);
   const trapped = trapBadge(item, trap);
   if (trapped) badges.append(trapped);
   if (item.origin === "own") badges.append(node("span", "Own", "badge origin-own"));
@@ -387,9 +430,7 @@ function eventRow(item) {
   const source = node("span", undefined, "event-cell");
   source.append(sourceLabel(item), locationLabel(item), networkBadges(item));
   const extra = node("span", undefined, "event-cell event-detail");
-  const target = item.user ? `user: ${item.user}` : item.path || item.service;
-  extra.append(node("span", target, "event-primary mono"),
-    node("span", item.host || `port ${item.port}`, "event-secondary"));
+  extra.append(node("span", targetOf(item), "event-primary mono"), node("span", whereOf(item), "event-secondary"));
   row.append(time, classification, source, extra, node("span", "↗", "event-arrow"));
   rowCache.set(item, {key, row});
   return row;
@@ -448,9 +489,9 @@ function groupRow(group) {
     const source = node("span", undefined, "event-cell");
     source.append(sourceLabel(item, group.ip || "Unknown source"), locationLabel(item), networkBadges(item));
     const extra = node("span", undefined, "event-cell event-detail");
-    const targets = new Set(group.events.map(event => event.user ? `user: ${event.user}` : event.path || event.service));
+    const targets = new Set(group.events.map(targetOf));
     extra.append(node("span", targets.size > 1 ? `${targets.size} targets` : [...targets][0] || "", "event-primary mono"),
-      node("span", group.count > 1 ? `since ${new Date(group.first.timestamp * 1000).toLocaleString([], {hour12: false})}` : item.host || `port ${item.port}`, "event-secondary"));
+      node("span", group.count > 1 ? `since ${new Date(group.first.timestamp * 1000).toLocaleString([], {hour12: false})}` : whereOf(item), "event-secondary"));
     cached.summary.replaceChildren(time, counts, source, extra, node("span", "›", "event-arrow group-chevron"));
   }
   fillGroup(cached);
@@ -506,6 +547,36 @@ function setGrouped(value, draw = true) {
   if (draw) render();
 }
 
+// What the event was after and the evidence behind it. CVE links open NVD only when clicked.
+function techniqueFields(item) {
+  const technique = TECHNIQUES[item.technique], cves = cvesOf(item);
+  let links;
+  if (cves.length) {
+    links = node("span", undefined, "cve-links");
+    for (const cve of cves) {
+      const link = node("a", cve, "mono");
+      Object.assign(link, {href: `https://nvd.nist.gov/vuln/detail/${cve}`, target: "_blank", rel: "noopener noreferrer"});
+      link.title = `${cve} on the National Vulnerability Database`;
+      links.append(link);
+    }
+  }
+  return {
+    "Technique": technique && `${technique.label}: ${technique.hint}${item.techniqueInferred
+      ? "\nLabelled from the stored path when shown. The Technique and CVE filters only match events labelled when they were collected." : ""}`,
+    "Signature": item.signatureLabel, "CVEs": links,
+    "Known exploited": item.kev ? "Listed in CISA's Known Exploited Vulnerabilities catalog (as tagged by the scanner template)" : undefined,
+    "User agent": item.userAgent, "Tool (claimed by user agent)": item.tool,
+    "TCP handshake": HANDSHAKES[item.handshake],
+    "SYN packet": item.syn === "raw" ? "Raw packet: none of the options every operating system sends, as mass scanners do"
+      : item.syn === "os" ? "Ordinary operating-system connection" : undefined,
+    "Scanner fingerprint": item.scanner === "ZMap" ? "ZMap (its fixed IP identification, 54321)" : undefined,
+    "First bytes": PROTOCOLS[item.payload] && `${PROTOCOLS[item.payload]} (only this label was kept, never the bytes)`,
+    "Minecraft protocol": item.gameVersion,
+    "Server addressed by": item.gameAddress === "ip" ? "IP address: found by scanning, not by name"
+      : item.gameAddress === "name" ? "Host name: from DNS, a server list or a saved server" : undefined,
+  };
+}
+
 function trapField(item) {
   const trap = trapOf(item);
   if (!trap) return undefined;
@@ -531,7 +602,7 @@ function detail(item, sourceCount) {
     "Traffic": item.origin === "own" ? "Own network (not proof of who is using it)"
       : item.origin === "poller" ? "Status poller (contacts this game port on a steady timer; not proof of who runs it)" : "External",
     "Source IP": ipField(item.ip), "Hostname": hostnameField(item), "Approx. location": item.location,
-    "Evidence": item.reason,
+    "Evidence": item.reason, ...techniqueFields(item),
     "Network owner": item.networkOrganization, "ASN": item.asn ? `AS${item.asn}` : undefined,
     "Cloud / provider": item.networkProvider, "Network evidence": item.networkEvidence,
     "Network sources": item.networkSources?.join("\n"),
@@ -637,8 +708,11 @@ $("filter-network").onclick = () => {
 $("health").onclick = () => { $("sources").hidden = !$("sources").hidden; };
 
 // Filters live here, not in the form, so the detail dialog and map can set them too.
-const filters = {severity: "", type: new Set(), outcome: new Set(), reputation: new Set(), ip: "", country: "", asn: ""};
-const SETS = ["type", "outcome", "reputation"];
+const filters = {severity: "", type: new Set(), outcome: new Set(), technique: new Set(), cve: new Set(), reputation: new Set(), ip: "", country: "", asn: ""};
+const SETS = ["type", "outcome", "technique", "reputation"];
+// Filters that narrow the facet counts themselves, like the source filters. CVE is a set whose options come from the facets.
+const SCOPES = ["ip", "country", "asn"];
+const cveScope = () => filters.cve.size ? {cve: [...filters.cve].join(",")} : {};
 const networkNames = new Map();
 let sourcesKey = "", sourcesAt = 0;
 const regionNames = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(undefined, {type: "region"}) : null;
@@ -651,8 +725,8 @@ function filterParameters() {
   const result = {};
   if (filters.severity) result.severity = filters.severity;
   for (const name of SETS) if (filters[name].size) result[name] = [...filters[name]].join(",");
-  for (const name of ["ip", "country", "asn"]) if (filters[name]) result[name] = filters[name];
-  return result;
+  for (const name of SCOPES) if (filters[name]) result[name] = filters[name];
+  return {...result, ...cveScope()};
 }
 
 // Checkboxes that add traffic hidden by default; each id is also its API parameter.
@@ -669,6 +743,8 @@ function activeFilters() {
     level && [["severity"], `Severity: ${level[1]} or higher`],
     filters.type.size && [["type"], `Type: ${label(types, filters.type)}`],
     filters.outcome.size && [["outcome"], `Outcome: ${label(OUTCOMES, filters.outcome)}`],
+    filters.technique.size && [["technique"], `Technique: ${label(Object.entries(TECHNIQUES).map(([value, {label: text}]) => [value, text]), filters.technique)}`],
+    filters.cve.size && [["cve"], `CVE: ${[...filters.cve].join(", ")}`],
     filters.reputation.size && [["reputation"], `AbuseIPDB: ${label(REPUTATIONS, filters.reputation)}`],
     filters.ip && [["ip"], `IP: ${filters.ip}`],
     filters.country && [["country"], `Country: ${countryName(filters.country)}`],
@@ -698,7 +774,8 @@ function syncFilters() {
     const rows = [...$(id).options].slice(1).map(option => [option.value, option.textContent]);
     fillSources($(id), any, rows, current, label);
   }
-  const counts = {"type-picker": filters.type.size, "outcome-picker": filters.outcome.size, "reputation-picker": filters.reputation.size,
+  const counts = {"type-picker": filters.type.size, "outcome-picker": filters.outcome.size,
+    "technique-picker": filters.technique.size, "cve-picker": filters.cve.size, "reputation-picker": filters.reputation.size,
     "source-picker": [filters.ip, filters.country, filters.asn].filter(Boolean).length};
   for (const [id, count] of Object.entries(counts)) {
     const badge = $(id).querySelector("summary b");
@@ -715,7 +792,7 @@ function syncFilters() {
     chip.querySelector(".chip-remove").setAttribute("aria-hidden", "true");
     chip.setAttribute("aria-label", `Remove filter ${text}`);
     chip.onclick = () => TOGGLES.includes(name) ? ($(name).checked = false, applyFilters())
-      : applyFilters({[name]: SETS.includes(name) ? new Set() : ""});
+      : applyFilters({[name]: SETS.includes(name) || name === "cve" ? new Set() : ""});
     return chip;
   }));
   renderFacets();
@@ -731,7 +808,7 @@ function applyFilters(change = {}) {
 function clearFilters() {
   for (const name of TOGGLES) $(name).checked = false;
   sourcesKey = "";
-  return applyFilters({severity: "", type: new Set(), outcome: new Set(), reputation: new Set(), ip: "", country: "", asn: ""});
+  return applyFilters({severity: "", type: new Set(), outcome: new Set(), technique: new Set(), cve: new Set(), reputation: new Set(), ip: "", country: "", asn: ""});
 }
 
 function buildFilters() {
@@ -747,7 +824,8 @@ function buildFilters() {
     choice.querySelector("span").append(text);
     $("severity").append(choice);
   }
-  const groups = {type: Object.entries(TYPES).map(([value, {label}]) => [value, label]), outcome: OUTCOMES, reputation: REPUTATIONS};
+  const groups = {type: Object.entries(TYPES).map(([value, {label}]) => [value, label]), outcome: OUTCOMES,
+    technique: Object.entries(TECHNIQUES).map(([value, {label}]) => [value, label]), reputation: REPUTATIONS};
   for (const [name, options] of Object.entries(groups)) for (const [value, label] of options) {
     const choice = node("label", undefined, "choice");
     const input = node("input");
@@ -755,6 +833,7 @@ function buildFilters() {
     choice.append(input);
     if (name === "type") choice.append(node("span", undefined, `legend-dot type-${value}`));
     if (name === "reputation") choice.append(node("span", undefined, `legend-dot reputation-${value}`));
+    if (name === "technique") { choice.append(node("span", undefined, `legend-dot technique-${value}`)); choice.title = TECHNIQUES[value].hint; }
     choice.append(node("span", label), node("small", undefined, "count"));
     $(name).append(choice);
   }
@@ -762,7 +841,8 @@ function buildFilters() {
 
 // Counts for every picker option, grouped server-side by type, outcome and severity for the
 // current range and source filters; the pickers themselves are faceted locally (facetCounts).
-let facetRows = null, facetsKey = "", facetsAt = 0;
+let facetRows = null, cveRows = [], facetsKey = "", facetsAt = 0;
+const cveChoices = new Map();
 const compact = new Intl.NumberFormat(undefined, {notation: "compact", maximumFractionDigits: 1});
 
 function renderFacets() {
@@ -774,22 +854,52 @@ function renderFacets() {
   };
   for (const input of $("severity").querySelectorAll("input")) show(input.closest("label"), counts?.severity[input.value || SEVERITIES[0][0]]);
   for (const name of SETS) for (const input of $(name).querySelectorAll("input")) show(input.closest("label"), counts?.[name][input.value]);
+  fillCves();
+}
+
+// CVEs seen in the window, most frequent first, as multi-select choices; chosen ones stay listed even when absent.
+// Choices are reused and only reordered, so the one just toggled keeps keyboard focus.
+function fillCves() {
+  const counts = new Map(cveRows.map(row => [row.cve, row.count]));
+  for (const cve of filters.cve) if (!counts.has(cve)) counts.set(cve, 0);
+  for (const cve of cveChoices.keys()) if (!counts.has(cve)) cveChoices.delete(cve);
+  syncRows($("cve"), [...counts].map(([cve, count]) => {
+    let choice = cveChoices.get(cve);
+    if (!choice) {
+      choice = node("label", undefined, "choice");
+      const input = node("input");
+      Object.assign(input, {type: "checkbox", value: cve});
+      choice.append(input, node("span", cve, "mono"), node("small", undefined, "count"));
+      cveChoices.set(cve, choice);
+    }
+    choice.querySelector("input").checked = filters.cve.has(cve);
+    const shown = Math.round(count);
+    choice.querySelector(".count").textContent = facetRows ? (shown < 10000 ? shown.toLocaleString() : compact.format(shown)) : "";
+    choice.classList.toggle("zero", !!facetRows && !shown);
+    return choice;
+  }));
+  $("cve-note").textContent = counts.size ? "CVEs that requests in this window were aimed at, with their event counts. An event matches any chosen CVE."
+    : "No requests in this window were aimed at a known CVE.";
 }
 
 function demoFacets(scope) {
   const rows = new Map();
   for (const item of demoFeed().filter(item => matchesFilters(item, scope))) {
-    const row = {type: item.type, outcome: item.verdict, severity: severityOf(item), reputation: reputationGrade(item), reported: !!item.reputation?.reportedAt};
+    const row = {type: item.type, outcome: item.verdict, severity: severityOf(item), technique: item.technique || "",
+      reputation: reputationGrade(item), reported: !!item.reputation?.reportedAt};
     const key = Object.values(row).join("|");
     rows.set(key, {...row, count: (rows.get(key)?.count || 0) + 1});
   }
-  return {reputation: true, counts: [...rows.values()]};
+  const cves = new Map();
+  for (const item of demoFeed().filter(item => matchesFilters(item, {...scope, cve: ""})))
+    for (const cve of cvesOf(item)) cves.set(cve, (cves.get(cve) || 0) + 1);
+  return {reputation: true, counts: [...rows.values()], cves: [...cves].map(([cve, count]) => ({cve, count})).sort((a, b) => b.count - a.count)};
 }
 
 async function loadFacets() {
   const scope = {range: $("range").value};
-  for (const name of ["ip", "country", "asn"]) if (filters[name]) scope[name] = filters[name];
-  Object.assign(scope, toggleParameters());
+  for (const name of SCOPES) if (filters[name]) scope[name] = filters[name];
+  Object.assign(scope, cveScope(), toggleParameters());
   const key = JSON.stringify(scope);
   if (facetsKey === key && performance.now() - facetsAt < 25000) return;
   const changed = facetsKey !== key;
@@ -801,6 +911,7 @@ async function loadFacets() {
     const result = demo ? demoFacets(scope) : await request("/api/facets", scope, signal);
     if (key !== facetsKey) return;
     facetRows = result.counts;
+    cveRows = result.cves || [];
     reputationAvailable(result.reputation === true);
   } catch (error) {
     if (aborted(error) || key !== facetsKey) return;
@@ -857,6 +968,11 @@ for (const name of SETS) $(name).onchange = event => {
   applyFilters({[name]: next});
 };
 $("country").onchange = event => applyFilters({country: event.target.value});
+$("cve").onchange = event => {
+  const next = new Set(filters.cve);
+  event.target.checked ? next.add(event.target.value) : next.delete(event.target.value);
+  applyFilters({cve: next});
+};
 $("asn").onchange = event => {
   const option = event.target.selectedOptions[0];
   if (option?.value) networkNames.set(option.value, option.textContent.replace(/ \(AS\d+\).*$/, ""));
@@ -1362,7 +1478,8 @@ function tooltip(point) {
   head.append(node("strong", item.title), node("time", ago(item.timestamp), "tip-ago"));
   target.replaceChildren(head,
     mapSourceLabel(item, count), ...mixBadges(source), locationLabel(place), networkBadges(item),
-    node("span", `${count > 1 ? "Latest: " : ""}${TYPES[item.type].label} · port ${item.port}${item.user ? ` · user ${item.user}` : ""}`),
+    node("span", `${count > 1 ? "Latest: " : ""}${TYPES[item.type].label} · ${whereOf(item)}${item.user ? ` · user ${item.user}` : ""}`),
+    ...(techniqueBadge(item) ? [techniqueBadge(item)] : []),
     ...trapBadges(item),
     node("small", `${new Date(item.timestamp * 1000).toLocaleString()} · ${clickHint(count)}`));
   target.hidden = false;
@@ -1430,7 +1547,8 @@ function arrival(source) {
   const card = node("div", undefined, `arrival-summary type-${item.type}`);
   const label = node("span", undefined, "map-source"), entry = {node: card, label, mix: [], expires: performance.now() + 4500, spot: previous?.spot};
   card.append(node("strong", item.title), label, locationLabel(place),
-    node("small", `${TYPES[item.type].label} · ${item.verdict}${item.user ? ` · user ${item.user}` : item.path ? ` · ${item.path}` : ` · port ${item.port}`}`),
+    node("small", `${TYPES[item.type].label} · ${item.verdict}${item.user ? ` · user ${item.user}` : item.path ? ` · ${item.path}` : ` · ${whereOf(item)}`}`),
+    ...(techniqueBadge(item) ? [techniqueBadge(item)] : []),
     ...trapBadges(item), networkBadges(item));
   refreshArrival(entry, source);
   $("map-arrivals").append(card);

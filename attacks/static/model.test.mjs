@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {TYPES, OUTCOMES, SEVERITIES, REPUTATIONS, reputationGrade, severityOf, matchesFilters, facetCounts, mergeEvents, diffEvents, located, project, duration, liveTrapping, trapDuration, trapTime, ago, equalEarth, countryFlag, MAP_DEFAULTS, mapSettings, mapActivity, notDrawn, demoEvents, demoLiveEvent, demoCloseEvent, demoTrapping, isFresh, FLASH, TYPE_ORDER, SEVERITY_ORDER, slices, slicePath, groupBySource, rateSummary} from "./model.mjs";
+import {TYPES, OUTCOMES, SEVERITIES, REPUTATIONS, reputationGrade, severityOf, matchesFilters, facetCounts, mergeEvents, diffEvents, located, project, duration, liveTrapping, trapDuration, trapTime, ago, equalEarth, countryFlag, MAP_DEFAULTS, mapSettings, mapActivity, notDrawn, demoEvents, demoLiveEvent, demoCloseEvent, demoTrapping, isFresh, FLASH, TYPE_ORDER, SEVERITY_ORDER, slices, slicePath, groupBySource, rateSummary, TECHNIQUES, cvesOf, techniqueLabel, regionOf, regionFlag, regionFlagImage} from "./model.mjs";
 import {constrainView, zoomView, flyPath, fitView, easeInOut, placeArrival} from "./map-view.mjs";
 
 test("event replays deduplicate without losing nanosecond ordering", () => {
@@ -411,4 +411,43 @@ test("rate summary skips a trailing partial bucket so a single late event is not
   const summary = rateSummary([[0, "1"], [60, "4"], [120, "2"], [180, "3"], [185, "12"]]);
   assert.deepEqual(summary, {peak: 4, peakAt: 60, mean: 2.5, median: 2.5});
   assert.equal(rateSummary([]), null);
+});
+test("techniques label rows by their CVE, filter and facet like the server", () => {
+  const exploit = {id: "a", type: "web", kind: "http_probe", verdict: "suspected", technique: "exploit", cves: "CVE-2021-44228,CVE-2021-45046"};
+  const scan = {id: "b", type: "minecraft", kind: "port_scan", verdict: "suspected", technique: "wrong-protocol", payload: "http"};
+  const plain = {id: "c", type: "ssh", kind: "ssh_failure", verdict: "failure"};
+  assert.equal(techniqueLabel(exploit), "CVE-2021-44228 +1");
+  assert.equal(techniqueLabel(scan), "Wrong protocol: HTTP");
+  assert.equal(techniqueLabel({technique: "secrets"}), "Secrets hunting");
+  assert.equal(techniqueLabel(plain), "");
+  assert.deepEqual(cvesOf({cves: "CVE-2017-9841,<script>,"}), ["CVE-2017-9841"]);
+  assert.equal(matchesFilters(exploit, {technique: "exploit,syn-scan"}), true);
+  assert.equal(matchesFilters(plain, {technique: "exploit"}), false, "events without a technique never match one");
+  assert.equal(matchesFilters(exploit, {cve: "CVE-2021-45046"}), true);
+  assert.equal(matchesFilters(exploit, {cve: "CVE-2017-9841,CVE-2021-44228"}), true, "any chosen CVE matches");
+  assert.equal(matchesFilters(exploit, {cve: "CVE-2021-4504"}), false, "a CVE matches whole");
+  const rows = [{type: "web", outcome: "suspected", severity: "high", technique: "exploit", count: 2},
+    {type: "minecraft", outcome: "suspected", severity: "low", technique: "wrong-protocol", count: 3},
+    {type: "ssh", outcome: "failure", severity: "high", technique: "", count: 5}];
+  const counts = facetCounts(rows, {technique: "exploit"});
+  assert.deepEqual(counts.technique, {exploit: 2, "wrong-protocol": 3}, "a picker counts against the others, not itself");
+  assert.deepEqual(counts.type, {web: 2});
+  assert.equal(counts.severity.info, 2);
+  assert.deepEqual(facetCounts(rows, {type: "ssh"}).technique, {});
+  assert.ok(Object.keys(TECHNIQUES).every(key => TECHNIQUES[key].label && TECHNIQUES[key].hint));
+});
+
+test("Texas and the UK's nations get their own flags, including older US events", () => {
+  assert.equal(regionOf({countryCode: "US", region: "US-TX"}), "US-TX");
+  assert.equal(regionOf({countryCode: "US", location: "Cedar Park, TX, United States"}), "US-TX");
+  assert.equal(regionOf({countryCode: "US", location: "Seattle, WA, United States"}), "US-WA");
+  assert.equal(regionOf({countryCode: "GB", location: "London, United Kingdom"}), "");
+  assert.equal(regionOf({countryCode: "GB", region: "<b>"}), "");
+  assert.equal(regionFlag("GB-WLS"), "\u{1f3f4}\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}");
+  assert.equal(regionFlag("US-TX"), "", "Texas is drawn, since only WhatsApp has its emoji");
+  assert.equal(regionFlag("GB-NIR"), "", "Northern Ireland has no emoji flag");
+  assert.equal(regionFlagImage("US-TX", "apple"), "/flag-us-tx-apple.svg");
+  assert.equal(regionFlagImage("US-TX", "noto"), "/flag-us-tx-noto.svg");
+  assert.equal(regionFlagImage("US-TX", "segoe"), "");
+  assert.equal(regionFlagImage("GB-WLS", "noto"), "", "emoji flags need no drawing");
 });

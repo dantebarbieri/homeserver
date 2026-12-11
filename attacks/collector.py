@@ -17,7 +17,7 @@ import maxminddb
 
 from abuseipdb import AbuseIPDB
 from common import Client, UpstreamError
-from events import COMPANION_WINDOW, COMPANIONS, KINDS, PARSERS, POLL_GAPS, POLL_IDLE, POLL_KEEP, POLL_KINDS, POLLED_PORTS, POLLERS_SHOWN, address, home_networks, identity, parse_flow, parse_npm, parse_plex, public, refine, retag, text, traffic_origin
+from events import COMPANION_REASON, COMPANION_WINDOW, COMPANIONS, KINDS, PARSERS, POLL_GAPS, POLL_IDLE, POLL_KEEP, POLL_KINDS, POLLED_PORTS, POLLERS_SHOWN, address, home_networks, identity, parse_flow, parse_npm, parse_plex, parse_plex_done, public, refine, retag, text, traffic_origin
 from networks import Networks
 from ssh_keys import SSHKeys
 
@@ -48,6 +48,8 @@ US_STATES = {
     "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX", "Utah": "UT", "Vermont": "VT", "Virginia": "VA",
     "Washington": "WA", "West Virginia": "WV", "Wisconsin": "WI", "Wyoming": "WY", "District of Columbia": "DC",
 }
+# DB-IP names the United Kingdom's nations as its subdivisions; ISO 3166-2 codes for their flags.
+GB_NATIONS = {"England": "GB-ENG", "Scotland": "GB-SCT", "Wales": "GB-WLS", "Northern Ireland": "GB-NIR"}
 
 
 def window(client, query, start, end, budget=None):
@@ -354,12 +356,15 @@ class Geo:
             country = "ZZ"
         place = record.get("city", {}).get("names", {}).get("en")
         nation = record.get("country", {}).get("names", {}).get("en", country)
+        state = (record.get("subdivisions") or [{}])[0].get("names", {}).get("en")
         # US city names repeat across states, so US places read "City, ST". DB-IP carries the state's name but no code;
         # territories such as Puerto Rico are countries of their own there and already read unambiguously.
         if country == "US" and place:
-            state = (record.get("subdivisions") or [{}])[0].get("names", {}).get("en")
             place = ", ".join(filter(None, (place, US_STATES.get(state, state))))
-        result = {**item, "countryCode": country, "location": text(", ".join(filter(None, (place, nation))))}
+        region = (f"US-{US_STATES[state]}" if country == "US" and state in US_STATES
+                  else GB_NATIONS.get(state) if country == "GB" else None)
+        result = {**item, "countryCode": country, "location": text(", ".join(filter(None, (place, nation)))),
+                  **({"region": region} if region else {})}
         location = record.get("location", {})
         lat, lon = location.get("latitude"), location.get("longitude")
         if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) and -90 <= lat <= 90 and -180 <= lon <= 180:
@@ -395,7 +400,7 @@ class Collector:
         """Contacts from a regular status poller, and Hytale's rejection of its handshake."""
         if item.get("port") not in POLLED_PORTS or item["kind"] not in POLL_KINDS:
             return False
-        if item["kind"] == "service_connection":
+        if item["kind"] in ("service_connection", "game_ping"):
             return self.store.poll(item["ip"], item["port"], item["timestamp"])
         return item["kind"] == "hytale_rejected" and self.store.polling(item["ip"], item["port"], item["timestamp"])
 
@@ -411,7 +416,7 @@ class Collector:
         elif port in COMPANIONS:
             last = self.contacts.get((item["ip"], COMPANIONS[port]))
             if last is None or not at - COMPANION_WINDOW <= last <= at + 5:
-                return retag(item, "port_scan")
+                return {**retag(item, "port_scan"), "technique": "port-scan", "reason": COMPANION_REASON}
         return item
 
     def collect(self, item, source, key):
@@ -466,9 +471,11 @@ class Collector:
 
     def plex_logs(self, now):
         parse = lambda line: parse_plex(line, self.plex_zone)
-        return self.tail(now, "plex", self.plex, "Plex Media Server*.log*", parse, "Plex")
+        return self.tail(now, "plex", self.plex, "Plex Media Server*.log*", parse, "Plex", answer=parse_plex_done)
 
-    def tail(self, now, name, directory, pattern, parse, label):
+    def tail(self, now, name, directory, pattern, parse, label, answer=None):
+        """Reads new log lines. With `answer`, a request waits for the line that logs its
+        response status, up to the end of the current read."""
         if not directory.is_dir():
             raise UpstreamError(f"{label} log directory is unavailable")
         paths = sorted(directory.glob(pattern))
@@ -481,6 +488,7 @@ class Collector:
         bootstrap = self.store.get("started") - 600
         skipped = self.store.get(f"{name}_bootstrap_bytes", 0)
         for path in paths:
+            held = {}
             with path.open("rb") as stream:
                 stat = os.fstat(stream.fileno())
                 key = f"{stat.st_dev}:{stat.st_ino}"
@@ -505,18 +513,35 @@ class Collector:
                         if len(line) > 65536:
                             raise UpstreamError(f"{label} line exceeds limit; checkpoint retained")
                         break
-                    item = parse(line.decode("utf-8", errors="replace"))
+                    decoded = line.decode("utf-8", errors="replace")
+                    done = answer(decoded) if answer else None
+                    if done:
+                        waiting = held.pop(done[0], None)
+                        if waiting:
+                            self.collect(self.enrich({**waiting[0], "status": done[1]}), name, waiting[1])
+                        continue
+                    item = parse(decoded)
                     if not item or item["timestamp"] < bootstrap:
                         continue
                     event_key = f"{key}:{offset}:{line!r}"
+                    request = item.pop("requestId", None)
                     throttle = item.pop("throttle", None)
                     if throttle:
                         # Summarised classes share one key per window, so repeats skip enrichment entirely.
                         event_key = throttle
                         if self.store.known(name, event_key):
                             continue
+                    if answer and request and item["kind"] != "plex_client":
+                        if request in held:
+                            # A reused request number: the earlier request's answer was not logged.
+                            self.collect(self.enrich(held[request][0]), name, held[request][1])
+                        held[request] = (item, event_key)
+                        continue
                     self.collect(self.enrich(item), name, event_key)
                 positions[key] = {"offset": stream.tell(), "seen": now}
+            # Responses logged after this read are not waited for.
+            for item, event_key in held.values():
+                self.collect(self.enrich(item), name, event_key)
         positions = {key: value for key, value in positions.items() if value["seen"] >= now - 7 * 86400}
         self.store.set(f"{name}_positions", positions)
         self.store.set(f"{name}_bootstrap_bytes", skipped)

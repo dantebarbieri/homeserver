@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
-from events import public
+from events import PROTOCOLS, public
 
 
 LOG = logging.getLogger("attacks")
@@ -25,23 +25,39 @@ DAILY_CAP = 900  # The free plan allows 1,000 checks and 1,000 reports a day.
 REPORT_DELAY = 300  # Let other sources catch up, so a later successful login can still cancel a report.
 REPORT_EVERY = 86400
 WINDOW = 3600
-# kind: (events within WINDOW, AbuseIPDB categories, public comment)
+COMMENT_LIMIT = 1000
+# rule: (events within WINDOW, AbuseIPDB categories, public comment). A None comment is built from the
+# hit's detail, which only ever holds this collector's own labels, never attacker-controlled text.
 RULES = {
     "ssh_failure": (3, (18, 22), "Repeated failed SSH authentication against a key-only server."),
     # Host and Forgejo SSH only accept keys for known accounts, so a username that does not exist or may not
     # log in is a credential guess on its first try; failures for real accounts keep the threshold above.
     "ssh_guess": (1, (18, 22), "SSH login attempt with a guessed username against a key-only server."),
     "auth_failure": (5, (18, 21), "Repeated failed sign-in attempts against a single sign-on portal."),
+    # Web requests collected before techniques existed.
     "http_probe": (2, (21,), "Requests for exploit, credential-file or administration paths on sites that do not serve them."),
+    "web_exploit": (1, (15, 21), None),
+    "web_secrets": (2, (21,), "Requests for credential, environment or source-control files (such as .env or .git) on sites that do not serve them."),
+    "web_webshell": (2, (15, 21), "Requests for web shells or backdoor scripts that other attackers may have planted."),
+    "web_traversal": (1, (21,), "Path traversal attempt to read system files."),
+    "web_exposure": (2, (21,), "Requests for debug pages and unauthenticated admin APIs (such as phpinfo or Spring actuator)."),
+    "web_login": (3, (21,), "Requests for administration and login pages of software this site does not run."),
+    "web_bruteforce": (3, (18, 21), "Repeated sign-in submissions to WordPress endpoints on a site that does not run WordPress."),
     # Nothing legitimate is served on port 22; a sign-in within REPORT_DELAY (someone who forgot the real SSH port)
-    # still cancels the report. Game-port scans are not reported: server-status sites probe those ports.
+    # still cancels the report. Game-server status checks are not reported: status sites send those.
     "endlessh_open": (1, (14, 22), "Unsolicited SSH connection to a port that offers no SSH service."),
     # New connections to the real SSH port, or handshakes abandoned before authentication. A real user signs in on
     # the first connection, which trusts the address and cancels the report.
     "ssh_probe": (3, (14, 22), "Repeated SSH connections abandoned before authentication on a key-only server."),
     # Rejected sign-in form submissions. Other 401/403 responses (expired sessions, token refreshes) are not counted.
     "http_login_denied": (10, (18, 21), "Repeated rejected sign-in attempts against a web application."),
+    # Half-open or raw-packet SYNs to this many distinct service ports. Status sites and players complete connections.
+    "port_sweep": (2, (14,), "SYN port scan across several service ports; no connection was completed."),
+    # A completed TCP connection (so not a spoofed source) that opened with the wrong protocol.
+    "wrong_protocol": (1, (14,), None),
+    "game_exploit": (1, (15,), "Log4Shell (CVE-2021-44228) JNDI payload sent as a Minecraft player name."),
 }
+SERVICES = {"minecraft": "Minecraft server", "game": "game server", "ssh": "SSH", "git": "SSH", "plex": "media server"}
 LOGIN_PATH = re.compile(r"/(?:log-?in|sign-?in|logon|session|auth(?:enticate)?(?:/(?:local|login|password))?)/?$", re.I)
 GUESSED = frozenset({"Username does not exist", "Username does not exist; authentication rejected",
                      "Account is not permitted to log in over SSH"})
@@ -52,13 +68,57 @@ TRUST_FOR = 30 * 86400
 GRADES = ("high", "medium", "clean", "unchecked", "reported")
 
 
-def rule_kind(item):
-    kind = item["kind"]
+def rules_of(item):
+    """The (rule, detail) pairs an event counts toward."""
+    kind, technique = item["kind"], item.get("technique")
     if kind == "ssh_failure" and item.get("rejectionReason") in GUESSED:
-        return "ssh_guess"
+        return [("ssh_guess", None)]
     if kind == "http_denied" and item.get("method") == "POST" and LOGIN_PATH.search(str(item.get("path", ""))):
-        return "http_login_denied"
-    return kind
+        return [("http_login_denied", None)]
+    if kind == "http_probe" and technique == "exploit":
+        detail = {"label": str(item.get("signatureLabel", ""))[:160], "cves": str(item.get("cves", "")),
+                  "iot": bool(item.get("iot"))}
+        return [("web_exploit", json.dumps(detail, sort_keys=True))]
+    if kind == "http_probe" and technique == "login" and item.get("method") == "POST":
+        return [("web_bruteforce", None)]
+    if kind == "http_probe" and technique:
+        return [(f"web_{technique}", None)]
+    rules = [(kind, None)]
+    # A spoofed source can't complete a handshake, so only TCP counts for the connection rules below.
+    if item.get("protocol") == "tcp" and technique in ("syn-scan", "port-scan"):
+        rules.append(("port_sweep", str(item.get("port"))))
+    if item.get("protocol") == "tcp" and technique == "wrong-protocol" and item.get("payload") in PROTOCOLS:
+        rules.append(("wrong_protocol", f"{item['payload']}|{item.get('type', '')}"))
+    return rules
+
+
+def comment_of(rule, details):
+    """The public comment for a rule, from fixed text or this collector's own labels."""
+    if RULES[rule][2]:
+        return [RULES[rule][2]]
+    if rule == "web_exploit":
+        result = []
+        for detail in details:
+            value = json.loads(detail)
+            cves = f" ({', '.join(value['cves'].split(','))})" if value["cves"] else ""
+            result.append(f"Exploit attempt: {value['label']}{cves}.")
+        return result
+    result = []
+    for detail in details:
+        payload, _, category = detail.partition("|")
+        result.append(f"Opened a connection with {PROTOCOLS[payload]} on a {SERVICES.get(category, 'service')} port: a service scan.")
+    return result
+
+
+def categories_of(rule, details):
+    categories = set(RULES[rule][1])
+    for detail in details if rule == "web_exploit" else ():
+        value = json.loads(detail)
+        if value.get("iot"):
+            categories.add(23)
+        if "sql injection" in value["label"].lower():
+            categories.add(16)
+    return categories
 
 
 def grade(score):
@@ -90,6 +150,8 @@ class AbuseIPDB:
             # `reported` keeps only the latest report per address; seed the history from it once.
             if not self.db.execute("SELECT 1 FROM reports LIMIT 1").fetchone():
                 self.db.execute("INSERT INTO reports SELECT ip, at, kind FROM reported")
+            if "detail" not in {row[1] for row in self.db.execute("PRAGMA table_info(hits)")}:
+                self.db.execute("ALTER TABLE hits ADD COLUMN detail TEXT")
         self.error, self.retry_at = None, 0
 
     @property
@@ -115,20 +177,47 @@ class AbuseIPDB:
         if not self.enabled or item.get("origin") != "external" or not public(ip):
             return
         self.want(ip)
-        kind, at = rule_kind(item), float(item["timestamp"])
+        at = float(item["timestamp"])
         with self.lock, self.db:
-            if kind in TRUSTED:
+            if item["kind"] in TRUSTED:
                 self.db.execute("INSERT INTO trusted VALUES (?,?) ON CONFLICT(ip) DO UPDATE SET at=max(at, excluded.at)", (ip, at))
                 self.db.execute("DELETE FROM queue WHERE ip=?", (ip,))
                 return
-            if self.reporting != "strict" or kind not in RULES or at < self.clock() - FRESH:
+            if self.reporting != "strict" or at < self.clock() - FRESH:
                 return
-            self.db.execute("INSERT INTO hits VALUES (?,?,?)", (ip, kind, at))
             self.db.execute("DELETE FROM hits WHERE at<?", (self.clock() - FRESH - WINDOW,))
-            count = self.db.execute("SELECT count(*) FROM hits WHERE ip=? AND kind=? AND at>?",
-                                    (ip, kind, at - WINDOW)).fetchone()[0]
-            if count >= RULES[kind][0] and not self.skip(ip):
-                self.db.execute("INSERT OR IGNORE INTO queue VALUES (?,?,?,?)", (ip, kind, at, self.clock()))
+            for rule, detail in rules_of(item):
+                if rule not in RULES:
+                    continue
+                self.db.execute("INSERT INTO hits (ip, kind, at, detail) VALUES (?,?,?,?)", (ip, rule, at, detail))
+                if rule in self.met(ip, at - WINDOW) and not self.skip(ip):
+                    self.db.execute("INSERT OR IGNORE INTO queue VALUES (?,?,?,?)", (ip, rule, at, self.clock()))
+
+    def met(self, ip, since):
+        """Rules whose thresholds this address met since `since`, with the details that met them."""
+        result = {}
+        for rule, count, distinct in self.db.execute(
+                "SELECT kind, count(*), count(DISTINCT detail) FROM hits WHERE ip=? AND at>? GROUP BY kind", (ip, since)):
+            # A port sweep counts distinct ports; every other rule counts events.
+            if rule in RULES and (distinct if rule == "port_sweep" else count) >= RULES[rule][0]:
+                result[rule] = [detail for (detail,) in self.db.execute(
+                    "SELECT DISTINCT detail FROM hits WHERE ip=? AND kind=? AND at>? AND detail IS NOT NULL ORDER BY detail LIMIT 3",
+                    (ip, rule, since))]
+        return result
+
+    def report(self, ip, at):
+        """One report for everything this address did in the hour before its queued event:
+        the union of the categories and each rule's comment, most specific first."""
+        met = self.met(ip, at - WINDOW)
+        order = sorted(met, key=lambda rule: (RULES[rule][2] is not None, list(RULES).index(rule)))
+        categories = sorted(set().union(*(categories_of(rule, met[rule]) for rule in order)))
+        comments = list(dict.fromkeys(text for rule in order for text in comment_of(rule, met[rule])))
+        comment = ""
+        for text in comments:
+            if len(comment) + len(text) + 1 > COMMENT_LIMIT:
+                break
+            comment = f"{comment} {text}".strip()
+        return order, categories, comment
 
     def skip(self, ip):
         now = self.clock()
@@ -236,9 +325,12 @@ class AbuseIPDB:
             if self.skip(ip) or kind not in RULES:
                 self.db.execute("DELETE FROM queue WHERE ip=?", (ip,))
                 return True
+            rules, categories, comment = self.report(ip, at)
+            if not rules:
+                self.db.execute("DELETE FROM queue WHERE ip=?", (ip,))
+                return True
         if not self.budget("report"):
             return False
-        _, categories, comment = RULES[kind]
         stamp = datetime.fromtimestamp(at, timezone.utc).isoformat(timespec="seconds")
         status, _ = self.call("report", "/report", form={
             "ip": ip, "categories": ",".join(map(str, categories)), "comment": comment, "timestamp": stamp})
@@ -249,8 +341,8 @@ class AbuseIPDB:
                     self.db.execute("DELETE FROM queue WHERE ip=?", (ip,))
             raise OSError(f"AbuseIPDB report failed (HTTP {status})")
         with self.lock, self.db:
-            self.db.execute("INSERT OR REPLACE INTO reported VALUES (?,?,?)", (ip, self.clock(), kind))
-            self.db.execute("INSERT INTO reports VALUES (?,?,?)", (ip, self.clock(), kind))
+            self.db.execute("INSERT OR REPLACE INTO reported VALUES (?,?,?)", (ip, self.clock(), ",".join(rules)))
+            self.db.execute("INSERT INTO reports VALUES (?,?,?)", (ip, self.clock(), ",".join(rules)))
             self.db.execute("DELETE FROM queue WHERE ip=?", (ip,))
         return True
 
