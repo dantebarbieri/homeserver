@@ -660,6 +660,10 @@ class QueryTests(unittest.TestCase):
             api.sources({"range": "7d", "type": "ssh"})
         api.rdns = ReverseDNS(lambda ip: "crawl-1.googlebot.com")
         self.assertEqual(api.events({})["events"][0]["rdns"]["known"]["label"], "Googlebot")
+        self.assertEqual(list(api.names({"ip": f"{IP},192.168.1.2"})["names"]), [IP])
+        for params in ({"ip": "nope"}, {"ip": f"{IP},{IP}"}, {}, {"ip": IP, "x": "1"}):
+            with self.assertRaises(BadRequest):
+                api.names(params)
 
     def test_reverse_dns_caches_confirms_and_matches_whole_labels(self):
         calls = []

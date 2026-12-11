@@ -325,9 +325,10 @@ cloud hosts) get a badge and a link to the operator's page in details; the list 
 `KNOWN` in `rdns.py`, matched on whole DNS labels. Like other network context, a name
 never changes classification or severity.
 
-Lookups run in the API container through Docker's resolver, at most 1.5 s per page
-(slower ones appear on the next poll), and are cached in memory: 24 hours for a
-name, 6 hours for none. Unlike the offline datasets, a PTR query reaches the
+Lookups run in the API container through Docker's resolver, at most 1.5 s per page,
+and are cached in memory: 24 hours for a name, 6 hours for none. The page then asks
+`/api/rdns` for addresses still missing a name (up to 64 at a time, each address again
+after 10 minutes) and fills late names into rows, groups and map cards already shown. Unlike the offline datasets, a PTR query reaches the
 address owner's nameserver, which can tell that someone looked the address up.
 Set `ATTACKS_RDNS=off` on the `attacks` service to disable it.
 
