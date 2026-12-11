@@ -24,6 +24,7 @@ from common import Client, UpstreamError
 from events import (KINDS, SEVERITIES, SEVERITY, home_networks, kinds_at_least, parse_authelia, parse_endlessh,
                     parse_fail2ban, parse_flow, parse_forgejo_ssh, parse_hytale, parse_npm, parse_plex, parse_ssh,
                     refine, traffic_origin)
+from rdns import ReverseDNS, known, lookup
 from server import API, NANO, BadRequest, event_query, parameters, poll_windows, reputation_match
 from ssh_keys import SSHKeys
 from networks import FEEDS, Networks
@@ -657,6 +658,24 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(sources["networks"][0]["asn"], "14061")
         with self.assertRaises(BadRequest):
             api.sources({"range": "7d", "type": "ssh"})
+        api.rdns = ReverseDNS(lambda ip: "crawl-1.googlebot.com")
+        self.assertEqual(api.events({})["events"][0]["rdns"]["known"]["label"], "Googlebot")
+
+    def test_reverse_dns_caches_confirms_and_matches_whole_labels(self):
+        calls = []
+        rdns = ReverseDNS(lambda ip: calls.append(ip) or ("scan.shodan.io" if ip == IP else None))
+        self.assertEqual(rdns.get([IP, "1.1.1.1"], wait=2), {IP: {"name": "scan.shodan.io",
+                                                                  "known": {"label": "Shodan", "url": "https://www.shodan.io/"}}})
+        self.assertEqual(rdns.get([IP, "1.1.1.1"]), {IP: rdns.cache[IP][1]})
+        self.assertEqual(sorted(calls), ["1.1.1.1", IP])
+        self.assertIsNone(known("notshodan.io"))
+        self.assertIsNone(known("shodan.io.evil.example"))
+        with patch("rdns.socket.gethostbyaddr", return_value=("crawl.googlebot.com", [], [])), \
+                patch("rdns.socket.getaddrinfo", return_value=[(0, 0, 0, "", ("9.9.9.9", 0))]):
+            self.assertIsNone(lookup(IP))
+        with patch("rdns.socket.gethostbyaddr", return_value=("crawl.googlebot.com", [], [])), \
+                patch("rdns.socket.getaddrinfo", return_value=[(0, 0, 0, "", (IP, 0))]):
+            self.assertEqual(lookup(IP), "crawl.googlebot.com")
 
     def test_facets_merge_kinds_into_severity_and_reject_picker_filters(self):
         loki = Mock()

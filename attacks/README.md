@@ -313,6 +313,24 @@ time. Corrupt lookup records are reported as unavailable without stopping event
 collection or independent prefix matching. Existing event enrichment is a historical
 snapshot; refreshes do not rewrite old events.
 
+### Reverse DNS
+
+The API looks up each public external source's PTR record and keeps the name only
+if it resolves back to the same address (forward-confirmed), since anyone controlling
+an address can publish any PTR. A confirmed name replaces the IP as the row's main
+text, with the IP kept beside it as a badge; event details show both, with a **Copy**
+button for the IP. Names under a well-known operator (search crawlers such as
+Googlebot and Bingbot, scanners such as Shodan, Censys and Shadowserver, and a few
+cloud hosts) get a badge and a link to the operator's page in details; the list is
+`KNOWN` in `rdns.py`, matched on whole DNS labels. Like other network context, a name
+never changes classification or severity.
+
+Lookups run in the API container through Docker's resolver, at most 1.5 s per page
+(slower ones appear on the next poll), and are cached in memory: 24 hours for a
+name, 6 hours for none. Unlike the offline datasets, a PTR query reaches the
+address owner's nameserver, which can tell that someone looked the address up.
+Set `ATTACKS_RDNS=off` on the `attacks` service to disable it.
+
 ### AbuseIPDB reputation and reports
 
 Event details link to the source's public AbuseIPDB page; the link sends

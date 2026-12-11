@@ -67,6 +67,48 @@ function node(tag, value, className) {
   return element;
 }
 
+// Rows are buttons, so they show text only; the details dialog carries the links.
+function sourceLabel(item, fallback = item.ip) {
+  const name = item.rdns?.name;
+  const label = node("span", undefined, "event-primary source-name");
+  if (!name) { label.append(node("span", fallback, "mono")); return label; }
+  const host = node("span", name, "mono source-host");
+  host.title = `${name}\nReverse DNS, confirmed by forward lookup`;
+  label.append(host, node("span", item.ip, "badge mono source-ip"));
+  if (item.rdns.known) label.append(node("span", item.rdns.known.label, "badge rdns-known"));
+  return label;
+}
+
+function hostnameField(item) {
+  const name = item.rdns?.name;
+  if (!name) return undefined;
+  const field = node("span");
+  if (item.rdns.known) {
+    const link = node("a", item.rdns.known.label, "rdns-link");
+    link.href = item.rdns.known.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    field.append(node("span", name, "mono"), "\n", link, " ↗");
+  } else {
+    field.append(node("span", name, "mono"));
+  }
+  return field;
+}
+
+function ipField(ip) {
+  if (!ip) return undefined;
+  const field = node("span", undefined, "ip-field");
+  const copy = node("button", "Copy", "button copy-ip");
+  copy.type = "button";
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(ip); copy.textContent = "Copied"; }
+    catch { copy.textContent = "Copy failed"; }
+    setTimeout(() => { copy.textContent = "Copy"; }, 1500);
+  };
+  field.append(node("span", ip, "mono"), copy);
+  return field;
+}
+
 // Per-frame map code writes only what changed, so a rotation never invalidates layout for nothing.
 function setText(element, text) { if (element.textContent !== text) element.textContent = text; }
 
@@ -336,7 +378,7 @@ function eventRow(item) {
   if (item.keyStatus) badges.append(node("span", item.keyStatus === "recognized" ? "known key" : "unregistered key", `badge key-${item.keyStatus}`));
   classification.append(badges);
   const source = node("span", undefined, "event-cell");
-  source.append(node("span", item.ip, "event-primary mono"), locationLabel(item), networkBadges(item));
+  source.append(sourceLabel(item), locationLabel(item), networkBadges(item));
   const extra = node("span", undefined, "event-cell event-detail");
   const target = item.user ? `user: ${item.user}` : item.path || item.service;
   extra.append(node("span", target, "event-primary mono"),
@@ -373,7 +415,7 @@ function countBadges(group) {
 }
 
 function groupRow(group) {
-  const key = `${group.count}|${group.latest.id}|${group.first.id}|${JSON.stringify(group.latest.reputation || null)}`;
+  const key = `${group.count}|${group.latest.id}|${group.first.id}|${JSON.stringify(group.latest.reputation || null)}|${group.latest.rdns?.name || ""}`;
   let cached = groupCache.get(group.ip);
   if (!cached) {
     const element = node("details", undefined, "source-group");
@@ -397,7 +439,7 @@ function groupRow(group) {
     const counts = node("span", undefined, "event-cell");
     counts.append(node("span", `${group.count.toLocaleString()} ${group.count === 1 ? "event" : "events"}`, "event-primary"), ...countBadges(group));
     const source = node("span", undefined, "event-cell");
-    source.append(node("span", group.ip || "Unknown source", "event-primary mono"), locationLabel(item), networkBadges(item));
+    source.append(sourceLabel(item, group.ip || "Unknown source"), locationLabel(item), networkBadges(item));
     const extra = node("span", undefined, "event-cell event-detail");
     const targets = new Set(group.events.map(event => event.user ? `user: ${event.user}` : event.path || event.service));
     extra.append(node("span", targets.size > 1 ? `${targets.size} targets` : [...targets][0] || "", "event-primary mono"),
@@ -481,7 +523,7 @@ function detail(item, sourceCount) {
     "Classification": item.verdict, "Severity": `${severityBadge(item).textContent}: ${SEVERITIES.find(([value]) => value === severityOf(item))[2]}`,
     "Traffic": item.origin === "own" ? "Own network (not proof of who is using it)"
       : item.origin === "poller" ? "Status poller (contacts this game port on a steady timer; not proof of who runs it)" : "External",
-    "Source IP": item.ip, "Approx. location": item.location,
+    "Source IP": ipField(item.ip), "Hostname": hostnameField(item), "Approx. location": item.location,
     "Evidence": item.reason,
     "Network owner": item.networkOrganization, "ASN": item.asn ? `AS${item.asn}` : undefined,
     "Cloud / provider": item.networkProvider, "Network evidence": item.networkEvidence,
