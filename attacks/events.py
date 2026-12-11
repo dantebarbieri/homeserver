@@ -25,14 +25,14 @@ KINDS = {
     "http_denied": ("web", "HTTP access denied", "unclassified"),
     "service_connection": ("service", "Service connection", "unclassified"),
     "port_scan": ("service", "Port scan", "suspected"),
-    "game_ping": ("game", "Server-list ping", "observed"),
-    "game_join": ("game", "Game join attempt", "observed"),
-    "game_exploit": ("game", "Game protocol exploit attempt", "suspected"),
+    "game_ping": ("service", "Server-list ping", "observed"),
+    "game_join": ("service", "Game join attempt", "observed"),
+    "game_exploit": ("service", "Game protocol exploit attempt", "suspected"),
     "plex_client": ("plex", "Plex client request", "observed"),
     "plex_reachability": ("plex", "Probable Plex remote-access check", "observed"),
     "plex_public": ("plex", "Public Plex endpoint request", "observed"),
     "plex_probe": ("plex", "Unauthenticated Plex request", "suspected"),
-    "hytale_rejected": ("game", "Hytale identity token rejected", "failure"),
+    "hytale_rejected": ("hytale", "Hytale identity token rejected", "failure"),
 }
 # Evidence of hostile intent, lowest first. A pure function of the kind, so history is covered at read time.
 SEVERITIES = ("info", "low", "suspicious", "high", "critical")
@@ -60,7 +60,7 @@ REASONS = {
     "http_denied": "NPM returned HTTP 401, 403, or 429. This can be legitimate unauthenticated traffic.",
     "service_connection": "An inbound TCP connection or UDP datagram reached a configured service port and looked like an ordinary client, or predates protocol labels.",
     "port_scan": "The connection behaved like a scanner, not a client; the technique says how.",
-    "game_ping": "The client's first bytes were a game server status query (for Minecraft: the status handshake, legacy ping, GS4 query or Bedrock ping). Server lists, status sites, players' clients and Minecraft server scanners all send these.",
+    "game_ping": "The client's first bytes were a game server status query: for Minecraft the status handshake, legacy ping, GS4 query or Bedrock ping; for Hytale a HyQuery, OneQuery or Steam (A2S) query, which need plugins this server doesn't run, so Hytale drops them; for Satisfactory its Lightweight Query. Server lists, status sites, players' clients and server scanners all send these.",
     "game_join": "The client's first bytes were a Minecraft login. A whitelisted player joining looks the same; the server refuses anyone not on its whitelist. The player name is not stored.",
     "game_exploit": "The Minecraft login carried a Log4Shell JNDI lookup (CVE-2021-44228) in the player name. The name itself is not stored.",
     "plex_client": "Plex logged a request carrying a Plex token (or an in-progress streaming session). Looks like a signed-in client; this does not identify the person.",
@@ -69,19 +69,41 @@ REASONS = {
     "plex_probe": "A request without a Plex token for a path that is not a public endpoint. Plex normally answers these 401 or 403; consistent with internet scanners, not evidence of access.",
     "hytale_rejected": "Hytale refused the client's identity token (invalidIdentityToken). The client was not a signed-in player: it may be a server-list poller, a scanner speaking the game protocol, or an outdated client.",
 }
+# Every port the router forwards (WAN port forwarding and the IPv6 firewall list the same ones),
+# except 80/443 and 22, whose NPM and Endlessh logs record each visitor. A port added on the router
+# belongs here too, and so needs a NixOS rebuild as well as a collector rebuild.
 PORTS = {
     28: ("ssh", "SSH"), 2222: ("git", "Forgejo SSH"),
-    32400: ("plex", "Plex"), 8324: ("plex", "Plex companion"),
-    32469: ("plex", "Plex DLNA"),
+    32400: ("plex", "Plex"),
     36676: ("minecraft", "Minecraft Cities"), 36677: ("minecraft", "Minecraft Earth"),
     36678: ("minecraft", "Minecraft Matcha"),
-    5205: ("game", "Hytale"), 7778: ("game", "Satisfactory"),
-    29778: ("game", "Satisfactory messaging"),
+    5205: ("hytale", "Hytale"), 7778: ("satisfactory", "Satisfactory"),
+    29778: ("satisfactory", "Satisfactory messaging"),
+    3478: ("calls", "Coturn TURN"), 5349: ("calls", "Coturn TURN over TLS"),
+    7881: ("calls", "LiveKit ICE over TCP"),
 }
 # The rest of Minecraft's forwarded range has nothing listening (docker/docs/MINECRAFT.md), so
 # any contact there is a port scan. A new server takes its port out of this set.
 UNUSED = frozenset(range(36679, 36688))
 PORTS.update({port: ("minecraft", f"Unused Minecraft port {port}") for port in UNUSED})
+# Forwarded for both protocols, but the service listens on one: Hytale's QUIC is UDP only.
+CLOSED = frozenset({(5205, "tcp")})
+# Call media: LiveKit's UDP mux and Coturn's relay range carry STUN, DTLS and RTP.
+MEDIA = {**{port: "LiveKit media" for port in range(7882, 7914)}, **{port: "Coturn relay" for port in range(49152, 50000)}}
+PORTS.update({port: ("calls", service) for port, service in MEDIA.items()})
+# Ports whose ordinary traffic is not recorded: Matrix calls are someone's conversation, not an
+# attack. Only scans and protocols foreign to a call show (see `ordinary`).
+QUIET = frozenset({"calls"})
+# Linux and Docker's NAT pick outgoing source ports from 32768-60999, which overlaps the Minecraft and
+# Coturn relay ranges. A datagram from a server port (DNS, NTP, QUIC, STUN, WireGuard) to one of those
+# is most likely the answer to this server's own request, not a contact: Quad9's DNS replies showed up
+# as Minecraft connections before this.
+EPHEMERAL = range(32768, 61000)
+SERVER_PORTS = frozenset({53, 123, 443, 853, 3478, 5349, 19302, 51820})
+
+
+def reply(protocol, source_port, port):
+    return protocol == "udp" and port in EPHEMERAL and source_port in SERVER_PORTS
 # Ports a real client reaches only after contacting a companion port (Satisfactory's
 # reliable-messaging port follows the game port); a lone connection is a port scan.
 COMPANIONS = {29778: 7778}
@@ -91,8 +113,9 @@ COMPANION_REASON = ("A connection reached the game's messaging port, but this ad
                     "with a port scanner.")
 # Server-list and status trackers contact a game port on a fixed timer, which scanners
 # don't: see Store.poll. Companion ports keep their port-scan rule instead.
+GAMES = frozenset({"minecraft", "hytale", "satisfactory"})
 POLLED_PORTS = frozenset(port for port, (category, _) in PORTS.items()
-                         if category in ("game", "minecraft") and port not in COMPANIONS and port not in UNUSED)
+                         if category in GAMES and port not in COMPANIONS and port not in UNUSED)
 # Only a status check's connection and Hytale's rejection of its handshake are polls; any
 # other event from a poller's address (a probe, an exploit, another port) stays an attack.
 POLL_KINDS = ("service_connection", "game_ping", "hytale_rejected")
@@ -100,7 +123,10 @@ POLL_GAPS = (120, 3600)
 POLL_IDLE = 86400
 POLL_KEEP = 31 * 86400
 POLLERS_SHOWN = 64
-TYPES = frozenset({"endlessh", "ssh", "authelia", "web", "git", "plex", "minecraft", "game"})
+TYPES = frozenset({"endlessh", "ssh", "authelia", "web", "git", "plex", "minecraft", "hytale", "satisfactory", "calls"})
+# Before Hytale and Satisfactory had types of their own, both were "game"; Loki keeps such events
+# for 30 days (server.py renames them as it reads). Remove after 2027-01-12.
+LEGACY_TYPES = {"game": ("hytale", "satisfactory")}
 VERDICTS = frozenset(value[2] for value in KINDS.values())
 # Technique: (label, what it means). The web ones come from signatures.py, the rest from capture.py.
 TECHNIQUES = {
@@ -116,7 +142,7 @@ TECHNIQUES = {
     "syn-scan": ("SYN scan", "Never completed a TCP connection: it reset it or never answered, or its SYN lacked the options every operating system sends. That is how mass scanners such as ZMap and Masscan find open ports."),
     "connect": ("Connect only", "Completed the TCP handshake, then sent nothing for 8 seconds. Port scanners do this, and so do uptime monitors; real clients speak first."),
     "wrong-protocol": ("Wrong protocol", "Opened with a different protocol (HTTP, TLS, …) than this service speaks: a scanner learning what answers here."),
-    "server-ping": ("Server-list ping", "Asked a game server for its status, as server lists, status sites, players' clients and Minecraft server scanners do."),
+    "server-ping": ("Server-list ping", "Asked a game server for its status, as server lists, status sites, players' clients and game server scanners do."),
     "join": ("Join attempt", "Started logging in to a game server. A whitelisted player looks the same; the server refuses anyone else."),
     "port-scan": ("Port scan", "Reached a port no real client has a reason to contact."),
 }
@@ -134,10 +160,21 @@ PROTOCOLS = {
     "redis": "Redis", "jdwp": "Java debug (JDWP)", "sip": "SIP", "rtsp": "RTSP", "mqtt": "MQTT", "postgres": "PostgreSQL",
     "telnet": "Telnet", "blank-lines": "Blank lines (Nmap probe)", "quic": "QUIC", "dns": "DNS", "snmp": "SNMP",
     "ssdp": "SSDP", "ntp": "NTP", "stun": "STUN", "memcached": "memcached", "text": "Unrecognized text",
-    "binary": "Unrecognized binary",
+    "binary": "Unrecognized binary", "hyquery": "HyQuery (Hytale status)", "onequery": "OneQuery (Hytale status)",
+    "a2s": "Steam server query (A2S)", "satisfactory-query": "Satisfactory Lightweight Query", "dtls": "DTLS",
+    "rtp": "RTP/RTCP media", "turn-channel": "TURN channel data",
 }
-GAME_PINGS = frozenset({"minecraft-status", "minecraft-legacy-ping", "minecraft-query", "bedrock-ping"})
+# Each game's status queries. Hytale has none of its own: server lists use plugins (HyQuery, OneQuery,
+# A2S) or a Minecraft-style ping over TCP, all of which this server leaves unanswered.
+PINGS = {
+    "minecraft": frozenset({"minecraft-status", "minecraft-legacy-ping", "minecraft-query", "bedrock-ping"}),
+    "hytale": frozenset({"hyquery", "onequery", "a2s", "minecraft-status", "minecraft-legacy-ping"}),
+    "satisfactory": frozenset({"satisfactory-query", "a2s"}),
+}
 GAME_JOINS = frozenset({"minecraft-login", "minecraft-transfer"})
+# Labels that say only that nothing was recognised. Game status tools and media stacks send their
+# own formats, so these are a wrong protocol only on TCP to a port whose protocol is fully known.
+UNKNOWN = frozenset({"binary", "text"})
 HANDSHAKES = frozenset({"data", "reset", "closed", "silent", "unanswered"})
 
 
@@ -145,13 +182,18 @@ def expected(port, protocol):
     """The openings a real client uses on this port, or None when they aren't known."""
     category = PORTS.get(port, ("",))[0]
     if category == "minecraft":
-        return GAME_PINGS | GAME_JOINS | {"minecraft-handshake"}
+        return PINGS["minecraft"] | GAME_JOINS | {"minecraft-handshake"}
     if category in ("ssh", "git"):
         return {"ssh"} if protocol == "tcp" else None
     if category == "plex" or port == 7778:
         return {"http", "tls"} if protocol == "tcp" else None
     if port == 5205:
         return {"quic"} if protocol == "udp" else None
+    if port in MEDIA:
+        return {"stun", "dtls", "rtp", "turn-channel"} if protocol == "udp" else None
+    if category == "calls":
+        # Coturn detects TLS and DTLS on its plain port, and plain STUN on its TLS port.
+        return {"stun", "tls"} if protocol == "tcp" else {"stun", "dtls", "turn-channel"}
     return None
 
 
@@ -477,17 +519,19 @@ def flow_observations(data):
 def flow_kind(port, protocol, seen, exploit=None):
     """What a connection's labels say it was: (kind, technique)."""
     payload, handshake = seen.get("payload"), seen.get("handshake")
-    minecraft = PORTS[port][0] == "minecraft"
+    category = PORTS[port][0]
+    minecraft = category == "minecraft"
     if exploit == "log4shell" and minecraft:
         return "game_exploit", "exploit"
-    if port in UNUSED:
+    if port in UNUSED or (port, protocol) in CLOSED:
         return "port_scan", "port-scan"
-    if minecraft and payload in GAME_PINGS:
+    if payload in PINGS.get(category, ()):
         return "game_ping", "server-ping"
     if minecraft and payload in GAME_JOINS:
         return "game_join", "join"
     allowed = expected(port, protocol)
-    if payload and allowed is not None and payload not in allowed:
+    if (payload and allowed is not None and payload not in allowed
+            and not (payload in UNKNOWN and (protocol == "udp" or category in QUIET))):
         return "port_scan", "wrong-protocol"
     if protocol == "tcp" and (handshake in ("reset", "unanswered") or seen.get("syn") == "raw"):
         return "port_scan", "syn-scan"
@@ -517,6 +561,21 @@ def flow_reason(technique, seen, service):
     return None
 
 
+def closed_reason(service, protocol):
+    other = "UDP" if protocol == "tcp" else "TCP"
+    return (f"{service} listens only on {other}. Nothing answers {protocol.upper()} on this port, so no real client "
+            "has a reason to try it.")
+
+
+def ordinary(data):
+    """Whether a capture record is ordinary traffic on a quiet port (a call), and so not recorded."""
+    port, protocol = data.get("port"), data.get("protocol")
+    if PORTS.get(port, ("",))[0] not in QUIET or protocol not in ("tcp", "udp"):
+        return False
+    kind, technique = flow_kind(port, protocol, flow_observations(data))
+    return kind == "service_connection" and technique != "connect"
+
+
 def parse_flow(line, timestamp):
     try:
         data = json.loads(line)
@@ -538,13 +597,16 @@ def parse_flow(line, timestamp):
     at = data.get("at")
     if isinstance(at, (int, float)) and not isinstance(at, bool) and timestamp - 120 <= at <= timestamp:
         timestamp = float(at)
+    if ordinary(data) or reply(protocol, data.get("sourcePort"), port):
+        return None
     seen = flow_observations(data)
     kind, technique = flow_kind(port, protocol, seen, data.get("exploit"))
     fields = {"type": category, "service": service, "port": port, "protocol": protocol,
               "sourcePort": int(data["sourcePort"]), **seen}
     if technique:
         fields["technique"] = technique
-        reason = flow_reason(technique, seen, service)
+        reason = (closed_reason(service, protocol) if (port, protocol) in CLOSED
+                  else flow_reason(technique, seen, service))
         if reason:
             fields["reason"] = reason
     if kind == "game_exploit":

@@ -22,7 +22,8 @@ There is no classifier queue for a human to work through, and no AI dependency.
 | Forgejo SSH (2222) | Bare sshd messages from Forgejo's own SSH server, parsed like real SSH: user, reason, auth method | Same outcomes as real SSH, badged **Git SSH** |
 | Plex | WAN request lines from Plex's own log: method, path (no query), Plex's response status, source | Signed-in client, public endpoint, probable remote-access check, suspicious web request or unauthenticated request; see below |
 | Hytale | Container log line for a refused identity token | Failed game login; intent unknown |
-| Other game/service ports | How each new connection went (completed, reset, unanswered, silent) and a label for its first bytes | Server-list ping, join attempt, port scan or ordinary connection; see [Connections](#connections-port-scans-and-game-traffic) |
+| Minecraft, Hytale, Satisfactory, Plex and SSH ports | How each new connection went (completed, reset, unanswered, silent) and a label for its first bytes | Server-list ping, join attempt, port scan or ordinary connection; see [Connections](#connections-port-scans-and-game-traffic) |
+| Matrix call ports (Coturn, LiveKit) | The same, but ordinary call traffic is dropped in the capture | Only port scans and protocols foreign to a call |
 
 Plex requests are split by what the request itself shows. A request matching an attack
 technique (see [Techniques](#attack-techniques-and-cves)) is a **suspicious web request** of
@@ -93,7 +94,7 @@ This is a network classification, not proof of identity or permission.
 Other legitimate public clients can still appear.
 
 **Poller** marks game-server status checkers: server lists and uptime trackers that
-contact a game port (Hytale, Satisfactory 7778, Minecraft Cities and Earth) on a steady timer.
+contact a game port (Hytale, Satisfactory 7778, Minecraft Cities, Earth and Matcha) on a steady timer.
 Three contacts from one address to one port whose two gaps are 2–60 minutes and agree
 to within 20% (or 30 s) confirm a poller. After that, a contact is a poll only if it
 lands on the timer: a whole number of intervals after the last poll (so a missed poll
@@ -214,20 +215,21 @@ scaling). Raw-packet scanners such as Masscan and Nmap's SYN scan leave them out
 stamps a fixed IP identification (54321), shown as a fingerprint. The first data bytes are
 matched against known openings and reduced to a **label**: a Minecraft handshake (status ping,
 login or transfer, with its protocol number and whether the server was addressed by IP or by
-name), a legacy Minecraft ping, HTTP, TLS, SSH, RDP, SMB, Redis, SIP and so on. UDP datagrams
-are labelled the same way (Minecraft's GS4 query, a Bedrock ping, QUIC, DNS, SNMP…). Only the
+name), a legacy Minecraft ping, HTTP, TLS, SSH, STUN, RDP, SMB, Redis, SIP and so on. UDP
+datagrams are labelled the same way (Minecraft's GS4 query, a Bedrock ping, a Hytale or
+Satisfactory status query, QUIC, STUN, DTLS, DNS, SNMP…). Only the
 label leaves the capture: never the bytes, the address a client asked for, or a player name. A
 Minecraft login is checked for a Log4Shell lookup in the player name, and only that finding
 is kept.
 
 | Technique | Kind | When |
 |---|---|---|
-| Server-list ping | Server-list ping | A Minecraft status ping, legacy ping, GS4 query or Bedrock ping on a Minecraft port |
+| Server-list ping | Server-list ping | A game's status query on its port: for Minecraft a status ping, legacy ping, GS4 query or Bedrock ping; for Hytale a HyQuery, OneQuery or Steam (A2S) query, or a Minecraft-style ping; for Satisfactory its Lightweight Query or A2S |
 | Join attempt | Game join attempt | A Minecraft login on a Minecraft port; a whitelisted player looks the same |
 | Exploit attempt | Game protocol exploit attempt | A Minecraft login whose player name carries a Log4Shell lookup (CVE-2021-44228) |
-| Wrong protocol | Port scan | An opening this service doesn't speak, such as HTTP or a Minecraft ping on Plex |
+| Wrong protocol | Port scan | An opening this service doesn't speak, such as HTTP or a Minecraft ping on Plex, or DNS on a call relay. Over UDP and on call ports only a recognised protocol counts: status tools and media stacks send formats of their own |
 | SYN scan | Port scan | Reset, unanswered, or a raw-packet SYN, with no data |
-| Port scan | Port scan | Any contact with Minecraft's forwarded but unused ports 36679–36687, or the Satisfactory rule above |
+| Port scan | Port scan | Any contact with Minecraft's forwarded but unused ports 36679–36687 or with TCP 5205 (forwarded, but Hytale listens only on UDP), or the Satisfactory rule above |
 | Connect only | Service connection | Completed but silent: port scanners and uptime monitors both do this |
 
 A connection that opens with its service's own protocol (TLS to Plex, SSH to Forgejo) is an
@@ -235,6 +237,23 @@ ordinary **service connection**. The real SSH port keeps its own kind, *Targeted
 port*, with the technique added. Status pollers are judged on server-list pings and ordinary
 connections, as before. Connections reported by a capture from before these labels, and every
 older event, stay unclassified.
+
+Hytale has no status query of its own. Server lists use plugins that share its UDP port
+(HyQuery, OneQuery, A2S) or a Minecraft-style ping over TCP. This server runs none of
+them, so Hytale drops the queries ("matched no connection" in its log), and the page shows
+them as server-list pings, which status pollers usually are.
+
+**Matrix calls** (Coturn's TURN ports 3478 and 5349 and relay range 49152–49999; LiveKit's
+7881 and 7882–7913) carry people's conversations, not attacks. Their expected traffic
+(STUN, TLS, DTLS, RTP media, TURN channel data) is dropped by the capture itself and never
+reaches the journal; RTP on IPv4 is left out in the kernel filter. A call port shows only SYN
+scans, connect-only contacts and recognised foreign protocols, such as a DNS or SNMP probe
+looking for a reflector.
+
+Event types name the service (Hytale, Satisfactory, Matrix calls), not "game". Events stored
+before the split as `game` are renamed as they are read (`server.py`'s `RETYPE`), by service
+name, so filters and counts cover them until Loki's 30-day retention drops them. The
+collector's lifetime Prometheus counters keep their `game` series.
 
 So for the Minecraft question: a SYN scan or the wrong protocol is a general port scanner; a
 server-list ping, especially one that addressed the server by IP, is a Minecraft server
@@ -694,11 +713,20 @@ Docker proxy incoming IPv6 through its gateway, hiding the source address;
 those private-gateway log records cannot be geolocated or attributed. The
 dual-stack network preserves real clients without changing the published port.
 
-Ports are explicitly mapped in `events.py`: real SSH 28, Git SSH 2222, Plex
-32400/8324/32469, Minecraft 36676/36677/36678 plus the unused rest of its forwarded range
-36679–36687, Hytale 5205 and Satisfactory 7778 (game) / 29778 (messaging). When a Minecraft
-server takes one of the unused ports, remove it from `UNUSED` and rebuild NixOS too.
-Unknown ports and traffic blocked upstream by the router are not visible.
+Ports are explicitly mapped in `events.py`: every port the router forwards (WAN port
+forwarding and the IPv6 firewall list the same ones) except 80/443 and 22, whose NPM and
+Endlessh logs record every visitor. They are real SSH 28, Git SSH 2222, Plex 32400, Minecraft
+36676/36677/36678 plus the unused rest of its forwarded range 36679–36687, Hytale 5205,
+Satisfactory 7778 (game) / 29778 (messaging), Coturn 3478/5349 and 49152–49999, and LiveKit
+7881 and 7882–7913. Plex's other ports (8324 companion, 32469 DLNA, UDP 1900 and 32410–32414
+discovery) are open to the LAN only, as Plex recommends, so outsiders can't reach them. When a
+port is forwarded or a Minecraft server takes one of the unused ports, update `events.py` and
+rebuild NixOS too. The capture filter uses port ranges, so it stays small.
+Traffic the router doesn't forward is not visible. Linux and Docker's NAT choose outgoing
+ports from 32768–60999, which overlaps the Minecraft and Coturn relay ranges, so a datagram
+from a server port (DNS 53, NTP 123, QUIC 443, STUN, WireGuard) to a port in that range is
+taken as the answer to this server's own request and skipped (`events.reply`); Quad9's DNS
+replies used to show up as Minecraft connections.
 Forgejo's and Hytale's container logs reach the collector through the same Loki
 path as Endlessh. Plex's own `Plex Media Server*.log*` files are mounted read-only at
 `/plex-logs` (from `${DATA}/plex/config/.../Logs`); Plex writes them in the server's

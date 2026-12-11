@@ -57,7 +57,8 @@ RULES = {
     "wrong_protocol": (1, (14,), None),
     "game_exploit": (1, (15,), "Log4Shell (CVE-2021-44228) JNDI payload sent as a Minecraft player name."),
 }
-SERVICES = {"minecraft": "Minecraft server", "game": "game server", "ssh": "SSH", "git": "SSH", "plex": "media server"}
+SERVICES = {"minecraft": "Minecraft server", "hytale": "Hytale server", "satisfactory": "Satisfactory server",
+            "calls": "call relay (TURN/WebRTC)", "game": "game server", "ssh": "SSH", "git": "SSH", "plex": "media server"}
 LOGIN_PATH = re.compile(r"/(?:log-?in|sign-?in|logon|session|auth(?:enticate)?(?:/(?:local|login|password))?)/?$", re.I)
 GUESSED = frozenset({"Username does not exist", "Username does not exist; authentication rejected",
                      "Account is not permitted to log in over SSH"})

@@ -5,7 +5,7 @@ client reset it, never answered, connected and sent nothing, or sent data. Its f
 are matched against known protocol openings in memory and reduced to a label (plus, for
 Minecraft, the protocol number and whether the server was addressed by name or IP address).
 Payload bytes are never printed, stored or kept past the packet that carried them. UDP
-datagrams are labelled the same way.
+datagrams are labelled the same way. Ordinary call traffic (events.ordinary) is not printed at all.
 """
 
 from collections import OrderedDict
@@ -19,7 +19,7 @@ import struct
 import subprocess
 import time
 
-from events import PORTS, home_networks
+from events import MEDIA, PORTS, home_networks, ordinary, reply
 
 
 SNAPLEN = 256
@@ -29,6 +29,7 @@ FIN, SYN, RST, ACK = 0x01, 0x02, 0x04, 0x10
 # ZMap stamps every probe with this IPv4 identification value.
 ZMAP_IP_ID = 54321
 RAKNET_MAGIC = bytes.fromhex("00ffff00fefefefefdfdfdfd12345678")
+STUN_COOKIE = bytes.fromhex("2112a442")
 
 
 def interface_networks(content, interface):
@@ -183,12 +184,12 @@ def minecraft(data):
 HTTP = re.compile(rb"(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|CONNECT|PATCH|TRACE|PROPFIND|PRI) \S")
 
 
-def identify(data, protocol="tcp", size=None):
+def identify(data, protocol="tcp", size=None, media=False):
     """A short label for the protocol a client's first bytes open with. Nothing else is kept."""
     if not data:
         return {}
     if protocol == "udp":
-        return {"payload": udp_label(data, len(data) if size is None else size)}
+        return {"payload": udp_label(data, len(data) if size is None else size, media)}
     found = minecraft(data)
     if found:
         return found
@@ -197,9 +198,17 @@ def identify(data, protocol="tcp", size=None):
     return {"payload": tcp_label(data)}
 
 
+def stun(data):
+    """A STUN message (RFC 8489): two zero bits, then a type, a length and the magic cookie."""
+    return len(data) >= 20 and data[0] < 4 and data[4:8] == STUN_COOKIE
+
+
 def tcp_label(data):
     if len(data) >= 3 and data[0] == 0x16 and data[1] == 0x03 and data[2] <= 0x04:
         return "tls"
+    # TURN over TCP sends STUN as is; ICE over TCP (LiveKit) adds a two-byte length (RFC 4571).
+    if stun(data) or stun(data[2:]):
+        return "stun"
     if data.startswith(b"SSH-"):
         return "ssh"
     if re.match(rb"[A-Z]{3,9} sips?:", data):
@@ -227,13 +236,29 @@ def tcp_label(data):
     return "text" if all(32 <= byte < 127 or byte in (9, 10, 13) for byte in data[:32]) else "binary"
 
 
-def udp_label(data, size):
+def udp_label(data, size, media=False):
     if data[:2] == b"\xfe\xfd":
         return "minecraft-query"
     if (data[0] in (1, 2) and data[9:25] == RAKNET_MAGIC) or (data[0] == 5 and data[1:17] == RAKNET_MAGIC):
         return "bedrock-ping"
+    # Hytale server-list plugins, matched by their magic (HyQuery V1 "HYQUERY\0", V2 "HYQUERY2").
+    if data.startswith(b"HYQUERY"):
+        return "hyquery"
+    if data.startswith(b"ONEQUERY"):
+        return "onequery"
+    # Valve's server queries: info, players, rules, challenge, ping.
+    if data[:4] == b"\xff\xff\xff\xff" and data[4:5] in (b"T", b"U", b"V", b"W", b"i"):
+        return "a2s"
+    # Satisfactory's Lightweight Query: magic 0xF6D5 (little-endian), then message type 0, Poll Server State.
+    if data[:3] == b"\xd5\xf6\x00":
+        return "satisfactory-query"
     if len(data) >= 5 and data[0] & 0xC0 == 0xC0 and size >= 1200:
         return "quic"
+    if stun(data):
+        return "stun"
+    # A DTLS record: content type 20-23 and version 0xFExx. Before NTP, whose mode-7 test matches type 23.
+    if len(data) >= 13 and 20 <= data[0] <= 23 and data[1] == 0xFE:
+        return "dtls"
     if (len(data) >= 13 and not data[2] & 0xF8 and data[4:6] == b"\x00\x01" and data[6:10] == b"\x00\x00\x00\x00"
             and data[12] < 64):
         return "dns"
@@ -241,15 +266,39 @@ def udp_label(data, size):
         return "snmp"
     if data.startswith(b"M-SEARCH"):
         return "ssdp"
-    if size == 48 and data[0] & 0x07 in (3, 7) or (data[0] & 0x07 == 7 and data[0] >> 3 & 7 in (2, 3)):
-        return "ntp"
-    if len(data) >= 20 and data[4:8] == b"\x21\x12\xa4\x42":
-        return "stun"
     if b"stats" in data[:16] or data[8:13] == b"gets ":
         return "memcached"
     if re.match(rb"[A-Z]{3,9} sips?:", data):
         return "sip"
+    # RFC 9443's first-byte ranges for call media; weak alone, so only on call ports, and after
+    # the structured probes. NTP comes last: a 48-byte RTCP packet can pass its test.
+    if media and len(data) >= 8 and 128 <= data[0] <= 191:
+        return "rtp"
+    if media and len(data) >= 4 and 64 <= data[0] <= 79:
+        return "turn-channel"
+    if size == 48 and data[0] & 0x07 in (3, 7) or (data[0] & 0x07 == 7 and data[0] >> 3 & 7 in (2, 3)):
+        return "ntp"
     return "text" if all(32 <= byte < 127 or byte in (9, 10, 13) for byte in data[:32]) else "binary"
+
+
+def runs(ports):
+    """Consecutive ports as (first, last) pairs, so a BPF filter can use port ranges."""
+    result = []
+    for port in sorted(ports):
+        if result and port == result[-1][1] + 1:
+            result[-1][1] = port
+        else:
+            result.append([port, port])
+    return [tuple(pair) for pair in result]
+
+
+def bpf(ports, media):
+    """tcpdump's filter: IPv4 to a watched port, and all of IPv6 (its extension headers are decoded below;
+    port filters miss them). RTP, the bulk of a call, is left out of the IPv4 media ranges in the kernel."""
+    def terms(selected):
+        return " or ".join(f"dst port {a}" if a == b else f"dst portrange {a}-{b}" for a, b in runs(selected))
+    return (f"(ip and (tcp or udp) and ({terms(ports)}) and not (udp and ({terms(media)}) and udp[8] & 0xc0 = 0x80))"
+            " or ip6")
 
 
 class Tracker:
@@ -311,10 +360,8 @@ class Tracker:
 
 def run():
     interface = os.environ.get("ATTACKS_INTERFACE", "bond0")
-    # IPv6 extension headers are decoded below; port BPF filters miss them.
-    ports = " or ".join(f"dst port {port}" for port in PORTS)
     command = ["tcpdump", "-i", interface, "-p", "-Q", "in", "-nn", "-U",
-               "-s", str(SNAPLEN), "-w", "-", f"(ip and (tcp or udp) and ({ports})) or ip6"]
+               "-s", str(SNAPLEN), "-w", "-", bpf(PORTS, MEDIA)]
     process = subprocess.Popen(command, stdout=subprocess.PIPE)
     tracker = Tracker()
     seen = OrderedDict()
@@ -326,6 +373,8 @@ def run():
 
     def emit(record, now):
         nonlocal rate_second, rate, suppressed
+        if ordinary(record):
+            return
         if int(now) != rate_second:
             rate_second, rate = int(now), 0
         if rate >= 100:
@@ -369,7 +418,7 @@ def run():
                     break
                 item = decode(buffer[16:16 + length])
                 del buffer[:16 + length]
-                if not item:
+                if not item or reply(item["protocol"], item["sourcePort"], item["port"]):
                     continue
                 tcp = item["protocol"] == "tcp"
                 opening = not tcp or (item["flags"] & SYN and not item["flags"] & ACK)
@@ -389,7 +438,7 @@ def run():
                 else:
                     record = {"schema": "attacks-flow-v1", "ip": item["ip"], "sourcePort": item["sourcePort"],
                               "port": item["port"], "protocol": "udp",
-                              **identify(item["payload"], "udp", item["size"])}
+                              **identify(item["payload"], "udp", item["size"], item["port"] in MEDIA)}
                 if record:
                     emit(record, now)
     finally:

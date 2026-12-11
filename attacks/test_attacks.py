@@ -19,14 +19,14 @@ import maxminddb
 
 import io
 from abuseipdb import REPORT_DELAY, AbuseIPDB
-from capture import Tracker, decode, identify, interface_networks
+from capture import Tracker, bpf, decode, identify, interface_networks
 from collector import Collector, Geo, Store, window
 from common import Client, UpstreamError
-from events import (KINDS, PROTOCOLS, SEVERITIES, SEVERITY, TECHNIQUES, home_networks, kinds_at_least, parse_authelia,
+from events import (KINDS, MEDIA, PORTS, PROTOCOLS, SEVERITIES, SEVERITY, TECHNIQUES, home_networks, kinds_at_least, ordinary, parse_authelia,
                     parse_endlessh, parse_fail2ban, parse_flow, parse_forgejo_ssh, parse_hytale, parse_npm, parse_plex,
                     parse_plex_done, parse_ssh, refine, traffic_origin)
 from rdns import ReverseDNS, known, lookup
-from server import API, NANO, BadRequest, event_query, labelled, parameters, poll_windows, reputation_match
+from server import API, NANO, RETYPE, BadRequest, event_query, labelled, parameters, poll_windows, reputation_match, retyped
 from signatures import SIGNATURES, TEMPLATES, classify
 from ssh_keys import SSHKeys
 from networks import FEEDS, Networks
@@ -124,8 +124,20 @@ class ParserTests(unittest.TestCase):
             ({"port": 28, "handshake": "unanswered", "syn": "os"}, ("ssh_probe", "syn-scan", "ssh")),
             ({"port": 36681, "handshake": "data", "payload": "minecraft-status"}, ("port_scan", "port-scan", "minecraft")),
             ({"port": 36676, "protocol": "udp", "payload": "minecraft-query"}, ("game_ping", "server-ping", "minecraft")),
-            ({"port": 5205, "protocol": "udp", "payload": "quic"}, ("service_connection", None, "game")),
-            ({"port": 5205, "protocol": "udp", "payload": "dns"}, ("port_scan", "wrong-protocol", "game")),
+            ({"port": 5205, "protocol": "udp", "payload": "quic"}, ("service_connection", None, "hytale")),
+            ({"port": 5205, "protocol": "udp", "payload": "dns"}, ("port_scan", "wrong-protocol", "hytale")),
+            # A status tool's own format is not a wrong protocol: only recognised foreign ones are.
+            ({"port": 5205, "protocol": "udp", "payload": "binary"}, ("service_connection", None, "hytale")),
+            ({"port": 5205, "protocol": "udp", "payload": "hyquery"}, ("game_ping", "server-ping", "hytale")),
+            ({"port": 5205, "protocol": "udp", "payload": "onequery"}, ("game_ping", "server-ping", "hytale")),
+            ({"port": 5205, "handshake": "unanswered", "syn": "os"}, ("port_scan", "port-scan", "hytale")),
+            ({"port": 7778, "protocol": "udp", "payload": "satisfactory-query"}, ("game_ping", "server-ping", "satisfactory")),
+            ({"port": 7778, "protocol": "udp", "payload": "a2s"}, ("game_ping", "server-ping", "satisfactory")),
+            ({"port": 3478, "protocol": "udp", "payload": "dns"}, ("port_scan", "wrong-protocol", "calls")),
+            ({"port": 49160, "protocol": "udp", "payload": "snmp"}, ("port_scan", "wrong-protocol", "calls")),
+            ({"port": 3478, "handshake": "data", "payload": "http"}, ("port_scan", "wrong-protocol", "calls")),
+            ({"port": 7881, "handshake": "reset", "syn": "raw"}, ("port_scan", "syn-scan", "calls")),
+            ({"port": 5349, "handshake": "silent", "syn": "os"}, ("service_connection", "connect", "calls")),
         ]
         for labels, expected in cases:
             item = flow(**labels)
@@ -136,6 +148,24 @@ class ParserTests(unittest.TestCase):
         forged = flow(handshake="nope", payload="<script>", gameVersion="1", gameAddress="x", scanner="evil")
         self.assertEqual({key for key in forged if key in ("handshake", "payload", "gameVersion", "gameAddress", "scanner")}, set())
         self.assertEqual(flow(at=500)["timestamp"], 100, "an implausible SYN time is ignored")
+        self.assertIn("listens only on UDP", flow(port=5205, handshake="unanswered", syn="os")["reason"])
+        # A call is someone's conversation: its ordinary traffic is never recorded, from the capture on.
+        calls = [{"port": 3478, "protocol": "udp", "payload": "stun"}, {"port": 3478, "handshake": "data", "payload": "stun"},
+                 {"port": 3478, "handshake": "data", "payload": "tls"}, {"port": 5349, "handshake": "data", "payload": "tls"},
+                 {"port": 7881, "handshake": "data", "payload": "stun"}, {"port": 7890, "protocol": "udp", "payload": "dtls"},
+                 {"port": 49160, "protocol": "udp", "payload": "rtp"}, {"port": 49160, "protocol": "udp", "payload": "turn-channel"},
+                 {"port": 49160, "protocol": "udp", "payload": "binary"}, {"port": 3478, "handshake": "data", "payload": "binary"}]
+        for labels in calls:
+            self.assertIsNone(flow(**labels), labels)
+            self.assertTrue(ordinary({"protocol": "tcp", **labels}), labels)
+        self.assertFalse(ordinary({"port": 3478, "protocol": "udp", "payload": "dns"}))
+        self.assertFalse(ordinary({"port": 5205, "protocol": "udp", "payload": "binary"}), "only call ports are quiet")
+        # Answers to this server's own requests land on its outgoing ports, some of them forwarded.
+        self.assertIsNone(flow(port=36676, protocol="udp", sourcePort=53), "a DNS reply is not a Minecraft contact")
+        self.assertIsNone(flow(port=36681, protocol="udp", sourcePort=443), "nor a QUIC reply a port scan")
+        self.assertEqual(flow(port=36681, protocol="udp", sourcePort=40000)["kind"], "port_scan")
+        self.assertEqual(flow(port=5205, protocol="udp", sourcePort=53, payload="dns")["kind"], "port_scan",
+                         "below the outgoing range, a datagram from port 53 is no reply")
 
     def test_web_requests_are_classified_with_query_and_agent_but_keep_neither_query(self):
         item = parse_npm(npm_line("/index.php?s=/index/\\think\\app/invokefunction&function=call_user_func_array",
@@ -382,6 +412,34 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(identify(data, "udp"), {"payload": label}, data)
         self.assertEqual(identify(b"\xc3" + bytes(40), "udp", 1250), {"payload": "quic"})
         self.assertEqual(set(identify(b"GET /").values()) <= set(PROTOCOLS), True)
+
+    def test_capture_labels_game_queries_and_call_traffic(self):
+        binding = bytes.fromhex("000100002112a442") + bytes(12)
+        self.assertEqual(identify(binding)["payload"], "stun", "TURN over TCP")
+        self.assertEqual(identify(len(binding).to_bytes(2, "big") + binding)["payload"], "stun", "ICE over TCP (RFC 4571)")
+        rtcp = bytes([0x83, 0xC9]) + bytes(46)
+        udp = {b"HYQUERY\x00\x00": "hyquery", b"HYQUERY2\x00" + bytes(32): "hyquery", b"ONEQUERY\x00": "onequery",
+               b"\xff\xff\xff\xffTSource Engine Query\x00": "a2s",
+               b"\xd5\xf6\x00\x01" + bytes(range(8)) + b"\x01": "satisfactory-query", binding: "stun",
+               b"\x16\xfe\xfd" + bytes(10): "dtls", b"\x17\xfe\xfd" + bytes(10): "dtls",
+               b"\x80\x6f\x00\x01" + bytes(20): "binary", b"\x40\x00\x00\x10" + bytes(16): "binary", rtcp: "ntp"}
+        for data, label in udp.items():
+            self.assertEqual(identify(data, "udp"), {"payload": label}, data)
+        # Media guesses apply only on call ports, and never hide a structured probe.
+        media = {b"\x80\x6f\x00\x01" + bytes(20): "rtp", rtcp: "rtp", b"\x40\x00\x00\x10" + bytes(16): "turn-channel",
+                 bytes.fromhex("8a12010000010000000000000776657273696f6e0462696e640000100003"): "dns",
+                 b"\x17\x00\x03\x2a" + bytes(4): "ntp"}
+        for data, label in media.items():
+            self.assertEqual(identify(data, "udp", media=True), {"payload": label}, data)
+        self.assertLessEqual({label for label in (*udp.values(), *media.values(), "stun")}, set(PROTOCOLS))
+
+    def test_capture_filter_covers_every_forwarded_port_in_ranges(self):
+        text = bpf(PORTS, MEDIA)
+        for term in ("dst port 28 ", "dst port 3478 ", "dst port 5349 ", "dst portrange 7881-7913", "dst portrange 36676-36687",
+                     "dst portrange 49152-49999", "udp[8] & 0xc0 = 0x80"):
+            self.assertIn(term, text)
+        self.assertNotIn("8324", text, "Plex companion is LAN-only; the router doesn't forward it")
+        self.assertLess(len(text), 500)
 
 
 class StateTests(unittest.TestCase):
@@ -818,10 +876,22 @@ class QueryTests(unittest.TestCase):
         self.assertIn('| kind=~"auth_failure|game_exploit|http_probe|ssh_accepted_unknown|ssh_ban|ssh_failure"', query)
         self.assertIn('| countryCode="NL" | asn="14061"', query)
         self.assertNotIn("kind=~", event_query({"severity": "info"}, time.time())[0])
-        for params in ({"type": "ssh,ssh"}, {"type": "ssh,nope"}, {"outcome": "failure,"}, {"severity": "severe"},
+        for params in ({"type": "ssh,ssh"}, {"type": "ssh,nope"}, {"type": "game"}, {"outcome": "failure,"}, {"severity": "severe"},
                        {"country": "nl"}, {"country": 'N"'}, {"asn": "0"}, {"asn": "AS1"}, {"user": "root"}):
             with self.assertRaises(BadRequest, msg=params):
                 event_query(params, time.time())
+
+    def test_events_stored_as_game_read_as_their_game(self):
+        query = event_query({"type": "hytale,ssh"}, time.time())[0]
+        self.assertIn('type=~"hytale|ssh|game"}', query, "the stream selector still reads older game streams")
+        self.assertIn(RETYPE + " | ", query)
+        self.assertIn('| type=~"hytale|ssh"', query, "then keeps what they became")
+        self.assertNotIn("game", event_query({"type": "ssh"}, time.time())[0].split("label_format")[0])
+        self.assertIn(RETYPE, event_query({}, time.time())[0], "counts and facets see the new types too")
+        old = {"type": "game", "kind": "service_connection", "service": "Hytale", "port": 5205}
+        self.assertEqual(retyped(old)["type"], "hytale")
+        self.assertEqual(retyped({**old, "service": "Satisfactory messaging", "port": 29778})["type"], "satisfactory")
+        self.assertIs(retyped({"type": "ssh"})["type"], "ssh")
 
     def test_invalid_cursors_and_parameters(self):
         for params in ({"type": "x"}, {"range": "all"}, {"ip": "not-an-ip"},
