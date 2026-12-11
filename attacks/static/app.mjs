@@ -945,6 +945,7 @@ async function load(reset = false, history = false) {
       for (let page = 0; page < 8; page++) {
         const result = await request("/api/events", query, signal);
         if (epoch !== generation) return;
+        for (const item of result.events) if (!item.rdns && knownNames.has(item.ip)) item.rdns = knownNames.get(item.ip);
         const {added, revised} = diffEvents(events, result.events);
         // Server time keeps freshness correct when this device's clock is off.
         if (!history) for (const item of added) if (isFresh(item, reset ? FLASH.loadWindow : FLASH.liveWindow, result.queriedAt)) freshIds.add(item.id);
@@ -968,6 +969,7 @@ async function load(reset = false, history = false) {
       if (errors.delete("feed")) redraw = true;
     }
     if (redraw) render();
+    if (!demo) fillNames();
   } catch (error) {
     if (epoch === generation && !aborted(error)) { errors.set("feed", error.message); render(); }
   } finally {
@@ -976,6 +978,38 @@ async function load(reset = false, history = false) {
       if (loading.has("feed")) { setLoading("feed", false); if (!events.length) render(); }
       notices();
     }
+  }
+}
+
+// Hostnames slower than the event API's DNS budget are fetched afterwards and patched into
+// loaded events. Replacing the objects re-renders their rows, groups and map cards.
+const nameAsked = new Map(), knownNames = new Map();
+let naming = false;
+const NAME_RETRY = 10 * 60 * 1000, NAME_BATCH = 64;
+
+async function fillNames() {
+  if (naming) return;
+  const now = Date.now(), epoch = generation, wanted = [];
+  for (const item of events) {
+    if (wanted.length >= NAME_BATCH) break;
+    if (item.rdns || !item.ip || item.origin === "own" || item.networkLookup === "not-public") continue;
+    if (now - (nameAsked.get(item.ip) ?? -Infinity) < NAME_RETRY) continue;
+    nameAsked.set(item.ip, now);
+    wanted.push(item.ip);
+  }
+  if (!wanted.length) return;
+  naming = true;
+  try {
+    const {names} = await request("/api/rdns", {ip: wanted.join(",")});
+    if (!names || !Object.keys(names).length) return;
+    for (const [ip, name] of Object.entries(names)) knownNames.set(ip, name);
+    if (epoch !== generation) return;
+    events = events.map(item => !item.rdns && names[item.ip] ? {...item, rdns: names[item.ip]} : item);
+    render();
+  } catch {
+    // Names are decoration; the next load asks again after NAME_RETRY.
+  } finally {
+    naming = false;
   }
 }
 
@@ -1630,7 +1664,7 @@ function mapPoints() {
     }
     pointData.set(point, source);
     const mix = mixSignature(source);
-    if (!previous || previous.latest.id !== item.id || previous.count !== count || previous.place.id !== place.id
+    if (!previous || previous.latest.id !== item.id || previous.latest.rdns?.name !== item.rdns?.name || previous.count !== count || previous.place.id !== place.id
       || mixSignature(previous) !== mix) {
       if (previous) point.classList.remove(`type-${previous.latest.type}`);
       point.classList.add(`type-${item.type}`);

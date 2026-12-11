@@ -242,6 +242,20 @@ class API:
                 "latest": str(max((int(item["cursor"]) for item in rows), default=end)),
                 "queriedAt": time.time()}
 
+    def names(self, params):
+        """Confirmed hostnames for up to 64 public addresses, for names the events call missed."""
+        if set(params) != {"ip"}:
+            raise BadRequest("Expected ip")
+        values = params["ip"].split(",")
+        if len(values) > 64 or len(set(values)) != len(values):
+            raise BadRequest("Too many addresses")
+        try:
+            ips = [str(ipaddress.ip_address(value)) for value in values]
+        except ValueError:
+            raise BadRequest("Invalid address") from None
+        public = [ip for ip in ips if ipaddress.ip_address(ip).is_global]
+        return {"names": self.rdns.get(public, wait=3) if self.rdns and public else {}}
+
     def page(self, query, start, end, forward, context, limit):
         """Up to `limit` normalized events in [start, end), ordered in the paging direction."""
         data = self.loki.request("/loki/api/v1/query_range", {
@@ -467,6 +481,8 @@ def serve(host="127.0.0.1", port=8080):
                             result = api.stats(params)
                         elif url.path == "/api/sources":
                             result = api.sources(params)
+                        elif url.path == "/api/rdns":
+                            result = api.names(params)
                         elif url.path == "/api/facets":
                             result = api.facets(params)
                         elif url.path == "/api/status" and not params:
