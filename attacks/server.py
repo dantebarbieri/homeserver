@@ -8,6 +8,7 @@ import json
 import logging
 import math
 import mimetypes
+import os
 from pathlib import Path
 import re
 import threading
@@ -16,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from abuseipdb import GRADES
 from common import UpstreamError, clients
+from rdns import ReverseDNS
 from events import OWN_NETWORKS, POLL_KINDS, POLLERS_SHOWN, SEVERITIES, SEVERITY, TYPES, VERDICTS, home_networks, kinds_at_least, traffic_origin
 
 
@@ -190,8 +192,8 @@ def exclude_pollers(pollers):
 
 
 class API:
-    def __init__(self, loki, prometheus, collector):
-        self.loki, self.prometheus, self.collector = loki, prometheus, collector
+    def __init__(self, loki, prometheus, collector, rdns=None):
+        self.loki, self.prometheus, self.collector, self.rdns = loki, prometheus, collector, rdns
         self.slots = threading.BoundedSemaphore(6)
 
     def grades(self, params):
@@ -229,9 +231,12 @@ class API:
             reputation = self.collector.request("/reputation", [("ip", ip) for ip in ips]) if ips else {}
         except UpstreamError:
             reputation = {}
+        names = self.rdns.get((ip for ip in ips if ipaddress.ip_address(ip).is_global), wait=1.5) if self.rdns else {}
         for item in unique.values():
             if isinstance(reputation.get(item["ip"]), dict) and item["origin"] != "own":
                 item["reputation"] = reputation[item["ip"]]
+            if item["ip"] in names and item["origin"] != "own":
+                item["rdns"] = names[item["ip"]]
         return {"events": sorted(unique.values(), key=lambda item: int(item["cursor"]), reverse=True),
                 "more": more, "next": following,
                 "latest": str(max((int(item["cursor"]) for item in rows), default=end)),
@@ -440,7 +445,7 @@ class API:
 
 
 def serve(host="127.0.0.1", port=8080):
-    api = API(*clients())
+    api = API(*clients(), rdns=ReverseDNS() if os.environ.get("ATTACKS_RDNS", "on") != "off" else None)
 
     class Handler(BaseHTTPRequestHandler):
         def do_HEAD(self):
