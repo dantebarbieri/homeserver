@@ -8,6 +8,7 @@
 !ssh_keys.py
 !networks.py
 !collector.py
+!rdns.py
 !server.py
 !static
 !static/**
