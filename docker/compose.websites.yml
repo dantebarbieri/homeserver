@@ -667,7 +667,7 @@ services:
       # use their calibration's engine_build (Stratego's is a git tree hash of
       # field-tactics-core, not a commit); Skyjo's is its commit, so keep it
       # equal to SKYJO_REF in games.lock.env.
-      ACCOUNTS_ENGINE_BUILD_PANDEMIC: pandemic-core-src:d90691bd5d722d5b3b5e72db3c10b7238cbae823
+      ACCOUNTS_ENGINE_BUILD_PANDEMIC: pandemic-core-src:b393a5cdc0852873538259bb02f7036d89e844a5
       ACCOUNTS_RULES_VERSION_PANDEMIC: "2"
       ACCOUNTS_ENGINE_BUILD_SORRY: sorry-server/0.1.0
       ACCOUNTS_RULES_VERSION_SORRY: "2"
