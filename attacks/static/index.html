@@ -83,6 +83,18 @@
         <fieldset class="severity-filter"><legend>Severity, at least</legend><div id="severity" class="segments"></div></fieldset>
         <details id="type-picker" class="picker"><summary><span>Type</span><b></b></summary><div id="type" class="picker-menu" role="group" aria-label="Event type"></div></details>
         <details id="outcome-picker" class="picker"><summary><span>Outcome</span><b></b></summary><div id="outcome" class="picker-menu" role="group" aria-label="Outcome"></div></details>
+        <details id="technique-picker" class="picker"><summary><span>Technique</span><b></b></summary>
+          <div class="picker-menu technique-menu">
+            <div id="technique" role="group" aria-label="Technique"></div>
+            <small>What a request or connection was after. Only events collected since techniques were added can be filtered; older web events are still labelled when shown.</small>
+          </div>
+        </details>
+        <details id="cve-picker" class="picker"><summary><span>CVE</span><b></b></summary>
+          <div class="picker-menu cve-menu">
+            <div id="cve" role="group" aria-label="CVE"></div>
+            <small id="cve-note">CVEs that requests in this window were aimed at. An event matches any chosen CVE.</small>
+          </div>
+        </details>
         <details id="reputation-picker" class="picker" hidden><summary><span>Reputation</span><b></b></summary><div id="reputation" class="picker-menu" role="group" aria-label="AbuseIPDB reputation"></div></details>
         <details id="source-picker" class="picker"><summary><span>Source</span><b></b></summary>
           <div class="picker-menu source-menu">

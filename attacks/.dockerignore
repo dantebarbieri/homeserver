@@ -5,6 +5,9 @@
 !abuseipdb.py
 !common.py
 !events.py
+!signatures.py
+!cve-paths.json
+!cve-paths-LICENSE.txt
 !ssh_keys.py
 !networks.py
 !collector.py

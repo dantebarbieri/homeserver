@@ -17,22 +17,28 @@ There is no classifier queue for a human to work through, and no AI dependency.
 | Real SSH success | User, auth method, public-key fingerprint | Accepted; recognized vs unregistered credential |
 | fail2ban | sshd jail's actual ban record | Blocked |
 | Authelia | Explicit unsuccessful authentication record, user, factor, IP | Failed sign-in; not ordinary 401 login-page redirects |
-| NPM | Common probe paths or 401/403/429; method, host, client IP | Suspected probe or unclassified access denial |
+| NPM | Requests matching a technique, or 401/403/429; method, host, path (no query), status, user agent, technique, CVEs | Suspicious web request, web reconnaissance, or unclassified access denial |
+| NPM default site | Requests by IP address or an unknown name that match a technique, one per source and signature per 5 minutes | Same as NPM |
 | Forgejo SSH (2222) | Bare sshd messages from Forgejo's own SSH server, parsed like real SSH: user, reason, auth method | Same outcomes as real SSH, badged **Git SSH** |
-| Plex | WAN request lines from Plex's own log: method, path (no query), source | Signed-in client, public endpoint, probable remote-access check, or unauthenticated request; see below |
+| Plex | WAN request lines from Plex's own log: method, path (no query), Plex's response status, source | Signed-in client, public endpoint, probable remote-access check, suspicious web request or unauthenticated request; see below |
 | Hytale | Container log line for a refused identity token | Failed game login; intent unknown |
-| Other game/service ports | Inbound TCP SYN or representative UDP datagram | Unclassified connection, not automatically an attack |
+| Other game/service ports | How each new connection went (completed, reset, unanswered, silent) and a label for its first bytes | Server-list ping, join attempt, port scan or ordinary connection; see [Connections](#connections-port-scans-and-game-traffic) |
 
-Plex requests are split by what the request itself shows. A request carrying a
-Plex token is a **client request** (informational). Tokenless `/identity`, the web
-app or a streaming session path is a **public endpoint** request: these expose no
+Plex requests are split by what the request itself shows. A request matching an attack
+technique (see [Techniques](#attack-techniques-and-cves)) is a **suspicious web request** of
+type Plex, whether or not it carries a token: Plex2Shell's later steps use a stolen owner
+token. Otherwise a request carrying a Plex token is a **client request** (informational).
+Tokenless `/identity`, the web app, a streaming session path, or a browser's CORS preflight
+(`OPTIONS` to Plex's own API) is a **public endpoint** request: these expose no
 library data. A tokenless `/identity` from an AWS-published range is relabeled a
 **probable Plex remote-access check**, because plex.tv checks reachability that way,
 but any AWS customer can send the same request, so this is an inference. A
 tokenless request for any other path is an **unauthenticated request**: what an
-internet scanner sends, not evidence that anything was accessed. Tokens, query
-strings and account names are never read into events. Busy clients and scanners
-are summarised to one event per source and request class per window.
+internet scanner sends, not evidence that anything was accessed. Plex logs its answer on a
+separate line; the collector attaches that **HTTP status** when it is logged in the same read
+(a 400 or 401 shows the request got nothing). Tokens, query strings and account names are
+never stored. Busy clients and scanners are summarised to one event per source and request
+class per window.
 
 Hytale refuses clients whose identity token is invalid
 (`invalidIdentityToken`). That means the client was not a signed-in player; it
@@ -42,7 +48,7 @@ status poller's timer is labeled as that poller's (below).
 
 Satisfactory clients reach the game port (7778) before its messaging port
 (29778). A messaging-port connection from an address that had not contacted the
-game port in the previous 10 minutes is labeled **Port scan: not a game client**.
+game port in the previous 10 minutes is labeled a **Port scan**.
 The collector keeps that contact history in memory, so in the first 10 minutes
 after a collector restart a real player can be mislabeled. The messaging port
 used to be 8888, a common HTTP-alternate port; every connection seen there in a
@@ -62,14 +68,15 @@ applies to history collected before it existed:
 | Severity | Kinds |
 |---|---|
 | Info | Accepted SSH login, Plex client request, probable Plex remote-access check |
-| Low | Endlessh close (the trapped duration), HTTP 401/403/429, service-port connection, game port scan, public Plex endpoint |
-| Suspicious | Endlessh connection, real-SSH port probe, SSH disconnect before login, unauthenticated Plex request, rejected Hytale identity token |
-| High | Failed SSH login, fail2ban ban, failed Authelia sign-in, suspicious web request |
+| Low | Endlessh close (the trapped duration), HTTP 401/403/429, service connection, port scan, server-list ping, game join attempt, public Plex endpoint |
+| Suspicious | Endlessh connection, real-SSH port probe, SSH disconnect before login, web reconnaissance, unauthenticated Plex request, rejected Hytale identity token |
+| High | Failed SSH login, fail2ban ban, failed Authelia sign-in, suspicious web request, game protocol exploit attempt |
 | Critical | SSH login with a credential missing from the key registry |
 
 Endlessh connections and real-SSH port probes are Suspicious: nothing legitimate
-connects to the decoy, and both are reported to AbuseIPDB. Game-port scans stay Low
-and are never reported, since server-status sites probe those ports.
+connects to the decoy, and both are reported to AbuseIPDB. Port scans stay Low:
+they are background noise of the internet, though the ones that can't be a status
+site (raw or half-open SYNs to several ports, or the wrong protocol) are reported.
 
 Severity ranks how much attention an event deserves, not whether it was an
 attack, and it never uses source reputation. A "Suspicious or higher" filter keeps
@@ -123,6 +130,116 @@ credential was accepted, not who physically used it. Runtime
 `~/.ssh/authorized_keys` entries and SSH certificates may legitimately be absent
 from this registry: **unregistered does not mean unauthorized**. Registry errors
 are visible in collection health and never silently mark a key as recognized.
+
+### Attack techniques and CVEs
+
+Each web request (NPM and Plex) and each connection is labelled with the **technique** it
+shows, and web requests also with a **signature** naming what they targeted and, where one is
+known, the **CVEs**. Rows show the technique as a badge (a CVE badge for exploits, marked
+**KEV** when the scanner template tags it as in CISA's Known Exploited Vulnerabilities
+catalog); details link each CVE to NVD, opened only when clicked. A match says what a
+request was aimed at, not that it could have worked: almost none of this software runs here.
+
+| Technique | Means | Example |
+|---|---|---|
+| Exploit attempt | Aimed at a specific vulnerability | PHPUnit `eval-stdin.php` (CVE-2017-9841), ThinkPHP `invokefunction`, Log4Shell `${jndi:` |
+| Secrets hunting | Credential, environment, source-control, key or backup files | `/.env`, `/.git/config`, `/.aws/credentials`, `/dump.sql` |
+| Web-shell hunting | A backdoor someone else may have planted | `/cgi-bin/cgi-bin/cache.php`, `wp-login.php` outside WordPress's root |
+| Path traversal | Files outside the web root | `/../../etc/passwd` |
+| Exposed debug or API | Debug pages, logs, unauthenticated admin APIs | `phpinfo.php`, `/actuator/env`, Docker's `/containers/json` |
+| Login hunting | Admin panels and login forms | `/wp-login.php`, phpMyAdmin, a VPN appliance's login page |
+| Fingerprinting | What software runs here | a WordPress plugin's `readme.txt`, `/solr/admin/info/system` |
+| Service probe | A port scanner's generic probe | Nmap's `/nice ports,/Trinity.txt.bak`, `PRI *` |
+| Crawler file | Routine crawler requests (labelled on denials only) | `/robots.txt` |
+| SYN scan, Connect only, Wrong protocol, Server-list ping, Join attempt, Port scan | Connection-level; see below | |
+
+Web requests are classified in three steps (`signatures.py`), most specific first:
+
+1. **Hand-written signatures**: exploits whose evidence can be in the query string, the user
+   agent or the undecoded target (Log4Shell, Spring4Shell, ThinkPHP, PHP-CGI, the Apache
+   2.4.49/50 traversals, Vite `/@fs/` bypasses, Plex2Shell, router and camera exploits spread
+   by Mirai-style botnets), then web shells, secrets, traversal and exposed debug endpoints.
+2. **The CVE path table** `cve-paths.json`, generated by `build_cve_paths.py` from a pinned
+   commit of [projectdiscovery/nuclei-templates](https://github.com/projectdiscovery/nuclei-templates)
+   (MIT; see `cve-paths-LICENSE.txt`). It maps 3,294 request paths to the CVE templates that
+   send them, keeping only paths specific to one product: a path several products' templates
+   share, a WordPress core route, or one made only of common words (`/config.php`,
+   `/healthz`) is dropped, because it would name whichever CVE happened to use it. Most of
+   the scanner traffic here is these templates being run, so the table names the actual
+   target (`/login/hostinfo.cgi` is ipTIME A2004, CVE-2024-54763). Because an app here could
+   legitimately serve one of those paths (Forgejo serves `/api/v1/repos/search`), the table
+   only applies to requests **nothing here served**: NPM answers 400, 404, 405, 410, 414, 421,
+   444, 501, 502, 503 or 504, the default site, and unauthenticated Plex probes. A request an
+   app answered with a single-page catch-all (200) therefore isn't matched against it.
+3. **General signatures**: login pages, fingerprinting, scanner probes and crawler files.
+
+To refresh the table, clone the templates and run
+`uv run --no-project --with pyyaml python attacks/build_cve_paths.py <checkout>`; it
+records the commit. Only events collected after a refresh use it.
+
+The collector reads the full request target, query included, and the user agent **in memory**
+to classify a request; the query is never stored. The **user agent** is stored (truncated) on
+web events, with a **tool** hint when it names a scanner (Nuclei, ZGrab, Masscan, curl…). Any
+client can claim any user agent: one scanner here cycled through 25, including Googlebot and
+GPTBot, so the tool is a claim, never proof.
+
+NPM's **default site** (requests by IP address or an unknown name) logs a different format;
+those requests are now read too. Almost all of them are scanners: about 19,000 a day, mostly
+secrets hunting, so only requests matching a technique are kept, summarised to one event per
+source, signature and 5 minutes. A bare `GET /` is not an event.
+
+**Filters**: the **Technique** picker selects techniques, and the **CVE** picker selects any
+of the CVEs requests in the window were aimed at (an event matches any chosen CVE), both with
+counts. `/api/events` accepts `technique` and `cve`, each comma-separated; `/api/facets`
+counts techniques and lists the window's top 40 CVEs, ignoring the chosen CVEs so the list
+stays complete. Older web events, from
+before techniques existed, are labelled from their stored path when shown (without the query,
+so query-only exploits can't be recognized), but filters only match labels stored at
+collection.
+
+### Connections, port scans and game traffic
+
+The host capture follows each new TCP connection to a watched port for up to 8 seconds and
+reports how it went, once:
+
+| Handshake | Meaning |
+|---|---|
+| Reset | The client reset the connection as soon as the server answered: a half-open SYN scan |
+| Unanswered | The client never answered the server's reply (or never completed it) |
+| Silent / Closed | Completed, then sent nothing for 8 seconds, or closed without sending anything |
+| Data | Completed and sent data; its first bytes are labelled |
+
+It also notes whether the SYN carried the options every operating system sends (SACK and window
+scaling). Raw-packet scanners such as Masscan and Nmap's SYN scan leave them out; ZMap also
+stamps a fixed IP identification (54321), shown as a fingerprint. The first data bytes are
+matched against known openings and reduced to a **label**: a Minecraft handshake (status ping,
+login or transfer, with its protocol number and whether the server was addressed by IP or by
+name), a legacy Minecraft ping, HTTP, TLS, SSH, RDP, SMB, Redis, SIP and so on. UDP datagrams
+are labelled the same way (Minecraft's GS4 query, a Bedrock ping, QUIC, DNS, SNMP…). Only the
+label leaves the capture: never the bytes, the address a client asked for, or a player name. A
+Minecraft login is checked for a Log4Shell lookup in the player name, and only that finding
+is kept.
+
+| Technique | Kind | When |
+|---|---|---|
+| Server-list ping | Server-list ping | A Minecraft status ping, legacy ping, GS4 query or Bedrock ping on a Minecraft port |
+| Join attempt | Game join attempt | A Minecraft login on a Minecraft port; a whitelisted player looks the same |
+| Exploit attempt | Game protocol exploit attempt | A Minecraft login whose player name carries a Log4Shell lookup (CVE-2021-44228) |
+| Wrong protocol | Port scan | An opening this service doesn't speak, such as HTTP or a Minecraft ping on Plex |
+| SYN scan | Port scan | Reset, unanswered, or a raw-packet SYN, with no data |
+| Port scan | Port scan | Any contact with Minecraft's forwarded but unused ports 36679–36687, or the Satisfactory rule above |
+| Connect only | Service connection | Completed but silent: port scanners and uptime monitors both do this |
+
+A connection that opens with its service's own protocol (TLS to Plex, SSH to Forgejo) is an
+ordinary **service connection**. The real SSH port keeps its own kind, *Targeted real SSH
+port*, with the technique added. Status pollers are judged on server-list pings and ordinary
+connections, as before. Connections reported by a capture from before these labels, and every
+older event, stay unclassified.
+
+So for the Minecraft question: a SYN scan or the wrong protocol is a general port scanner; a
+server-list ping, especially one that addressed the server by IP, is a Minecraft server
+scanner (or a status site or a player's server list); a join attempt is someone or something
+logging in, which the whitelist refuses unless listed.
 
 ### Map and live stream
 
@@ -360,12 +477,29 @@ account allows 1,000 checks and 1,000 reports a day), the collector also:
   | Connection to the real SSH port, or SSH handshake abandoned before login | 3 | Port Scan, SSH |
   | Failed Authelia sign-in | 5 | Brute-Force, Web App Attack |
   | Rejected (401/403/429) POST to a login, sign-in or session path | 10 | Brute-Force, Web App Attack |
-  | Exploit, credential-file or admin-path web probe (`.env`, `.git`, `.aws`, `.ssh`, `phpinfo.php`, `wp-config.php`, root `*.sql` dumps…) | 2 | Web App Attack |
+  | Exploit attempt (web or Plex), named with its CVEs | 1 | Hacking, Web App Attack (+ IoT Targeted for router and camera exploits, + SQL Injection) |
+  | Path traversal | 1 | Web App Attack |
+  | Secrets hunting, exposed-debug or web-shell requests | 2 | Web App Attack (+ Hacking for web shells) |
+  | Login hunting (WordPress, phpMyAdmin…), or sign-in POSTs to it | 3 | Web App Attack (+ Brute-Force for POSTs) |
+  | SYN scan or port scan on 2 or more different service ports (TCP) | 2 ports | Port Scan |
+  | A completed TCP connection that spoke the wrong protocol | 1 | Port Scan |
+  | Log4Shell in a Minecraft player name | 1 | Hacking |
   | Endlessh visit (port 22 serves no SSH) | 1 | Port Scan, SSH |
 
-  Game-port scans (server-status sites probe those), other 401/403 responses
-  (expired sessions, token refreshes), plain 404s (mostly real app traffic),
-  Plex, Hytale and other service connections are never reported. The wiki
+  **One report covers the hour.** When an address meets any rule, its report (sent five
+  minutes later) lists every rule it met in the hour before: the union of their categories and
+  each rule's comment, exploits first, such as *"Exploit attempt: PHPUnit eval-stdin.php remote
+  code execution (CVE-2017-9841). Requests for credential, environment or source-control files
+  (such as .env or .git) on sites that do not serve them."* Comments are fixed text or this
+  collector's own labels (signature names, CVE IDs, a protocol name and the kind of service),
+  never a path, hostname, username or anything else the attacker sent.
+
+  Server-list pings, join attempts and connect-only contacts (status sites and players do
+  these), web fingerprinting and service probes (research scanners), other 401/403 responses
+  (expired sessions, token refreshes), plain 404s, crawler files and Hytale rejections are
+  never reported. UDP never counts: its source can be forged. A SYN's source can be forged
+  too, so a spoofed SYN sweep could get an innocent address reported, as the real-SSH-port rule
+  always could; requiring two different ports makes that deliberate rather than accidental. The wiki
   (mirklurk.wiki) sits behind Cloudflare's proxy; NPM takes its visitor's
   address from `CF-Connecting-IP`, trusted only from Cloudflare's ranges
   (`docker/nginx/cloudflare-real-ip.conf`, applied by
@@ -377,8 +511,7 @@ account allows 1,000 checks and 1,000 reports a day), the collector also:
   the address has since signed in successfully over SSH or used Plex as a
   client (such addresses stay exempt for 30 days); an address is reported at
   most once a day and never when AbuseIPDB whitelists it; events older than a
-  day (backfill) are ignored. Reports carry a fixed public comment per rule, so
-  usernames, hostnames and paths are never published. Every report is kept in a
+  day (backfill) are ignored. Every report is kept in a
   history table, and the top **Reported to AbuseIPDB** card shows the reports
   sent in the selected range and the share of distinct external sources seen
   in that range that we reported (without a key the card shows failed real-SSH
@@ -546,10 +679,15 @@ log mounts, keys or host privileges. Neither publishes a host port.
 The host helper runs as a dynamic unprivileged user with `CAP_NET_RAW`, not
 `CAP_NET_ADMIN`. It observes `bond0` ingress before Docker DNAT, so published
 container ports are visible. It does not listen, alter the firewall, block
-traffic, or enable promiscuous mode. Bounded packet prefixes pass through memory
-to decode headers; no packet files or application payloads are analyzed or
-retained. Public-source traffic only is considered for service connections,
-NPM and Endlessh; authentication audit events also include local/tailnet users.
+traffic, or enable promiscuous mode. Bounded packet prefixes (256 bytes) pass
+through memory to decode headers and, for a connection's first data segment or a
+UDP datagram, to match its opening bytes to a protocol label (see
+[Connections](#connections-port-scans-and-game-traffic)). Only the label is kept: no
+packet files, payload bytes, requested server names or player names are written
+anywhere. A TCP connection's event is printed when it settles, at most 8 seconds
+after its SYN, and carries the SYN's time. Public-source traffic only is considered
+for service connections, NPM and Endlessh; authentication audit events also include
+local/tailnet users.
 
 Endlessh uses a dedicated dual-stack Docker network. An IPv4-only bridge makes
 Docker proxy incoming IPv6 through its gateway, hiding the source address;
@@ -557,7 +695,9 @@ those private-gateway log records cannot be geolocated or attributed. The
 dual-stack network preserves real clients without changing the published port.
 
 Ports are explicitly mapped in `events.py`: real SSH 28, Git SSH 2222, Plex
-32400/8324/32469, Minecraft 36676/36677, Hytale 5205 and Satisfactory 7778 (game) / 29778 (messaging).
+32400/8324/32469, Minecraft 36676/36677/36678 plus the unused rest of its forwarded range
+36679–36687, Hytale 5205 and Satisfactory 7778 (game) / 29778 (messaging). When a Minecraft
+server takes one of the unused ports, remove it from `UNUSED` and rebuild NixOS too.
 Unknown ports and traffic blocked upstream by the router are not visible.
 Forgejo's and Hytale's container logs reach the collector through the same Loki
 path as Endlessh. Plex's own `Plex Media Server*.log*` files are mounted read-only at
@@ -566,11 +706,12 @@ local time, so `PLEX_LOG_TZ` (from `TZ`) converts them. Only WAN request lines a
 read, and only those from public addresses. Plex debug logging must be on for
 those lines to exist. The Forgejo accepted-login line format has not yet been
 observed in production, so successful Git logins may not appear until it is.
-Long IPv6 extension chains exceeding the 160-byte header snapshot, encrypted
+Long IPv6 extension chains exceeding the 256-byte snapshot, encrypted
 payloads and application-level game/Plex authentication are not interpreted.
 TCP SYN retransmissions are coalesced per tuple for 60 seconds; UDP is one
-observation per source/target port per 60 seconds. A 100-events/second capture
-ceiling bounds load. Suppressed observations are shown in collection health.
+observation per source/target port per 60 seconds. At most 20,000 connections are
+followed at once. A 100-events/second capture ceiling bounds load. Suppressed
+observations are shown in collection health.
 
 Raw journal collection begins at most one hour back. Normalization bootstraps
 from ten minutes ago; NPM initially reads at most the last MiB of each recent,
@@ -720,7 +861,10 @@ networks, not a new `docker_proxy` network or the nightly main Compose updater.
    and an authorized SSH login with a matching fingerprint. Do not deliberately
    guess passwords on a real account or weaken SSH for a demonstration.
 
-Updating the independent app uses the same explicit build/up commands. Reverting
+Updating the independent app uses the same explicit build/up commands. A change to
+`capture.py` or the port tables in `events.py` also needs the NixOS rebuild, which
+restarts `attacks-connections`; either may go first, since the collector reads a
+connection line without protocol labels as an unclassified connection. Reverting
 the Nix module and removing its import stops future capture; remove the private
 NPM host, the three Alloy journal components/mounts, Prometheus target, and
 Homepage entry when fully retiring it. Preserve state if lifetime counters must
@@ -742,10 +886,37 @@ The UN General Assembly's [A/RES/80/307](https://digitallibrary.un.org/record/41
 (4 September 2026) encourages Equal Earth and other equal-area projections where
 relative continental size matters; it does not prescribe one map for every use.
 DB-IP Lite attribution is visible on the page, as required by CC BY 4.0.
-Flag emoji use a self-hosted regional-indicator subset of Google Noto Color
-Emoji, obtained through the Google Fonts CSS API. Its SIL Open Font License is
-vendored as `static/flags-LICENSE.txt`; the browser never contacts Google Fonts.
+Flag emoji use a self-hosted subset of Google Noto Color Emoji (the 26 regional
+indicators, plus the black flag and tag letters for the England, Scotland and Wales
+flags), obtained through the Google Fonts CSS API with its `text=` parameter. Its SIL
+Open Font License is vendored as `static/flags-LICENSE.txt`; the browser never contacts
+Google Fonts.
 The radar favicon and matching 180/192/512-pixel app icons are original artwork.
 D3 Geo, Versor and TopoJSON Client are bundled locally, with their dependency
 licenses in `static/geo-vendor-LICENSE.txt`. No external tile server, API key,
 browser CDN request or WebGL dependency is needed.
+
+### Regional flags
+
+Sources in Texas, England, Scotland and Wales show that flag instead of the country's.
+The collector stores an ISO 3166-2 `region` (`US-TX`, `GB-SCT`…) from DB-IP's
+subdivision; older US events get it from their `City, ST` location. England,
+Scotland and Wales are standard emoji. Texas is a valid emoji sequence that only
+WhatsApp draws, so the page shows a drawing in the style of the flags around it:
+`static/flag-us-tx-apple.svg` on Apple devices, whose Apple Color Emoji the font list
+tries first, and `static/flag-us-tx-noto.svg` everywhere else, which see the bundled
+Noto flags. `build_flags.py` generates both and prints the CSS that sizes and places
+them in ems exactly where each style puts a flag glyph:
+
+- The Noto drawing is built from Noto's own colour glyph for Chile, which has Texas's
+  layout: its wave, outline and soft-light shading are kept, the canton becomes Texas's
+  full-height band, and the star moves to the band's centre at Texas's size. The blend
+  is computed into plain gradient fills, so the SVG needs no CSS.
+- The Apple drawing is original artwork, since Apple's isn't public, matched to
+  measurements of Apple Color Emoji's flags on macOS: the same box and S-shaped wave
+  (a cubic fitted to the top edge within half a pixel), rounded corners, lighting and a
+  soft lower edge.
+
+Both use their emoji set's US flag colours, which Texas law gives its flag, and the
+layout of Texas Government Code 3100.002. Regenerate with
+`uv run --no-project --with fonttools --with brotli python attacks/build_flags.py`.

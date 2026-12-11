@@ -18,14 +18,16 @@ from urllib.parse import parse_qs, urlsplit
 from abuseipdb import GRADES
 from common import UpstreamError, clients
 from rdns import ReverseDNS
-from events import OWN_NETWORKS, POLL_KINDS, POLLERS_SHOWN, SEVERITIES, SEVERITY, TYPES, VERDICTS, home_networks, kinds_at_least, traffic_origin
+from events import NOT_SERVED, OWN_NETWORKS, POLL_KINDS, POLLERS_SHOWN, SEVERITIES, SEVERITY, TECHNIQUES, TYPES, VERDICTS, home_networks, kinds_at_least, traffic_origin
+from signatures import classify
 
 
 ROOT = Path(__file__).parent / "static"
 MAP_ASSETS = {path.name for path in ROOT.glob("world-*.json")
               if re.fullmatch(r"world-(110m|50m|10m)-[0-9a-f]{12}\.json", path.name)}
 STATIC = {"index.html", "styles.css", "app.mjs", "model.mjs", "map-view.mjs", "pwa.mjs", "sw.js",
-          "atlas.mjs", "favicon.svg", "flags.woff2", "flags-LICENSE.txt", "manifest.webmanifest",
+          "atlas.mjs", "favicon.svg", "flags.woff2", "flags-LICENSE.txt", "flag-us-tx-apple.svg", "flag-us-tx-noto.svg",
+          "manifest.webmanifest",
           "apple-touch-icon.png", "icon-192.png", "icon-512.png", "globe.mjs", "globe-draw.mjs", "geo-vendor.mjs",
           "geo-vendor-LICENSE.txt", "atlas-worker.mjs"} | MAP_ASSETS
 ALIASES = {"apple-touch-icon-precomposed.png": "apple-touch-icon.png"}
@@ -33,6 +35,10 @@ RANGES = {"1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000}
 LIMIT = 250
 SCAN_PAGE, SCAN_PAGES = 1000, 5
 NANO = 1_000_000_000
+CVE = re.compile(r"CVE-\d{4}-\d{4,7}")
+CVES_SHOWN = 40
+# Kinds whose stored path can be labelled at read time, for events collected before techniques existed.
+WEB_KINDS = ("http_probe", "http_denied", "plex_probe")
 
 
 class BadRequest(Exception):
@@ -82,7 +88,8 @@ def reputation_match(selected, grades):
 
 
 def event_query(params, now, networks=(), pollers=()):
-    if set(params) - {"range", "type", "outcome", "severity", "ip", "country", "asn", "reputation", "before", "after", "own", "pollers"}:
+    if set(params) - {"range", "type", "outcome", "severity", "technique", "cve", "ip", "country", "asn", "reputation",
+                      "before", "after", "own", "pollers"}:
         raise BadRequest("Unknown filter")
     period = params.get("range", "24h")
     if period not in RANGES:
@@ -100,6 +107,15 @@ def event_query(params, now, networks=(), pollers=()):
             raise BadRequest("Unknown severity")
         if params["severity"] != SEVERITIES[0]:
             selector += " | kind=~" + json.dumps(alternatives(kinds_at_least(params["severity"])))
+    if params.get("technique"):
+        techniques = choices(params["technique"], TECHNIQUES, "technique")
+        selector += " | technique=~" + json.dumps(alternatives(techniques))
+    if params.get("cve"):
+        cves = params["cve"].split(",")
+        if len(cves) > CVES_SHOWN or len(set(cves)) != len(cves) or not all(CVE.fullmatch(cve) for cve in cves):
+            raise BadRequest("Invalid CVE identifier")
+        # Events list their CVEs comma-separated; match any chosen one, whole.
+        selector += " | cves=~" + json.dumps(f"(.*,)?({'|'.join(cves)})(,.*)?")
     if params.get("ip"):
         try:
             ip = str(ipaddress.ip_address(params["ip"]))
@@ -151,6 +167,18 @@ def scope(params, networks, pollers, labels=""):
     if "poller" in hidden:
         selector += exclude_pollers(pollers)
     return selector
+
+
+def labelled(item):
+    """An older web event with the technique its stored path shows. Its query string was never
+    stored, so only path signatures apply, and filters only match techniques stored at collection."""
+    if "technique" in item or item.get("kind") not in WEB_KINDS or not isinstance(item.get("path"), str):
+        return item
+    plex = item.get("type") == "plex"
+    served = not plex and item.get("status") not in NOT_SERVED
+    found = classify(item.get("method") or "GET", item["path"], item.get("host") or "", served=served,
+                     service="plex" if plex else "web")
+    return {**item, **found.fields(), "techniqueInferred": True} if found else item
 
 
 def origin_of(item, networks, pollers):
@@ -272,7 +300,7 @@ class API:
                         or not isinstance(item.get("id"), str) or not isinstance(item.get("ip"), str)):
                     raise UpstreamError("Invalid normalized event")
                 origin = origin_of(item, *context)
-                rows.append({**item, "origin": origin, "cursor": ns,
+                rows.append({**labelled(item), "origin": origin, "cursor": ns,
                              "severity": SEVERITY.get(item.get("kind"), "low")})
         rows.sort(key=lambda item: int(item["cursor"]), reverse=not forward)
         return rows
@@ -367,11 +395,15 @@ class API:
         return {"range": period, "countries": countries, "networks": asns, "queriedAt": time.time()}
 
     def facets(self, params):
-        # Type, outcome, severity and reputation filters are applied by the browser, so each
-        # picker can count its options against the others without another round trip.
-        if set(params) - {"range", "ip", "country", "asn", "own", "pollers"}:
+        # Type, outcome, severity, technique and reputation filters are applied by the browser, so
+        # each picker can count its options against the others without another round trip. A CVE
+        # is a scope like a source: it filters the counts, and its own list ignores it.
+        if set(params) - {"range", "ip", "country", "asn", "cve", "own", "pollers"}:
             raise BadRequest("Unknown facet filter")
-        query, _, _ = event_query(params, time.time(), *self.context(self.collector.request("/status")))
+        context = self.context(self.collector.request("/status"))
+        now = time.time()
+        query, _, _ = event_query(params, now, *context)
+        unscoped, _, _ = event_query({key: value for key, value in params.items() if key != "cve"}, now, *context)
         period = params.get("range", "24h")
         try:
             grades = self.grades(params)
@@ -379,9 +411,14 @@ class API:
             grades = None
         # With a key, one query counts per source address and Python joins the grades, so the
         # cost doesn't grow with the number of graded addresses (see reputation_match).
-        labels = "type,verdict,kind" + (",ip" if grades is not None else "")
-        rows = self.loki_metrics(f"sum by ({labels}) (count_over_time({query} | keep {labels} [{period}]))",
-                                 time=str(int(time.time() * NANO)))
+        labels = "type,verdict,kind,technique" + (",ip" if grades is not None else "")
+        instant = {"time": str(int(now * NANO))}
+        with ThreadPoolExecutor(2) as pool:
+            rows = pool.submit(self.loki_metrics,
+                               f"sum by ({labels}) (count_over_time({query} | keep {labels} [{period}]))", **instant)
+            listed = pool.submit(self.loki_metrics,
+                                 f'sum by (cves) (count_over_time({unscoped} | cves!="" | keep cves [{period}]))', **instant)
+            rows, listed = rows.result(), listed.result()
         of = reputation_of(grades) if grades is not None else None
         merged = {}
         for row in rows:
@@ -391,13 +428,23 @@ class API:
             metric = row["metric"]
             if metric.get("type") not in TYPES or metric.get("verdict") not in VERDICTS:
                 continue
-            key = (metric["type"], metric["verdict"], SEVERITY.get(metric.get("kind"), "low"),
+            technique = metric.get("technique") if metric.get("technique") in TECHNIQUES else ""
+            key = (metric["type"], metric["verdict"], SEVERITY.get(metric.get("kind"), "low"), technique,
                    of(metric.get("ip", "")) if of else None)
             merged[key] = merged.get(key, 0) + value
-        counts = [{"type": t, "outcome": v, "severity": s, "count": c,
+        counts = [{"type": t, "outcome": v, "severity": s, "technique": q, "count": c,
                    **({"reputation": grade[0], "reported": grade[1]} if grade else {})}
-                  for (t, v, s, grade), c in merged.items()]
-        return {"range": period, "queriedAt": time.time(), "reputation": grades is not None, "counts": counts}
+                  for (t, v, s, q, grade), c in merged.items()]
+        cves = {}
+        for row in listed:
+            value = float(row["value"][1])
+            if not math.isfinite(value):
+                raise UpstreamError("CVE counts contain an invalid value")
+            for cve in set(CVE.findall(row["metric"].get("cves", ""))):
+                cves[cve] = cves.get(cve, 0) + value
+        top = sorted(cves.items(), key=lambda pair: (-pair[1], pair[0]))[:CVES_SHOWN]
+        return {"range": period, "queriedAt": now, "reputation": grades is not None, "counts": counts,
+                "cves": [{"cve": cve, "count": count} for cve, count in top]}
 
     def stats(self, params):
         period = params.get("range", "24h")

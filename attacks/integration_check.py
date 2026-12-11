@@ -123,18 +123,23 @@ def run(image, subnet=None):
                     json.dumps({"schema": "attacks-flow-v1", "heartbeat": True, "suppressed": 2,
                                 "ownNetworks": ["2001:4860:1::/64"]}),
                     json.dumps({"schema": "attacks-flow-v1", "ip": "8.8.8.8", "port": 36676, "sourcePort": 5000, "protocol": "tcp"}),
+                    json.dumps({"schema": "attacks-flow-v1", "ip": "8.8.8.8", "port": 36677, "sourcePort": 5001, "protocol": "tcp",
+                                "at": ns / 1e9, "handshake": "data", "syn": "os", "payload": "minecraft-status", "gameVersion": 767}),
                 ]),
             ]
             http(addresses["loki"], "/loki/api/v1/push", {"streams": [
                 {"stream": labels, "values": [[str(ns + i), line] for i, line in enumerate(lines)]}
                 for labels, lines in fixtures
             ]})
-            events = eventually(lambda: (result if len((result := http(addresses["web"], "/api/events"))["events"]) == 9 else None))
+            events = eventually(lambda: (result if len((result := http(addresses["web"], "/api/events"))["events"]) == 10 else None))
             rows = events["events"]
             assert {item["kind"] for item in rows} == {
                 "endlessh_open", "endlessh_close", "auth_failure", "ssh_failure",
-                "ssh_accepted", "ssh_accepted_unknown", "ssh_ban", "service_connection", "http_probe",
+                "ssh_accepted", "ssh_accepted_unknown", "ssh_ban", "service_connection", "http_probe", "game_ping",
             }
+            assert next(item for item in rows if item["kind"] == "http_probe")["technique"] == "secrets"
+            assert next(item for item in rows if item["kind"] == "game_ping")["technique"] == "server-ping"
+            assert [item["kind"] for item in http(addresses["web"], "/api/events?technique=server-ping")["events"]] == ["game_ping"]
             assert "DO-NOT-STORE" not in json.dumps(rows)
             assert all(item["networkProvider"] == "AWS" for item in rows)
             assert all(item["privacyServices"][0]["name"] == "Mullvad" for item in rows)
@@ -142,10 +147,10 @@ def run(image, subnet=None):
             filtered = http(addresses["web"], "/api/events?" + urlencode({"outcome": "accepted,failure", "severity": "critical"}))
             assert [item["kind"] for item in filtered["events"]] == ["ssh_accepted_unknown"]
             own = http(addresses["web"], "/api/events?own=1")["events"]
-            assert len(own) == 11 and sum(item["origin"] == "own" for item in own) == 2
+            assert len(own) == 12 and sum(item["origin"] == "own" for item in own) == 2
             stats = eventually(lambda: (result if (result := http(addresses["web"], "/api/stats"))["lifetimeTrappedSeconds"] == 120.5 else None))
             assert stats["available"]
-            assert sum(item["value"] for item in stats["totals"]) == 9
+            assert sum(item["value"] for item in stats["totals"]) == 10
             assert stats["trappedSeconds"] == 120.5
             assert any(float(number) > 0 for _, number in stats["timeline"])
             assert stats["trapping"]["connections"] == 0
@@ -153,7 +158,7 @@ def run(image, subnet=None):
             assert "8.8.8.8" not in metrics and "fixture-user" not in metrics
             assert http(addresses["web"], "/api/status")["geo"]["state"] == "unavailable"
             time.sleep(5)
-            assert len(http(addresses["web"], "/api/events")["events"]) == 9
+            assert len(http(addresses["web"], "/api/events")["events"]) == 10
             def push_endlessh(line):
                 http(addresses["loki"], "/loki/api/v1/push", {"streams": [
                     {"stream": {"container": "endlessh"}, "values": [[str(time.time_ns()), line]]}]})
@@ -176,7 +181,7 @@ def run(image, subnet=None):
             assert not any(item["id"] == "legacy-own" for item in http(addresses["web"], "/api/events")["events"])
             assert next(item for item in http(addresses["web"], "/api/events?own=1")["events"]
                         if item["id"] == "legacy-own")["origin"] == "own"
-            print("PASS: isolated source ingestion, own/legacy filtering, exact Loki totals and nonzero timeline, Prometheus counters, live open/close accounting, replay deduplication, credential redaction.")
+            print("PASS: isolated source ingestion, own/legacy filtering, exact Loki totals and nonzero timeline, Prometheus counters, live open/close accounting, replay deduplication, credential redaction, technique labels and filters.")
         except (AssertionError, RuntimeError, OSError, ValueError, KeyError):
             if "addresses" in locals():
                 for endpoint in ("/api/events", "/api/status"):
