@@ -5,7 +5,9 @@ export const TYPES = {
   web: {label: "Web / NPM", color: "#71d5ed"},
   minecraft: {label: "Minecraft", color: "#94dfa5"},
   plex: {label: "Plex", color: "#efc477"},
-  game: {label: "Other games", color: "#bc9ceb"},
+  hytale: {label: "Hytale", color: "#bc9ceb"},
+  satisfactory: {label: "Satisfactory", color: "#f59156"},
+  calls: {label: "Matrix calls", color: "#cde06b"},
   git: {label: "Git SSH", color: "#82a8ff"},
 };
 
@@ -45,7 +47,7 @@ export const TECHNIQUES = {
   "syn-scan": {label: "SYN scan", hint: "Never completed a TCP connection: it reset it or never answered, or its SYN lacked the options every operating system sends. That is how mass scanners such as ZMap and Masscan find open ports."},
   connect: {label: "Connect only", hint: "Completed the TCP handshake, then sent nothing for 8 seconds. Port scanners do this, and so do uptime monitors; real clients speak first."},
   "wrong-protocol": {label: "Wrong protocol", hint: "Opened with a different protocol (HTTP, TLS, …) than this service speaks: a scanner learning what answers here."},
-  "server-ping": {label: "Server-list ping", hint: "Asked a game server for its status, as server lists, status sites, players' clients and Minecraft server scanners do."},
+  "server-ping": {label: "Server-list ping", hint: "Asked a game server for its status, as server lists, status sites, players' clients and game server scanners do."},
   join: {label: "Join attempt", hint: "Started logging in to a game server. A whitelisted player looks the same; the server refuses anyone else."},
   "port-scan": {label: "Port scan", hint: "Reached a port no real client has a reason to contact."},
 };
@@ -57,7 +59,9 @@ export const PROTOCOLS = {
   "bedrock-ping": "Minecraft Bedrock ping", http: "HTTP", tls: "TLS", ssh: "SSH", rdp: "RDP", smb: "SMB", redis: "Redis",
   jdwp: "Java debug (JDWP)", sip: "SIP", rtsp: "RTSP", mqtt: "MQTT", postgres: "PostgreSQL", telnet: "Telnet",
   "blank-lines": "Blank lines (Nmap probe)", quic: "QUIC", dns: "DNS", snmp: "SNMP", ssdp: "SSDP", ntp: "NTP", stun: "STUN",
-  memcached: "memcached", text: "Unrecognized text", binary: "Unrecognized binary",
+  memcached: "memcached", text: "Unrecognized text", binary: "Unrecognized binary", hyquery: "HyQuery (Hytale status)",
+  onequery: "OneQuery (Hytale status)", a2s: "Steam server query (A2S)", "satisfactory-query": "Satisfactory Lightweight Query",
+  dtls: "DTLS", rtp: "RTP/RTCP media", "turn-channel": "TURN channel data",
 };
 
 export const HANDSHAKES = {
@@ -458,6 +462,8 @@ const DEMO_PLACES = [[-74, 40.7, "New York, United States", "US"], [13.4, 52.5, 
 const DEMO_PROVIDERS = ["AWS", "Azure", "Google Cloud", "Oracle Cloud", "Vercel", "Hetzner", "Cloudflare", "Example ISP"];
 // A game-port status check, hidden unless status pollers are shown.
 const DEMO_POLLER = 14;
+// The demo's eight source slots; a slot's variants can switch to a related type (see demoEvent).
+const DEMO_TYPES = ["endlessh", "ssh", "authelia", "web", "minecraft", "plex", "hytale", "git"];
 const DEMO_KINDS = ["endlessh_open", "ssh_probe", "auth_failure", "http_probe", "service_connection", "service_connection", "service_connection", "service_connection"];
 // Weighted like real traffic: most scanners hit Endlessh or the web.
 const DEMO_MIX = [0, 0, 0, 0, 3, 3, 3, 1, 1, 2, 4, 5, 6, 7];
@@ -533,7 +539,7 @@ export function demoLiveEvent(sequence, now = Date.now(), random = Math.random) 
 }
 
 function demoEvent(i, timestamp, id, ip, place, network = i) {
-  const type = Object.keys(TYPES)[i % 8], n = network % 8;
+  const type = DEMO_TYPES[i % 8], n = network % 8;
   const item = {id, cursor: String(BigInt(Math.floor(timestamp * 1000)) * 1000000n),
     timestamp, observedAt: timestamp, origin: i === 9 ? "own" : i === DEMO_POLLER ? "poller" : "external", type, kind: DEMO_KINDS[i % 8],
     title: ["Stuck in Endlessh", "Targeted real SSH port", "Authelia sign-in failed", "Suspicious web request", "Service connection"][Math.min(i % 8, 4)],
@@ -566,10 +572,14 @@ function demoEvent(i, timestamp, id, ip, place, network = i) {
   if (type === "plex" && variant > 0) {
     const kind = ["plex_client", "plex_probe", "plex_reachability", "plex_public"][(variant - 1) % 4];
     set(kind, {method: "GET", status: kind === "plex_probe" ? 403 : 200, path: {plex_client: undefined, plex_probe: "/robots.txt", plex_reachability: "/identity", plex_public: "/web/index.html"}[kind]});
-  } else if (type === "game" && variant % 2) {
+  } else if (type === "hytale" && variant === 0) {
+    set("game_ping", {service: "Hytale", protocol: "udp", port: 5205, technique: "server-ping", payload: "hyquery"});
+  } else if (type === "hytale" && variant === 1) {
     set("hytale_rejected", {service: "Hytale", protocol: "udp", port: 5205});
-  } else if (type === "game" && variant === 2) {
-    set("port_scan", {service: "Satisfactory messaging", protocol: "tcp", port: 29778});
+  } else if (type === "hytale" && variant === 2) {
+    set("port_scan", {type: "satisfactory", service: "Satisfactory messaging", protocol: "tcp", port: 29778});
+  } else if (type === "hytale") {
+    set("port_scan", {type: "calls", service: "Coturn relay", protocol: "udp", port: 49160, technique: "wrong-protocol", payload: "dns"});
   } else if (type === "git" && variant > 0) {
     const kind = ["ssh_failure", "ssh_disconnect", "ssh_probe"][(variant - 1) % 3];
     set(kind, {service: "Forgejo SSH", port: 2222, user: kind === "ssh_failure" ? "root" : undefined, protocol: "tcp"});

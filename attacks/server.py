@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 from abuseipdb import GRADES
 from common import UpstreamError, clients
 from rdns import ReverseDNS
-from events import NOT_SERVED, OWN_NETWORKS, POLL_KINDS, POLLERS_SHOWN, SEVERITIES, SEVERITY, TECHNIQUES, TYPES, VERDICTS, home_networks, kinds_at_least, traffic_origin
+from events import LEGACY_TYPES, NOT_SERVED, OWN_NETWORKS, POLL_KINDS, POLLERS_SHOWN, SEVERITIES, SEVERITY, TECHNIQUES, TYPES, VERDICTS, home_networks, kinds_at_least, traffic_origin
 from signatures import classify
 
 
@@ -94,11 +94,15 @@ def event_query(params, now, networks=(), pollers=()):
     period = params.get("range", "24h")
     if period not in RANGES:
         raise BadRequest("Unknown time range")
-    labels = ""
+    labels = retyped = ""
     if params.get("type"):
         categories = choices(params["type"], TYPES, "event type")
-        labels = ",type=~" + json.dumps(alternatives(categories))
-    selector = scope(params, networks, pollers, labels)
+        # Older streams carry a type since split up; read them too, then keep what they became.
+        legacy = [old for old, new in LEGACY_TYPES.items() if set(new) & set(categories)]
+        labels = ",type=~" + json.dumps(alternatives([*categories, *legacy]))
+        if legacy:
+            retyped = " | type=~" + json.dumps(alternatives(categories))
+    selector = scope(params, networks, pollers, labels) + retyped
     if params.get("outcome"):
         outcomes = choices(params["outcome"], VERDICTS, "outcome")
         selector += " | verdict=~" + json.dumps(alternatives(outcomes))
@@ -161,12 +165,25 @@ def scope(params, networks, pollers, labels=""):
         labels = ',origin!~"own|poller"' + labels
     elif hidden:
         labels = f",origin!={json.dumps(hidden[0])}" + labels
-    selector = '{job="attacks"' + labels + "} | json"
+    selector = '{job="attacks"' + labels + "} | json" + RETYPE
     if "own" in hidden:
         selector += exclude_own(networks)
     if "poller" in hidden:
         selector += exclude_pollers(pollers)
     return selector
+
+
+# Gives "game" streams (LEGACY_TYPES) their game's type, so filters and counts see one set of types.
+# The stream's own `type` wins over the parsed field, which Loki renames type_extracted.
+RETYPE = (' | label_format type=`{{ if eq .type "game" }}{{ if eq .service "Hytale" }}hytale{{ else }}satisfactory'
+          '{{ end }}{{ else }}{{ .type }}{{ end }}`')
+
+
+def retyped(item):
+    """A stored event with its current type: the same rule as RETYPE."""
+    if item.get("type") in LEGACY_TYPES:
+        return {**item, "type": "hytale" if item.get("service") == "Hytale" else "satisfactory"}
+    return item
 
 
 def labelled(item):
@@ -296,6 +313,8 @@ class API:
         for stream in data["data"]["result"]:
             for ns, line in stream["values"]:
                 item = json.loads(line)
+                if isinstance(item, dict):
+                    item = retyped(item)
                 if (not isinstance(item, dict) or item.get("type") not in TYPES
                         or not isinstance(item.get("id"), str) or not isinstance(item.get("ip"), str)):
                     raise UpstreamError("Invalid normalized event")
