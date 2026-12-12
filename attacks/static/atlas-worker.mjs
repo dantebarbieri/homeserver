@@ -4,7 +4,7 @@ import {feature as decodeTopology, geoArea, geoCentroid} from "./geo-vendor.mjs"
 import {globeGeometry, prepareLand} from "./globe.mjs";
 import {project} from "./model.mjs";
 
-const FLAT = ["equal-earth", "rectangular"];
+const FLAT = ["equal-earth", "mercator", "rectangular"];
 
 function flatPath(geometry, name) {
   const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;

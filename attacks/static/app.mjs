@@ -42,7 +42,7 @@ $("projection").value = coarse.matches ? "globe" : "equal-earth";
 try {
   const saved = localStorage.getItem("attacks.map-projection");
   if (saved) {
-    if (!["globe", "equal-earth", "rectangular"].includes(saved)) throw new Error("Unrecognized projection");
+    if (!["globe", "equal-earth", "mercator", "rectangular"].includes(saved)) throw new Error("Unrecognized projection");
     $("projection").value = saved;
   }
 } catch (error) {

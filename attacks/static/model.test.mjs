@@ -31,6 +31,17 @@ test("Equal Earth matches the PROJ reference example and preserves relative area
   for (const longitude of [-180, 0, 180]) for (const latitude of [-90, 0, 90])
     assert.ok(project(longitude, latitude, 1000, 500).every(Number.isFinite));
 });
+test("Mercator keeps poles finite, preserves local shape and frames 56° S to 80° N", () => {
+  for (const latitude of [-90, 90]) assert.ok(project(0, latitude, 1000, 500, "mercator").every(Number.isFinite));
+  const [, north] = project(0, 80, 1000, 500, "mercator"), [, south] = project(0, -56, 1000, 500, "mercator");
+  assert.ok(Math.abs(north - 9.6) < .1 && Math.abs(south - 490.4) < .1);
+  const at = latitude => {
+    const [x0, y0] = project(0, latitude, 1000, 500, "mercator"), [x1] = project(.01, latitude, 1000, 500, "mercator");
+    const [, y1] = project(0, latitude + .01, 1000, 500, "mercator");
+    return (y0 - y1) / (x1 - x0) * Math.cos(latitude * Math.PI / 180);
+  };
+  for (const latitude of [0, 45, 70]) assert.ok(Math.abs(at(latitude) - 1) < .001);
+});
 test("missing and invalid locations never invent map coordinates", () => {
   assert.equal(located({latitude: null, longitude: 0}), false);
   assert.equal(located({latitude: 91, longitude: 0}), false);

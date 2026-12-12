@@ -331,10 +331,20 @@ export function equalEarth(longitude, latitude) {
 
 const EQUAL_EARTH_EXTENT = [equalEarth(180, 0)[0], equalEarth(0, 90)[1]];
 
+// Web Mercator: the poles are infinitely far away, so latitudes clamp at ±85.05° and the default
+// frame shows 56° S to 80° N. Antarctica and the far Arctic sit outside it until panned to.
+const mercatorY = latitude => Math.log(Math.tan(Math.PI / 4 + Math.max(-85.0511, Math.min(85.0511, latitude)) * Math.PI / 360));
+const MERCATOR_FRAME = [mercatorY(-56), mercatorY(80)];
+
 export function project(longitude, latitude, width, height, projection = "equal-earth") {
   if (projection === "rectangular") {
     const scale = Math.min(width / 380, height / 190);
     return [width / 2 + longitude * scale, height / 2 - latitude * scale];
+  }
+  if (projection === "mercator") {
+    const [south, north] = MERCATOR_FRAME;
+    const scale = Math.min(width / (2 * Math.PI * 1.04), height / ((north - south) * 1.04));
+    return [width / 2 + longitude * Math.PI / 180 * scale, height / 2 - (mercatorY(latitude) - (north + south) / 2) * scale];
   }
   const [x, y] = equalEarth(longitude, latitude);
   const scale = Math.min(width / (EQUAL_EARTH_EXTENT[0] * 2.12), height / (EQUAL_EARTH_EXTENT[1] * 2.12));
