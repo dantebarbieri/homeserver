@@ -471,7 +471,16 @@ class API:
             raise BadRequest("Unknown statistics range")
         now, seconds = time.time(), RANGES[period]
         status = self.collector.request("/status")
-        trapping = status["trapping"]
+        trapping = dict(status["trapping"])
+        # Time held inside the window: open sessions count from the window start at the
+        # earliest, and a close counts only the part of its duration after that start.
+        window_start = now - seconds
+        opened = trapping.pop("opened", None) or []
+        if trapping.get("asOf") is not None:
+            inside = [since for since in opened if since > window_start]
+            trapping["windowConnections"] = len(inside)
+            trapping["windowSeconds"] = (sum(max(0, trapping["asOf"] - since) for since in inside)
+                                         + (len(opened) - len(inside)) * max(0, trapping["asOf"] - window_start))
         query = scope({}, *self.context(status))
         query += f' | observedAt <= {float(trapping["through"]):.6f} | __error__=""'
         instant = {"time": str(int(now * NANO))}
@@ -493,7 +502,9 @@ class API:
         with ThreadPoolExecutor(7) as pool:
             totals = pool.submit(self.loki_metrics, f"sum by (type,kind) (count_over_time({counts}[{period}]))", **instant)
             trapped = pool.submit(self.loki_metrics,
-                f'sum(sum_over_time({query} | kind="endlessh_close" | keep duration | unwrap duration | __error__="" [{period}]))',
+                f'sum(sum_over_time({query} | kind="endlessh_close"'
+                f' | label_format held=`{{{{ maxf 0 (minf .duration (subf .timestamp {window_start:.6f})) }}}}`'
+                f' | keep held | unwrap held | __error__="" [{period}]))',
                 **instant)
             lifetime_trapped = pool.submit(self.prometheus_query, 'sum(attacks_endlessh_seconds_total{origin="external"})')
             sources = pool.submit(self.loki_metrics, f'count(sum by (ip) (count_over_time({query} | keep ip [{period}])))', **instant)
@@ -553,6 +564,7 @@ def serve(host="127.0.0.1", port=8080):
                             result = api.facets(params)
                         elif url.path == "/api/status" and not params:
                             result = api.collector.request("/status")
+                            result.get("trapping", {}).pop("opened", None)
                         else:
                             raise BadRequest("Unknown API route")
                         body = json.dumps(result, allow_nan=False).encode()

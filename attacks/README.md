@@ -594,10 +594,11 @@ does not add push notifications or background attack polling.
 ### Attacker time wasted
 
 `attacks_endlessh_seconds_total` sums the durations in completed Endlessh `CLOSE`
-records, once per source event. The main card uses **Loki's sum of completed
-durations logged in the selected window, plus the full elapsed age of currently
-observed external sessions**. Ongoing ages are not clipped at the window boundary.
-Concurrent connections each
+records, once per source event. The main card shows **time held inside the
+selected window**: each close logged in the window counts only the part of its
+duration after the window start (`label_format` with `subf`/`minf` on the record's
+`timestamp`), and each currently observed external session counts from its open or
+the window start, whichever is later. Concurrent connections each
 contribute their duration: these are **bot connection-hours, not human hours**.
 The active set is persisted and deduplicated by source address/port; a close
 removes it, and an Endlessh "Listening on" restart clears prior opens without
@@ -633,8 +634,11 @@ a later one may not be yet, so the page treats it as still held "so far" rather 
 unknown. The collector publishes this list together with the live gauges, so after
 changing it redeploy both `attacks` and `attacks-collector`.
 
-The secondary lifetime figure remains Prometheus's **completed external** counter,
-with its classification start date shown. Pre-upgrade counters are preserved as
+The secondary **all-time** figure is Prometheus's completed external counter plus
+the full age of every open session, so it ticks live too; its classification start
+date is shown. The collector's `trapping.opened` (open times of all tracked
+sessions) lets the API clip them to the window; the API returns
+`windowSeconds`/`windowConnections` instead and strips the list from `/api/status`. Pre-upgrade counters are preserved as
 `origin="legacy"`: their own/external split is unknowable from aggregate labels,
 so they are not guessed into the new external lifetime counter. New counters carry
 `origin="own"`, `origin="external"` or `origin="poller"`. SQLite persists all four.

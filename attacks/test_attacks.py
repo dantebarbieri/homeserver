@@ -526,6 +526,7 @@ class StateTests(unittest.TestCase):
         now[0] += 10
         self.assertEqual(self.store.trapping()["seconds"], 10)
         self.assertEqual(self.store.trapping()["connections"], 1)
+        self.assertEqual(len(self.store.trapping()["opened"]), 1)
         path = self.root / "state.sqlite"
         self.store.db.close()
         self.store = Store(path, clock=lambda: now[0])
@@ -1194,17 +1195,24 @@ class QueryTests(unittest.TestCase):
             if "start" in params:
                 return {"status": "success", "data": {"resultType": "matrix", "result": [
                     {"metric": {}, "values": [[int(params["end"]) // 1_000_000_000, "3"]]}]}}
-            values = [] if "sum by" in query else [{"metric": {}, "value": [100, "15.5" if "unwrap duration" in query else "3"]}]
+            values = [] if "sum by" in query else [{"metric": {}, "value": [100, "15.5" if "unwrap held" in query else "3"]}]
             return {"status": "success", "data": {"resultType": "vector", "result": values}}
         loki.request.side_effect = result
         collector = Mock()
         collector.request.return_value = {"ownTraffic": {"state": "ready", "networks": []},
-            "trapping": {"through": 100, "seconds": 12, "connections": 2, "available": True, "since": 90}}
+            "trapping": {"through": 100, "seconds": 12, "connections": 2, "available": True, "since": 90,
+                         "asOf": 100000, "opened": [0, 99000]}}
         with patch("server.time.time", return_value=100000):
             stats = API(loki, prometheus, collector).stats({})
         self.assertEqual(stats["trappedSeconds"], 15.5)
         self.assertEqual(stats["lifetimeTrappedSeconds"], 120.75)
         self.assertEqual(stats["trapping"]["seconds"], 12)
+        # The session opened before the 24 h window counts from its start; the other counts whole.
+        self.assertEqual(stats["trapping"]["windowSeconds"], 86400 + 1000)
+        self.assertEqual(stats["trapping"]["windowConnections"], 1)
+        self.assertNotIn("opened", stats["trapping"])
+        closes = next(call.args[1]["query"] for call in loki.request.call_args_list if "unwrap held" in call.args[1]["query"])
+        self.assertIn("subf .timestamp 13600.000000", closes)
         self.assertTrue(stats["available"])  # A valid empty window is zero, not a scrape failure.
         self.assertEqual(stats["sources"], 0)
         self.assertEqual(collector.request.call_args_list[-1].args, ("/reputation/summary", {"since": "13600"}))

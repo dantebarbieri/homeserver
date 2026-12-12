@@ -164,8 +164,10 @@ test("slice paths draw unit sectors and arcs clockwise from the top", () => {
 
 test("live trapping ticks between samples, switches on close, and stops on stale or failed telemetry", () => {
   const opened = {available: true, seconds: 10, connections: 2};
-  assert.deepEqual(liveTrapping(opened, 5000), {seconds: 20, connections: 2});
-  assert.deepEqual(liveTrapping({available: true, seconds: 0, connections: 0}, 5000), {seconds: 0, connections: 0});
+  assert.deepEqual(liveTrapping(opened, 5000), {seconds: 20, connections: 2, window: null});
+  assert.deepEqual(liveTrapping({available: true, seconds: 0, connections: 0}, 5000), {seconds: 0, connections: 0, window: null});
+  // Only sessions opened inside the window keep adding window time.
+  assert.deepEqual(liveTrapping({...opened, windowSeconds: 7, windowConnections: 1}, 5000), {seconds: 20, connections: 2, window: 12});
   assert.equal(liveTrapping(opened, 90001), null);
   assert.equal(liveTrapping({...opened, available: false}, 1000), null);
   assert.equal(liveTrapping(null, 0), null);

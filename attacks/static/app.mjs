@@ -21,7 +21,7 @@ let demoSequence = 0;
 let demoBase = Date.now();
 const demoFeed = () => mergeEvents(demoLive, demoEvents(demoBase));
 let sourceIssues = [];
-let trapSample = null, trapReceived = 0, completedTrapSeconds = null, renderedTrap = "";
+let trapSample = null, trapReceived = 0, completedTrapSeconds = null, lifetimeTrapSeconds = null, renderedTrap = "";
 let highlighted = null;
 let dotSettings = {...MAP_DEFAULTS}, catchingUp = false;
 const pointNodes = new Map();
@@ -1167,10 +1167,9 @@ async function stats(show = false) {
     counter("total", result.available ? Math.round(sum).toLocaleString() : "—");
     reportCard(result, failures);
     trapSample = result.trapping; trapReceived = performance.now(); completedTrapSeconds = result.trappedSeconds;
+    lifetimeTrapSeconds = result.lifetimeTrappedSeconds;
     updateTrapping();
     syncTrap();
-    const since = new Date(trapSample.since * 1000).toLocaleString();
-    counter("trapped-lifetime", `${duration(result.lifetimeTrappedSeconds)} completed external · since ${since}`);
     $("metric-status").textContent = rateLabel(result.timeline, period);
     $("metric-status").title = demo ? "Synthetic preview" : "Loki · logged events per minute, own traffic and status pollers excluded";
     spark(result.timeline);
@@ -1181,7 +1180,7 @@ async function stats(show = false) {
     trapSample = null;
     syncTrap();
     counter("trapping-now", "Live trapping unavailable");
-    counter("trapped-lifetime", "Completed Endlessh connection time");
+    counter("trapped-lifetime", "All-time total unavailable");
     $("metric-status").textContent = "Metrics unavailable";
     spark([]);
     errors.set("metrics", error.message);
@@ -1194,9 +1193,12 @@ async function stats(show = false) {
 function updateTrapping() {
   if (!trapSample) return;
   const active = liveTrapping(trapSample, performance.now() - trapReceived);
-  counter("trapped", duration(completedTrapSeconds + (active?.seconds || 0)));
-  counter("trapping-now", active ? `${active.connections} trapped now · ${duration(active.seconds)} ongoing`
-    : "Completed only · live trapping unavailable");
+  counter("trapped", duration(completedTrapSeconds + (active ? active.window ?? active.seconds : 0)));
+  counter("trapping-now", active ? `${active.connections} trapped now` : "Closed sessions only · live trapping unavailable");
+  const since = trapSample.since ? ` since ${new Date(trapSample.since * 1000).toLocaleDateString()}` : "";
+  counter("trapped-lifetime", Number.isFinite(lifetimeTrapSeconds)
+    ? `${duration(lifetimeTrapSeconds + (active?.seconds || 0))} all-time${since}${active ? "" : " · closed sessions only"}`
+    : "All-time total unavailable");
 }
 
 async function health() {

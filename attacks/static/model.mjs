@@ -357,10 +357,15 @@ export function duration(seconds) {
 // A telemetry sample older than this is no longer trusted to say who is still connected.
 const TRAP_STALE_MS = 90000;
 
+// `seconds` is every open session's full age; `window` only counts time inside the selected window,
+// where sessions opened before its start are already capped and stop growing.
 export function liveTrapping(sample, elapsedMs) {
   if (!sample?.available || !Number.isFinite(sample.seconds) || !Number.isFinite(sample.connections)
     || elapsedMs > TRAP_STALE_MS) return null;
-  return {connections: sample.connections, seconds: sample.seconds + sample.connections * Math.max(0, elapsedMs / 1000)};
+  const elapsed = Math.max(0, elapsedMs / 1000);
+  const window = Number.isFinite(sample.windowSeconds)
+    ? sample.windowSeconds + (sample.windowConnections ?? sample.connections) * elapsed : null;
+  return {connections: sample.connections, seconds: sample.seconds + sample.connections * elapsed, window};
 }
 
 // Trapped time reads finer than the dashboard totals: a client held for 4 min 12 s was not held for "4 min".

@@ -260,6 +260,7 @@ class Store:
         active = [{"ip": ip, "sourcePort": port, "since": since} for ip, port, since in published.get("active", [])]
         return {"connections": len(published["sessions"]),
                 "seconds": sum(max(0, now - since) for since in published["sessions"]),
+                "opened": sorted(published["sessions"]),
                 "active": active, "activeTruncated": len(active) < len(published["sessions"]),
                 "asOf": now, "through": published["through"], "since": self.get("origins_started")}
 
