@@ -19,6 +19,7 @@ There is no classifier queue for a human to work through, and no AI dependency.
 | Authelia | Explicit unsuccessful authentication record, user, factor, IP | Failed sign-in; not ordinary 401 login-page redirects |
 | NPM | Requests matching a technique, or 401/403/429; method, host, path (no query), status, user agent, technique, CVEs | Suspicious web request, web reconnaissance, or unclassified access denial |
 | NPM default site | Requests by IP address or an unknown name that match a technique, one per source and signature per 5 minutes | Same as NPM |
+| NPM redirection hosts | Requests to names that only redirect (danteb.com, www., chat.…) that match a technique, summarised the same way | Same as NPM |
 | Forgejo SSH (2222) | Bare sshd messages from Forgejo's own SSH server, parsed like real SSH: user, reason, auth method | Same outcomes as real SSH, badged **Git SSH** |
 | Plex | WAN request lines from Plex's own log: method, path (no query), Plex's response status, source | Signed-in client, public endpoint, probable remote-access check, suspicious web request or unauthenticated request; see below |
 | Hytale | Container log line for a refused identity token | Failed game login; intent unknown |
@@ -170,7 +171,8 @@ Web requests are classified in three steps (`signatures.py`), most specific firs
    target (`/login/hostinfo.cgi` is ipTIME A2004, CVE-2024-54763). Because an app here could
    legitimately serve one of those paths (Forgejo serves `/api/v1/repos/search`), the table
    only applies to requests **nothing here served**: NPM answers 400, 404, 405, 410, 414, 421,
-   444, 501, 502, 503 or 504, the default site, and unauthenticated Plex probes. A request an
+   444, 501, 502, 503 or 504, the default site and redirection hosts, and unauthenticated Plex
+   probes. A request an
    app answered with a single-page catch-all (200) therefore isn't matched against it.
 3. **General signatures**: login pages, fingerprinting, scanner probes and crawler files.
 
@@ -187,7 +189,19 @@ GPTBot, so the tool is a claim, never proof.
 NPM's **default site** (requests by IP address or an unknown name) logs a different format;
 those requests are now read too. Almost all of them are scanners: about 19,000 a day, mostly
 secrets hunting, so only requests matching a technique are kept, summarised to one event per
-source, signature and 5 minutes. A bare `GET /` is not an event.
+source, signature and 5 minutes. A bare `GET /` is not an event. **Redirection hosts**
+(danteb.com, www., and the names that point elsewhere) log a third format and are read the
+same way: they only redirect, so a request there was served nothing. Scanners sweep them
+like the default site, about 300 matching requests a day; before, these were never read.
+
+**Why most "exploits" carry no CVE**: little traffic here is an exploit at all (under 1% of
+labelled requests over a sample week; 90% is secrets hunting). Of the exploits, most name a
+CVE, but a few signatures can't: a made-up WordPress plugin path such as
+`/wp-content/plugins/plugins/cache.php` asks for a file earlier attackers planted, not a
+vulnerability, so it is **web-shell hunting**, not an exploit. Some old IoT flaws were
+exploited for years before getting a number (the MVPower DVR `/shell` in 2022 as
+CVE-2016-20016; Netgear's `setup.cgi` and Linksys's `tmUnblock.cgi` only in 2025, as
+CVE-2024-12847 and CVE-2025-34037), and now carry them.
 
 **Filters**: the **Technique** picker selects techniques, and the **CVE** picker selects any
 of the CVEs requests in the window were aimed at (an event matches any chosen CVE), both with
