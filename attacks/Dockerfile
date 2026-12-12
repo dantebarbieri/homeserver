@@ -7,7 +7,7 @@ ENV UV_PYTHON_DOWNLOADS=never \
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY abuseipdb.py common.py events.py signatures.py ssh_keys.py networks.py collector.py rdns.py server.py ./
-COPY cve-paths.json cve-paths-LICENSE.txt ./
+COPY cve-paths.json cve-info.json cve-paths-LICENSE.txt ./
 COPY static ./static
 USER 65534:65534
 CMD ["python", "server.py", "--host", "0.0.0.0"]

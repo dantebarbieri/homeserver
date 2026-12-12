@@ -90,7 +90,11 @@ select,input,.button{background:#202024;border-color:#39393f;color:var(--text)}
 .technique-exploit{--color:#ff6b6b}.technique-secrets{--color:#f2b84b}.technique-webshell{--color:#d98cff}.technique-traversal{--color:#f0875f}.technique-exposure{--color:#e8d36a}.technique-login{--color:#f397ad}.technique-fingerprint{--color:#7fd1ff}.technique-scanner,.technique-crawler,.technique-connect{--color:#9aa0ab}.technique-syn-scan,.technique-port-scan{--color:#82a8ff}.technique-wrong-protocol{--color:#71d5ed}.technique-server-ping,.technique-join{--color:#94dfa5}
 .badge.technique{white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}.badge.technique-kev::after{content:"KEV";margin-left:5px;font-size:8px;font-weight:700;letter-spacing:.5px;color:#ff6b6b}
 .technique-menu,.cve-menu{width:300px;max-width:calc(100vw - 32px)}#technique,#cve{display:flex;flex-direction:column}.technique-menu>small,.cve-menu>small{color:var(--muted);font-size:10px;line-height:1.6;white-space:normal;padding:6px 10px}
-.cve-links{display:flex;flex-wrap:wrap;gap:4px 10px}.cve-links a{color:var(--accent)}
+.cve-links{display:flex;flex-direction:column;gap:4px}.cve-links a{color:var(--accent)}.cve-links small{color:var(--muted)}
+.cve-menu{width:340px}.cve-scope{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px 10px 10px;border-bottom:1px solid #ffffff1a;margin-bottom:4px}
+.filters .cve-scope label{display:flex;flex-direction:column;gap:4px;font-size:10px;color:var(--muted)}.cve-scope select{width:100%;font-size:12px}
+.filters .picker-menu .cve-choice{min-height:44px}.cve-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.cve-product{color:var(--muted);font-size:10px;overflow:hidden;text-overflow:ellipsis}
 /* Drawn flags, sized and placed like their emoji style's glyph (printed by attacks/build_flags.py). */
 .region-flag.noto{width:1.1533em;height:0.8613em;margin:0 0.0459em 0 0.0459em;vertical-align:-0.0889em}
 .region-flag.apple{width:0.8875em;height:0.6425em;margin:0 0.0575em 0 0.0550em;vertical-align:0.0550em}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {TYPES, OUTCOMES, SEVERITIES, REPUTATIONS, reputationGrade, severityOf, matchesFilters, facetCounts, mergeEvents, diffEvents, located, project, duration, liveTrapping, trapDuration, trapTime, ago, equalEarth, countryFlag, MAP_DEFAULTS, mapSettings, mapActivity, notDrawn, demoEvents, demoLiveEvent, demoCloseEvent, demoTrapping, isFresh, FLASH, TYPE_ORDER, SEVERITY_ORDER, slices, slicePath, groupBySource, rateSummary, TECHNIQUES, cvesOf, techniqueLabel, regionOf, regionFlag, regionFlagImage} from "./model.mjs";
+import {TYPES, OUTCOMES, SEVERITIES, REPUTATIONS, reputationGrade, severityOf, matchesFilters, facetCounts, mergeEvents, diffEvents, located, project, duration, liveTrapping, trapDuration, trapTime, ago, equalEarth, countryFlag, MAP_DEFAULTS, mapSettings, mapActivity, notDrawn, demoEvents, demoLiveEvent, demoCloseEvent, demoTrapping, isFresh, FLASH, TYPE_ORDER, SEVERITY_ORDER, slices, slicePath, groupBySource, rateSummary, TECHNIQUES, cvesOf, cveDetails, techniqueLabel, regionOf, regionFlag, regionFlagImage} from "./model.mjs";
 import {constrainView, zoomView, flyPath, fitView, easeInOut, placeArrival} from "./map-view.mjs";
 
 test("event replays deduplicate without losing nanosecond ordering", () => {
@@ -434,11 +434,20 @@ test("techniques label rows by their CVE, filter and facet like the server", () 
   assert.equal(techniqueLabel({technique: "secrets"}), "Secrets hunting");
   assert.equal(techniqueLabel(plain), "");
   assert.deepEqual(cvesOf({cves: "CVE-2017-9841,<script>,"}), ["CVE-2017-9841"]);
+  assert.deepEqual(cveDetails({cves: "CVE-2017-9841"}), [{cve: "CVE-2017-9841", platform: "", product: "", published: ""}]);
   assert.equal(matchesFilters(exploit, {technique: "exploit,syn-scan"}), true);
   assert.equal(matchesFilters(plain, {technique: "exploit"}), false, "events without a technique never match one");
   assert.equal(matchesFilters(exploit, {cve: "CVE-2021-45046"}), true);
   assert.equal(matchesFilters(exploit, {cve: "CVE-2017-9841,CVE-2021-44228"}), true, "any chosen CVE matches");
   assert.equal(matchesFilters(exploit, {cve: "CVE-2021-4504"}), false, "a CVE matches whole");
+  const described = {...exploit, cveInfo: {"CVE-2021-44228": {platform: "Apache", product: "Log4j", published: "2021-12-10"}}};
+  assert.equal(matchesFilters(described, {cve: "any"}), true);
+  assert.equal(matchesFilters(plain, {cve: "any"}), false, "any CVE needs one");
+  assert.equal(matchesFilters(described, {platform: "Apache", product: "Log4j", year: "2020,2021"}), true);
+  assert.equal(matchesFilters(described, {platform: "WordPress"}), false);
+  assert.equal(matchesFilters(described, {year: "2024"}), false, "the year is NVD's publish date");
+  assert.equal(matchesFilters(exploit, {platform: "Apache"}), false, "an undescribed CVE has no platform");
+  assert.equal(matchesFilters(described, {cve: "CVE-2021-45046", platform: "Apache"}), false, "the chosen CVE must be on the platform");
   const rows = [{type: "web", outcome: "suspected", severity: "high", technique: "exploit", count: 2},
     {type: "minecraft", outcome: "suspected", severity: "low", technique: "wrong-protocol", count: 3},
     {type: "ssh", outcome: "failure", severity: "high", technique: "", count: 5}];

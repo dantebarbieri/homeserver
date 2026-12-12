@@ -74,6 +74,19 @@ export function cvesOf(item) {
   return typeof item.cves === "string" ? item.cves.split(",").filter(cve => /^CVE-\d{4}-\d{4,7}$/.test(cve)) : [];
 }
 
+// Each CVE's platform, product and NVD publish date, as the server describes events (cveInfo).
+export function cveDetails(item) {
+  const info = item.cveInfo && typeof item.cveInfo === "object" ? item.cveInfo : {};
+  return cvesOf(item).map(cve => ({cve, platform: "", product: "", published: "", ...info[cve]}));
+}
+
+// Whether a CVE (an event's, or a facet row) passes the platform, product and year filters.
+export function cveAllowed(row, parameters) {
+  return (!parameters.platform || row.platform === parameters.platform)
+    && (!parameters.product || row.product === parameters.product)
+    && (!parameters.year || list(parameters.year).includes(String(row.published || "").slice(0, 4)));
+}
+
 // A short badge label: the CVE says more than "Exploit attempt" does.
 export function techniqueLabel(item) {
   const technique = TECHNIQUES[item.technique];
@@ -110,11 +123,13 @@ function reputationOk(grade, reported, selected) {
 export function matchesFilters(item, parameters) {
   const levels = SEVERITIES.map(([level]) => level);
   const types = list(parameters.type), outcomes = list(parameters.outcome), techniques = list(parameters.technique);
-  const cves = list(parameters.cve);
+  const cves = parameters.cve === "any" ? [] : list(parameters.cve);
+  const described = parameters.platform || parameters.product || parameters.year;
   return (!types.length || types.includes(item.type)) && (!outcomes.length || outcomes.includes(item.verdict))
     && (!parameters.severity || levels.indexOf(severityOf(item)) >= levels.indexOf(parameters.severity))
     && (!techniques.length || techniques.includes(item.technique))
-    && (!cves.length || cvesOf(item).some(cve => cves.includes(cve)))
+    && (!parameters.cve || cvesOf(item).length > 0)
+    && (!(cves.length || described) || cveDetails(item).some(row => (!cves.length || cves.includes(row.cve)) && cveAllowed(row, parameters)))
     && (!parameters.ip || item.ip === parameters.ip) && (!parameters.country || item.countryCode === parameters.country)
     && (!parameters.asn || String(item.asn) === parameters.asn)
     && reputationOk(reputationGrade(item), !!item.reputation?.reportedAt, list(parameters.reputation))
@@ -496,9 +511,14 @@ const DEMO_TITLES = {
 const DEMO_WEB = [
   {path: "/.env", technique: "secrets", signature: "secrets-env", signatureLabel: "Environment file (.env)"},
   {path: "/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php", method: "POST", technique: "exploit", signature: "phpunit",
-    signatureLabel: "PHPUnit eval-stdin.php remote code execution", cves: "CVE-2017-9841", kev: true},
+    signatureLabel: "PHPUnit eval-stdin.php remote code execution", cves: "CVE-2017-9841", kev: true,
+    cveInfo: {"CVE-2017-9841": {platform: "PHPUnit", product: "PHPUnit", published: "2017-06-27"}}},
   {path: "/login/hostinfo.cgi", technique: "exploit", signature: "cve:CVE-2024-54763", signatureLabel: "ipTIME A2004 - Unauthorized Access",
-    cves: "CVE-2024-54763", service: "NPM default site", host: undefined, port: undefined},
+    cves: "CVE-2024-54763", cveInfo: {"CVE-2024-54763": {platform: "ipTIME", product: "A2004", published: "2025-01-06"}},
+    service: "NPM default site", host: undefined, port: undefined},
+  {path: "/wp-content/plugins/hunk-companion/import/app/app.php", technique: "exploit", signature: "cve:CVE-2024-11972",
+    signatureLabel: "Hunk Companion < 1.9.0 - Unauthenticated Plugin Installation", cves: "CVE-2024-11972",
+    cveInfo: {"CVE-2024-11972": {platform: "WordPress", product: "Hunk Companion", published: "2024-12-31"}}},
   {path: "/wp-content/plugins/hippoo/readme.txt", kind: "http_recon", technique: "fingerprint", signature: "fingerprint-wp-plugin",
     signatureLabel: "WordPress plugin or theme version check"},
 ];
