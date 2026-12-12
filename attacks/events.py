@@ -209,6 +209,12 @@ NPM_DEFAULT = re.compile(
     r'^(?P<ip>\S+) - \S+ \[(?P<time>[^]]+)\] "(?P<method>[A-Z]+) (?P<path>\S+)(?: [^"]*)?" (?P<status>\d{3}) \S+ '
     r'"[^"]*" "(?P<agent>[^"]*)"'
 )
+# Redirection hosts (danteb.com, www., chat.…) log a shorter line: one status, no upstream. They only ever
+# redirect, so nothing there is served, and scanners sweep them like the default site.
+NPM_REDIRECT = re.compile(
+    r'^\[(?P<time>[^]]+)\] (?P<status>\d{3}) - (?P<method>[A-Z]+) (?P<scheme>https?) (?P<host>\S+) "(?P<path>[^"]*)" '
+    r'\[Client (?P<ip>[^]]+)\](?:.*?\[Gzip [^]]*\] "(?P<agent>[^"]*)")?'
+)
 DEFAULT_WINDOW = 300
 
 
@@ -460,8 +466,9 @@ def parse_npm(line):
     """One NPM access-log line. The query string is read to classify the request, never kept."""
     from signatures import classify, tool  # Imported here: the host capture service ships events.py without it.
     match = NPM.match(line)
-    default = match is None
-    match = match or NPM_DEFAULT.match(line)
+    redirect = match is None and NPM_REDIRECT.match(line)
+    default = match is None and not redirect
+    match = match or redirect or NPM_DEFAULT.match(line)
     if not match:
         return None
     fields = match.groupdict()
@@ -471,7 +478,8 @@ def parse_npm(line):
     status = int(fields["status"])
     host = "" if default else fields["host"]
     agent = "" if fields.get("agent") in (None, "-") else fields["agent"]
-    found = classify(fields["method"], fields["path"], host, agent, served=not default and status not in NOT_SERVED)
+    found = classify(fields["method"], fields["path"], host, agent,
+                     served=not default and not redirect and status not in NOT_SERVED)
     technique = found.technique if found else None
     if technique in WEB_PROBES:
         kind = "http_probe"
@@ -491,9 +499,10 @@ def parse_npm(line):
     item = event(kind, ip, timestamp, **where, path=text(path, 240), method=fields["method"], status=status,
                  **({"userAgent": text(agent, 200)} if agent else {}), **({"tool": claimed} if claimed else {}),
                  **(found.fields() if found else {}))
-    if item and default:
-        # IP-address scanners send thousands of these a day: one event per source, signature and window.
-        item["throttle"] = f"default:{ip}:{found.signature}:{int(timestamp // DEFAULT_WINDOW)}"
+    if item and (default or redirect):
+        # Scanners send thousands of these a day: one event per source, signature and window.
+        where = "default" if default else "redirect"
+        item["throttle"] = f"{where}:{ip}:{found.signature}:{int(timestamp // DEFAULT_WINDOW)}"
     return item
 
 

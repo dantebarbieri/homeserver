@@ -126,10 +126,13 @@ SPECIFIC = (
     sig("tbk-dvr-sys", "exploit", "TBK DVR command injection", r"^/device\.rsp$", query=r"opt=sys", cves=("CVE-2024-3721",), iot=True),
     sig("tbk-dvr-user", "exploit", "TBK DVR authentication bypass", r"^/device\.rsp$", query=r"opt=user", cves=("CVE-2018-9995",), iot=True),
     sig("hikvision", "exploit", "Hikvision camera command injection", r"^/sdk/weblanguage$", methods={"PUT"}, cves=("CVE-2021-36260",), iot=True),
+    # Old IoT flaws numbered years after botnets began using them (VulnCheck assigned the last two in 2025).
     sig("dvr-shell", "exploit", "MVPower/JAWS DVR shell command execution", r"^/shell$", query=r"(?:cd|wget|curl|chmod|busybox|/tmp)",
-        iot=True),
-    sig("netgear-setup", "exploit", "Netgear DGN setup.cgi command execution", r"^/setup\.cgi$", query=r"todo=syscmd", iot=True),
-    sig("linksys-themoon", "exploit", "Linksys E-series command injection (\u201cTheMoon\u201d)", r"^/(?:tm|hnd)unblock\.cgi$", iot=True),
+        cves=("CVE-2016-20016",), iot=True),
+    sig("netgear-setup", "exploit", "Netgear DGN setup.cgi command execution", r"^/setup\.cgi$", query=r"todo=syscmd",
+        cves=("CVE-2024-12847",), iot=True),
+    sig("linksys-themoon", "exploit", "Linksys E-series command injection (\u201cTheMoon\u201d)", r"^/(?:tm|hnd)unblock\.cgi$",
+        cves=("CVE-2025-34037",), iot=True),
     sig("cgi-interpreter", "exploit", "Direct request for a CGI interpreter", r"^/cgi-bin/(?:sh|bash|perl|python\d?|php\d?|php-cgi)$"),
     # Plex Media Server. Plex2Shell's first steps need no token; its later ones use the owner's.
     sig("plex2shell-searchone", "exploit", "Plex2Shell: SSRF into the searchOne agent", r"^/player/timeline/subscribe",
@@ -221,7 +224,10 @@ GENERAL = (
     # Software discovery.
     sig("fingerprint-wp-plugin", "fingerprint", "WordPress plugin or theme version check",
         r"/wp-content/(?:plugins|themes)/[^/]+/(?:readme\.txt|changelog\.txt|style\.css)$"),
-    sig("exploit-wp-plugin", "exploit", "WordPress plugin file", r"/wp-content/plugins/[^/]+/.+\.php$"),
+    # A plugin script that no known vulnerability uses (the CVE table comes first): scanners ask for made-up
+    # plugin folders, such as plugins/plugins/cache.php, where earlier attackers drop backdoors.
+    sig("webshell-wp-plugin-script", "webshell", "PHP script in a WordPress plugin folder, not a known plugin flaw",
+        r"/wp-content/plugins/[^/]+/.+\.php$"),
     sig("fingerprint-wordpress", "fingerprint", "WordPress discovery", r"(?:^|/)(?:wp-json(?:/|$)|wp-includes/wlwmanifest\.xml$|xmlrpc\.php$)"),
     sig("fingerprint-upnp", "fingerprint", "Router or UPnP device description",
         r"^/(?:hnap1/?|picsdesc\.xml|devicedesc\.xml|rootdesc\.xml|description\.xml|gatedesc\.xml|upnp/.*\.xml)$", iot=True),
