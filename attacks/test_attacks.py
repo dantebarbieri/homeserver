@@ -556,6 +556,8 @@ class StateTests(unittest.TestCase):
         self.store.flush(Mock())
         self.assertEqual(self.store.trapping()["connections"], 1)
         restarted = parse_endlessh("I1124 main.go:98] Listening on [ipv4]:2222", now[0] + 1)
+        # The current image logs a plain address instead of the bracketed family.
+        self.assertTrue(parse_endlessh("I1210 04:06:41.378266  1 main.go:98] Listening on 0.0.0.0:2222", 1)["restart"])
         self.store.restart(restarted["timestamp"])
         self.store.flush(Mock())
         self.assertEqual(self.store.trapping()["connections"], 0)

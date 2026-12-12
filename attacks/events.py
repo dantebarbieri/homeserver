@@ -264,7 +264,7 @@ def event(kind, ip, timestamp, **fields):
 
 
 def parse_endlessh(line, timestamp):
-    if re.search(r"\bListening on \[ipv[46]\]:\d+", line):
+    if re.search(r"\bListening on (?:\[ipv[46]\]|\S+):\d+", line):
         return {"restart": True, "timestamp": timestamp}
     match = re.search(r"\b(ACCEPT|CLOSE) host=(\S+) port=(\d+)(.*)", line)
     if not match:
