@@ -724,6 +724,7 @@
         widget:
           type: romm
           url: http://romm:8080
+          key: "{{HOMEPAGE_VAR_ROMM_KEY}}"
           fields: ["platforms", "totalRoms", "saves", "states"]
     - MirkLurk Wiki:
         icon: https://mirklurk.wiki/branding/2026-09/icon184x184.png

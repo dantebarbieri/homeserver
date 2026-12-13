@@ -188,6 +188,16 @@ uses `http://slskd:5030` (the `slskd` alias on `slskd-netns`).
 
 ---
 
+## RomM — `HOMEPAGE_VAR_ROMM_KEY`
+
+RomM 5.5.0+ requires auth for `/api/stats` (unauthenticated calls return 401).
+
+1. Open RomM (e.g. `https://romm.danteb.com`) as an admin.
+2. Open your **Profile → Client API Tokens** and create a token with only the `roms.read` scope.
+3. Copy the token (starts with `rmm_`).
+
+---
+
 ## SABnzbd — `HOMEPAGE_VAR_SABNZBD_KEY`
 
 1. Open SABnzbd (e.g. `https://sabnzbd.danteb.com`).
@@ -307,6 +317,7 @@ Grafana's Homepage widget uses the built-in admin credentials (same as login).
 | `HOMEPAGE_VAR_SONARR_KEY` | Sonarr | API key |
 | `HOMEPAGE_VAR_BAZARR_KEY` | Bazarr | API key |
 | `HOMEPAGE_VAR_PROWLARR_KEY` | Prowlarr | API key |
+| `HOMEPAGE_VAR_ROMM_KEY` | RomM | Client API token (`roms.read`) |
 | `HOMEPAGE_VAR_SABNZBD_KEY` | SABnzbd | API key |
 | `HOMEPAGE_VAR_NPM_USER` | Nginx Proxy Manager | Email |
 | `HOMEPAGE_VAR_NPM_PASS` | Nginx Proxy Manager | Password |
