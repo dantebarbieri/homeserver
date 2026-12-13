@@ -145,7 +145,7 @@ request was aimed at, not that it could have worked: almost none of this softwar
 | Technique | Means | Example |
 |---|---|---|
 | Exploit attempt | Aimed at a specific vulnerability | PHPUnit `eval-stdin.php` (CVE-2017-9841), ThinkPHP `invokefunction`, Log4Shell `${jndi:` |
-| Secrets hunting | Credential, environment, source-control, key or backup files | `/.env`, `/.git/config`, `/.aws/credentials`, `/dump.sql` |
+| Secrets hunting | Credential, environment, source-control, key or backup files | `/.env`, `/.git/config`, `/.aws/credentials`, `/dump.sql` (not file pages Forgejo served from a public repo on `git.*`, such as `/<owner>/<repo>/src/…/docker-compose.yml`) |
 | Web-shell hunting | A backdoor someone else may have planted | `/cgi-bin/cgi-bin/cache.php`, `wp-login.php` outside WordPress's root |
 | Path traversal | Files outside the web root | `/../../etc/passwd` |
 | Exposed debug or API | Debug pages, logs, unauthenticated admin APIs | `phpinfo.php`, `/actuator/env`, Docker's `/containers/json` |

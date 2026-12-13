@@ -302,6 +302,12 @@ def tool(agent):
     return None
 
 
+# A file page in a public repository on the Forgejo host (git.danteb.com): Forgejo serves every
+# file in a public repo, so a repo's docker-compose.yml or .env.example is not secrets hunting.
+GIT_HOST = re.compile(r"^git\.", re.I)
+REPO_FILE = re.compile(r"^/[^/]+/[^/]+/(?:src|raw|blame|media|commits?|history|tree)/")
+
+
 def classify(method, target, host="", agent="", served=True, service="web", token=False):
     """The most specific technique a request shows, or None.
 
@@ -314,8 +320,12 @@ def classify(method, target, host="", agent="", served=True, service="web", toke
                "raw": str(target).lower(), "method": str(method).upper(), "host": host or ""}
     request["everything"] = f"{request['path']}?{request['query']} {agent}".lower()
 
+    browsing = served and GIT_HOST.search(request["host"]) and REPO_FILE.search(request["path"])
+
     def first(items):
         for item in items:
+            if browsing and item.technique == "secrets":
+                continue
             if service in item.services and (item.tokens or not token) and applies(item, request):
                 return Match(item.technique, item.id, item.label, item.cves, item.iot)
         return None

@@ -219,6 +219,16 @@ class ParserTests(unittest.TestCase):
         made_up = classify("GET", "/wp-content/plugins/plugins/cache.php", served=False)
         self.assertEqual((made_up.technique, made_up.cves), ("webshell", ()), "no known plugin flaw, so not an exploit")
 
+    def test_public_repo_file_pages_on_forgejo_are_not_secrets_hunting(self):
+        page = "/danteb/homeserver/src/commit/0123abc/docker/docker-compose.yml"
+        self.assertIsNone(classify("GET", page, "git.danteb.com"))
+        self.assertIsNone(classify("GET", "/danteb/homeserver/raw/branch/main/.env.example", "git.danteb.com"))
+        self.assertEqual(classify("GET", page, "git.danteb.com", served=False).technique, "secrets", "not served")
+        self.assertEqual(classify("GET", page, "cloud.danteb.com").technique, "secrets", "other hosts")
+        self.assertEqual(classify("GET", "/docker-compose.yml", "git.danteb.com").technique, "secrets", "not a repo page")
+        self.assertEqual(classify("GET", "/danteb/homeserver/src/branch/main/../../etc/passwd", "git.danteb.com").technique,
+                         "traversal", "only secrets hunting is excused")
+
     def test_signatures_prefer_specific_families_to_the_cve_table(self):
         for path, technique in (("/info.php", "exposure"), ("/../../etc/passwd", "traversal"), ("//.env", "secrets"),
                                 ("/wp-json/wp/v2/posts", "fingerprint"), ("/jmx-console/", "exploit"),
