@@ -99,7 +99,7 @@ services:
     volumes:
       - ${DATA}/seerr/config:/app/config
 
-  # Seer  prowlarr:
+  prowlarr:
     extends:
       file: compose.common.yml
       service: hotio-service
