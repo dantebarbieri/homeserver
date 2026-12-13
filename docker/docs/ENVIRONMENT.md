@@ -18,6 +18,8 @@ reads values locally; an agent should see only names and status messages.
 Never upload `.env`, backups or resolved Compose configuration. Do not use
 `source .env`, `set -x`, `docker compose config` without output capture, or
 `docker inspect` to share diagnostics: these can execute content or expose keys.
+The same applies to `env`/`printenv` inside a container (`docker exec … env`).
+Filtering with `grep` or `sed` is not redaction, so print names only.
 
 The helper preserves every existing literal value, including quoting, empty
 strings and multiline values. It adopts comments from the reviewed template,

@@ -112,6 +112,12 @@ The guiding principle: prefer the **concept, protocol, or canonical project name
 - `${HOST_UID}` / `${HOST_GID}` / `${TZ}` — permissions and timezone
 - Authelia secrets use Docker secrets (files under `${DATA}/authelia/secrets/`)
 
+**Secrets and `.env` rules for agents** (full workflow: [`docker/docs/ENVIRONMENT.md`](docker/docs/ENVIRONMENT.md)):
+
+- Never display secret values. Do not read or print `.env`, its backups, or secret files. Do not run `env`, `printenv`, `docker exec … env`, `docker inspect` or uncaptured `docker compose config`. A `grep` or `sed` filter is not a safe redaction: list names only (for example `env | cut -d= -f1`) or check that a value is set (`test -n`). If a value is exposed anyway, tell Dante at once and explain how to rotate it.
+- Dante keeps `.env` in the same order as `docker/sample.env` himself, using `docker/scripts/reconcile-env.py`. Do not edit, append to or suggest `echo … >> .env`. When adding a key, add it to `sample.env` beside related keys, push the change, and give Dante the line number and neighbouring keys so he can copy it across.
+- `sample.env` follows the repo, not production. Keys found in production but not in `sample.env` (for example ones removed on purpose) are not re-added. Check `git log -S KEY -- docker/sample.env` before restoring one.
+
 Image-specific conventions and patches belong in `docker/AGENTS.md`,
 `docker/README.md`, and the service runbooks under `docker/docs/`. Read the
 Dockerfile and its build-time checks before changing an upstream version.

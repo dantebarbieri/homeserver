@@ -8,7 +8,7 @@ Shared instructions for work in `docker/`, in addition to the root `AGENTS.md`.
 - `compose.common.yml` — Base service templates consumed via `extends:` (never included directly).
 - `compose.*.yml` — Category files. Standalone `config` is safe for validation; never use standalone `up` on the server. Deploy through the main index to preserve shared networks and volumes.
 - `hwaccel.transcoding.yml` / `hwaccel.ml.yml` — GPU passthrough profiles (nvenc, cuda, vaapi, etc.) consumed via `extends:`.
-- `sample.env` — Template for `.env` (not committed). Documents all required variables.
+- `sample.env` — Template for `.env` (not committed). Documents all required variables. Follow the root `AGENTS.md` secrets rules and `docs/ENVIRONMENT.md`; never read or print `.env` or a container's environment.
 
 ## Service Templates (`compose.common.yml`)
 
