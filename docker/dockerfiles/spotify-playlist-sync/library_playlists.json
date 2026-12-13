@@ -1,0 +1,50 @@
+{
+  "Christmas Classics": {
+    "albums": [
+      {"artist": "Bing Crosby", "album": "Merry Christmas"},
+      {"artist": "Nat King Cole", "album": "The Christmas Song"},
+      {"artist": "Vince Guaraldi", "album": "“A Charlie Brown Christmas” Featuring the Famous Peanuts Characters: Original Soundtrack"},
+      {"artist": "Mariah Carey", "album": "Merry Christmas"},
+      {"artist": "Elvis Presley", "album": "Elvis’ Christmas Album"},
+      {"artist": "Frank Sinatra", "album": "A Jolly Christmas From Frank Sinatra"},
+      {"artist": "Dean Martin", "album": "A Winter Romance"},
+      {"artist": "Andy Williams", "album": "The Andy Williams Christmas Album"},
+      {"artist": "Burl Ives", "album": "Have a Holly Jolly Christmas"},
+      {"artist": "Johnny Mathis", "album": "Merry Christmas"},
+      {"artist": "Ella Fitzgerald", "album": "Ella Wishes You a Swinging Christmas"},
+      {"artist": "Ella Fitzgerald", "album": "Baby, It’s Cold Outside / Don’t Cry, Cry Baby", "title": "Baby, It's Cold Outside"},
+      {"artist": "The Jacksons", "album": "Christmas Album"},
+      {"artist": "Michael Bublé", "album": "Christmas"},
+      {"artist": "José Feliciano", "album": "Feliz Navidad"},
+      {"artist": "Brenda Lee", "album": "Rockin’ Around the Christmas Tree", "title": "Rockin' Around the Christmas Tree"},
+      {"artist": "Bobby Helms", "album": "Jingle Bell Rock"},
+      {"artist": "Wham!", "album": "Last Christmas", "title": "Last Christmas"},
+      {"artist": "Chuck Berry", "album": "Run Rudolph Run", "title": "Run Rudolph Run"},
+      {"artist": "Gene Autry", "album": "Rudolph, the Red‐Nosed Reindeer / If It Doesn’t Snow on Christmas"},
+      {"artist": "Eartha Kitt", "album": "Santa Baby", "title": "Santa Baby"},
+      {"artist": "John Lennon", "album": "Happy Xmas (War Is Over)", "title": "Happy Xmas"},
+      {"artist": "Paul McCartney", "album": "Wonderful Christmastime", "title": "Wonderful Christmastime"},
+      {"artist": "Band Aid", "album": "Do They Know It’s Christmas?", "title": "Do They Know It's Christmas"},
+      {"artist": "The Pogues", "album": "Fairytale of New York", "title": "Fairytale of New York"}
+    ]
+  },
+  "Christmas Silly": {
+    "albums": [
+      {"artist": "Gayla Peevey", "album": "I Want a Hippopotamus for Christmas", "title": "Hippopotamus"},
+      {"artist": "Elmo & Patsy", "album": "Grandma Got Run Over by a Reindeer", "title": "Grandma Got Run Over"},
+      {"artist": "Spike Jones", "album": "Down in Jungle Town / All I Want for Christmas", "title": "All I Want for Christmas"},
+      {"artist": "Boris Karloff", "album": "How the Grinch Stole Christmas"},
+      {"artist": "Jimmy Boyd", "album": "I Saw Mommy Kissing Santa Claus / Thumbalina", "title": "I Saw Mommy Kissing Santa Claus"},
+      {"artist": "Lou Monte", "album": "Dominick the Donkey (The Italian Christmas Donkey)", "title": "Dominick the Donkey"},
+      {"artist": "The Royal Guardsmen", "album": "Snoopy's Christmas / It Kinda Looks Like Christmas", "title": "Snoopy's Christmas"},
+      {"artist": "Yogi Yorgesson", "album": "I Yust Go Nuts at Christmas / Yingle Bells"},
+      {"artist": "Weird Al", "album": "Christmas at Ground Zero", "title": "Christmas at Ground Zero"},
+      {"artist": "Bob Rivers", "album": "Twisted Christmas"}
+    ]
+  },
+  "Christmas": {
+    "include": ["Christmas Classics", "Christmas Silly"],
+    "exclude_titles": ["Christmas in June"],
+    "match": "\\b(christmas|xmas|x-mas|santa( claus|’s|'s| baby)|reindeer|rudolph|jingle bells?|jingle bell rock|sleigh ride|mistletoe|navidad|silent night|holy night|frosty the snow ?man|holly jolly|let it snow|winter wonderland|deck the halls?|o come all ye faithful|joy to the world|little drummer boy)\\b"
+  }
+}

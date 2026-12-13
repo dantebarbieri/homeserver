@@ -834,6 +834,24 @@ leaves Candidates on the next run.
 day download both playlists in Plexamp (playlist → *Download*) and/or a
 Navidrome client with offline support, then check they play in airplane mode.
 
+### Library playlists (Christmas)
+
+`spotify-playlist-sync` also builds Plex playlists from rules in
+`dockerfiles/spotify-playlist-sync/library_playlists.json` on every run
+(`LIBRARY_PLAYLISTS`, empty disables). It owns them like the mirrored ones, so
+hand edits are overwritten; change the JSON instead.
+
+| Plex playlist | Songs |
+|---------------|-------|
+| Christmas Classics | The listed classic albums and singles, in list order |
+| Christmas Silly | The listed novelty songs (Hippopotamus, Grandma, the 1966 Grinch, …) |
+| Christmas | Both of the above, then every library song whose title matches the Christmas pattern, plus whole albums (5+ songs) whose title matches |
+
+An entry with `title` takes only the matching songs of that album, which keeps
+single B-sides out. `exclude_titles` drops false matches (AJR's "Christmas in
+June"). Playlists fill in as Lidarr imports the albums (added by
+hand in December 2026), and `plex-navidrome-sync` copies them to Navidrome.
+
 ## Shared artwork fallback (`music-cover-fallback`)
 
 This opt-in Docker service checks downloaded Lidarr albums once a day at
