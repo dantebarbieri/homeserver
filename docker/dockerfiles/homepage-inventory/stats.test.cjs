@@ -34,26 +34,6 @@ test("ConvertX reports retained file results and jobs without requiring a conver
   });
 });
 
-test("Aurral counts available songs once, excludes missing files, and shows retained requests", (t) => {
-  const db = fixture(t, `
-    CREATE TABLE library_media_files (track_id INTEGER, album_id INTEGER, available INTEGER);
-    CREATE TABLE library_albums (id INTEGER, artist_id INTEGER);
-    CREATE TABLE aurral_history (kind TEXT, created_at INTEGER);
-    CREATE TABLE playlist_download_jobs (status TEXT);
-    INSERT INTO library_albums VALUES (1, 8), (2, 8), (3, 9);
-    INSERT INTO library_media_files VALUES (10,1,1), (10,1,1), (11,2,1), (12,3,0);
-    INSERT INTO playlist_download_jobs VALUES ('pending'), ('downloading'), ('cancel_requested'),
-      ('done'), ('failed'), ('cancelled'), ('blocked');
-  `);
-  const insert = db.prepare("INSERT INTO aurral_history VALUES (?, ?)");
-  insert.run("album_requested", Date.now());
-  insert.run("album_requested", Date.now() - 31 * 86400000);
-  insert.run("artist_added", Date.now());
-  assert.deepEqual(collectStats(db, "aurral"), {
-    songs: "2", albums: "2", artists: "1", requests: "1",
-  });
-});
-
 test("Storyteller returns duration in seconds and counts missing duration independently of processing", (t) => {
   const db = fixture(t, `
     CREATE TABLE book (uuid TEXT);

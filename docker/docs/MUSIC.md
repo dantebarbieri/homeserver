@@ -578,59 +578,20 @@ To set it up, run `install -d -m 2775 -o danteb -g docker
 `docker compose up -d --build soularr-fallback`. `docker logs soularr-fallback`
 shows each grab, import, retry and miss.
 
-## Requests (Aurral)
+## Requests
 
-[Aurral](https://docs.aurral.org/) is the Seerr equivalent for music:
-search MusicBrainz, then **Download album** / **Monitor** sends the request
-to Lidarr (which still owns quality, downloading, and importing). Aurral reads
-Lidarr's files at the same paths, so it mounts `${RAID}/shared` at `/data`
-like Lidarr. It has its own users, so NPM has no Authelia in front of it
-(same as Seerr).
+Music requests go straight into Lidarr (**Add New**), or arrive through the
+Spotify playlist sync, which adds missing albums to Lidarr. Lidarr owns quality,
+downloading and importing.
 
-1. `docker compose up -d aurral homepage`
-2. NPM proxy host `aurral.danteb.com` → `http://aurral:3001` (TLS,
-   WebSockets, Block Common Exploits). Until the admin account exists, anyone
-   reaching it can claim admin, so keep the Authelia advanced config (and an
-   Authelia rule) on the host during onboarding, then remove both.
-3. Open it, create the admin account, then **Settings > Lidarr**: URL
-   `http://lidarr:8686`, Lidarr API key, root folder `/data/media/music`,
-   profile **Lossless Preferred**, **Search on add** on. Do **not** use
-   **Apply recommended settings** (it rewrites Lidarr's profile/naming).
-4. Lidarr **Settings > Connect > Webhook** named `Aurral`:
-   `http://aurral:3001/api/webhooks/lidarr`, On Release Import only, header
-   `X-Api-Key` = Aurral's key from **Settings > System**, so requesters see
-   when albums are available.
-5. **Lidarr is the only download path.** Leave every Aurral download client
-   off: slskd, yt-dlp (enabled by default), SABnzbd, NZBGet, Deemix and
-   Prowlarr. Those clients only fetch single tracks and flow/playlist tracks,
-   which Lidarr (album-only) can't, and they save to Aurral's own folder
-   outside the Lidarr library. To get a single song, request the single or
-   album that contains it.
-6. Leave **Settings > Playback > Plex** unconnected. When Plex is connected
-   as a playback destination, Aurral always creates and recreates its own
-   **Aurral** Plex music library
-   (`plexPlaybackDestination.ensureLibrary`), even if it's deleted. Plexamp
-   uses the single **Music** library that Lidarr fills. If you connect it by
-   mistake, clear it with `POST /api/settings`
-   `{"integrations":{"plex":{"url":"","token":"","loginEnabled":false}}}`, then
-   delete the Aurral library in Plex.
-
-The compose file still sets `DOWNLOAD_FOLDER=/data/media/aurral`, which keeps
-Aurral's (now empty) download folder out of the default
-`/data/downloads/aurral`.
-
-Aurral's recommended Lidarr settings (Davo's community guide) are worse for
-this library: its **Aurral - HQ** profile allows only MP3-320 + 16-bit FLAC
-(no 24-bit/ALAC/V0) and requires a custom-format score of 1, which rejects
-plain "Artist - Album (Year) FLAC" releases. Its FLAC size caps reject
-hi-res, its naming uses underscores, and its Compilation/Remix secondary types
-bloat the wanted list. Keep **Lossless Preferred**, our naming, and the
-Standard/Soundtracks metadata profiles.
+Aurral (a Seerr-style music request app) was retired on 2026-12-13. Its 2.0
+release (installed 2026-11-20) removed the Lidarr integration: requests were no
+longer sent to Lidarr, and its `/api/webhooks/lidarr` endpoint was removed, so
+Lidarr's import webhook began failing and raised a health warning. The only
+replacement was Aurral's own downloaders, which bypass Lidarr's profiles and
+save outside the library. Its data is archived in `/srv/docker/data/aurral`.
 
 Leave Lidarr's tag writing on (see [Tags, copies and seeding](#tags-copies-and-seeding)).
-Aurral matches Lidarr's files to artists by MusicBrainz tags first and by name
-second, so without tags an artist whose name several MusicBrainz artists share
-stays unmatched.
 
 Plex picks up new music via Lidarr's Plex Connect (partial scan on import) and
 Plex's own filesystem watcher. As a backstop, Plex **Settings > Library >

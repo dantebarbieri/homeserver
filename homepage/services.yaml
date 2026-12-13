@@ -61,39 +61,6 @@
           type: seerr
           url: http://seerr:5055
           key: "{{HOMEPAGE_VAR_SEERR_KEY}}"
-    - Aurral:
-        icon: aurral.svg
-        href: https://aurral.danteb.com
-        description: Request Music
-        siteMonitor: https://aurral.danteb.com
-        server: my-docker
-        container: aurral
-        widget:
-          <<: &container-info
-            type: customapi
-            refreshInterval: 30000
-            display: block
-            mappings:
-              - field: version
-                label: App / Build
-                format: text
-              - field: uptime
-                label: Uptime
-                format: text
-          url: http://homepage-inventory:8080/stats/aurral
-          mappings:
-            - field: songs
-              label: Songs
-              format: text
-            - field: albums
-              label: Albums
-              format: text
-            - field: artists
-              label: Artists
-              format: text
-            - field: requests
-              label: Requests (30d)
-              format: text
 
 - Read & Listen:
     - Komga:
@@ -140,7 +107,17 @@
         server: my-docker
         container: storyteller
         widget:
-          <<: *container-info
+          <<: &container-info
+            type: customapi
+            refreshInterval: 30000
+            display: block
+            mappings:
+              - field: version
+                label: App / Build
+                format: text
+              - field: uptime
+                label: Uptime
+                format: text
           url: http://homepage-inventory:8080/stats/storyteller
           mappings:
             - field: audiobooks

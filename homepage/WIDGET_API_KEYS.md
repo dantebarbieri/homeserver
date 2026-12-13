@@ -15,7 +15,7 @@ credentials are passed only to collectors, never to Homepage. Existing native/AP
 widget credentials below are unchanged. The adapter uses `DOCKER_GID` for socket access;
 see [Container inventory](README.md#container-inventory) for its trust boundary
 and the distinction between an app version and image/build identity.
-The Aurral, Storyteller, BookBridge, Vaultwarden, and ntfy aggregate routes use
+The Storyteller, BookBridge, Vaultwarden, and ntfy aggregate routes use
 read-only database mounts, not account/admin tokens. Their counts are
 instance-wide; see [Read-only application statistics](README.md#read-only-application-statistics)
 for exact semantics, PostgreSQL roles, local metrics and the sensitive-data trust boundary.

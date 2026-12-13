@@ -124,7 +124,6 @@ Metrics are
 
 | App | Metrics and scope |
 |-----|-------------------|
-| Aurral | Distinct available songs/albums and their album artists; album-request history entries from the last 30 days. Requests are not a lifetime total or the live Lidarr queue. Unavailable files and duplicate formats do not inflate song counts. |
 | Storyteller | Three tiles: books with non-missing audiobook assets; non-missing aligned readalouds; available audiobook duration, returned in seconds and displayed with Homepage's official Audiobookshelf duration formatter (e.g. `3d12h`). Audio assets without duration metadata are excluded from the total. |
 | BookBridge | Active, pending and processing books; Issues combines failed and unrecognized/null sync statuses. These are sync/processing states, not reading/finished states. |
 | Vaultwarden | Active login items, all active vault items, and trash. Includes personal/organization items once each across users; never reads encrypted names or contents. |
@@ -165,8 +164,8 @@ port 8089, with no host port or proxy host. Recreate the companion with SnapOtte
 when its network namespace changes; Compose's dependency restart wiring covers
 explicit Compose updates.
 
-The adapter has read-only directory mounts for Aurral `/config`, Storyteller and
-BookBridge `/data`, ConvertX `/app/data`, ntfy's cache, and the existing `vw-data` named volume.
+The adapter has read-only directory mounts for Storyteller and BookBridge
+`/data`, ConvertX `/app/data`, ntfy's cache, and the existing `vw-data` named volume.
 Directory mounts keep SQLite's live database, WAL, and SHM files together;
 `immutable=1` is deliberately not used because it ignores live WAL changes.
 Connections are read-only, query-only, short-lived transactions with a one-second

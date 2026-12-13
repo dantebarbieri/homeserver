@@ -143,7 +143,6 @@ services:
       - "${DOCKER_GID}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ${DATA}/aurral/config:/stats/aurral:ro
       - ${DATA}/storyteller/data:/stats/storyteller:ro
       - ${DATA}/bookbridge/data:/stats/bookbridge:ro
       - vw-data:/stats/vaultwarden:ro

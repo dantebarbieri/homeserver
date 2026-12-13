@@ -94,7 +94,7 @@ test("uses explicitly verified application labels, not inherited Ubuntu versions
     assert.equal(imageVersion(name, value), "Image aaaaaaaaaaaa");
   }
   value.Config.Labels["org.opencontainers.image.version"] = "2.11.0";
-  assert.equal(imageVersion("aurral", value), "2.11.0");
+  assert.equal(imageVersion("lidarr", value), "2.11.0");
   assert.equal(imageVersion("hytale-server", value), "Wrapper 2.11.0");
 });
 
@@ -102,7 +102,7 @@ test("does not label a moving branch or latest tag as a version", () => {
   for (const version of ["latest", "main", "master"]) {
     const value = copy(image);
     value.Config.Labels["org.opencontainers.image.version"] = version;
-    assert.equal(imageVersion("aurral", value), "Image aaaaaaaaaaaa");
+    assert.equal(imageVersion("lidarr", value), "Image aaaaaaaaaaaa");
   }
 });
 
@@ -147,7 +147,7 @@ test("does not provide arbitrary Docker, file, query-string, or mutation endpoin
   for (const url of ["/images/json", "/containers/x/archive", "/containers/x?path=/etc/shadow", "/containers/x%2Fy"]) {
     assert.equal((await request(url)).status, 404);
   }
-  assert.equal((await request("/containers/aurral", { method: "POST" })).status, 405);
+  assert.equal((await request("/containers/storyteller", { method: "POST" })).status, 405);
   assert.equal(calls.length, 0);
 });
 
@@ -167,18 +167,18 @@ test("shares in-flight requests, caches briefly, and surfaces failures after exp
     if (failed) throw new InventoryError("Docker socket unavailable");
     return url.startsWith("/images/") ? copy(image) : copy(container);
   } });
-  assert.deepEqual(await Promise.all([request("/containers/aurral"), request("/containers/aurral")]).then(
+  assert.deepEqual(await Promise.all([request("/containers/storyteller"), request("/containers/storyteller")]).then(
     (responses) => responses.map((response) => response.status),
   ), [200, 200]);
   failed = true;
-  assert.equal((await request("/containers/aurral")).status, 200);
+  assert.equal((await request("/containers/storyteller")).status, 200);
   clock += 10001;
-  assert.equal((await request("/containers/aurral")).status, 502);
+  assert.equal((await request("/containers/storyteller")).status, 502);
 });
 
 test("errors never disclose raw Docker responses, credentials, mounts, or stack traces", async (t) => {
   const { request, errors } = await fixture(t, { requestDocker: async () => { throw new Error("do-not-return secret"); } });
-  const response = await request("/containers/aurral");
+  const response = await request("/containers/storyteller");
   assert.equal(response.status, 500);
   assert.deepEqual(await response.json(), { error: "Unexpected inventory failure" });
   assert.deepEqual(errors, ["Unexpected inventory failure"]);
@@ -205,13 +205,13 @@ test("omits all health metadata regardless of whether a check is enabled or disa
 test("application tiles contain only metrics and are cached separately from fallback metadata", async (t) => {
   let queries = 0;
   const { request } = await fixture(t, { requestStats: (name) => {
-    assert.equal(name, "aurral");
+    assert.equal(name, "storyteller");
     queries++;
     return { songs: "123" };
   } });
-  assert.deepEqual(Object.keys(await (await request("/containers/aurral")).json()), ["version", "uptime"]);
+  assert.deepEqual(Object.keys(await (await request("/containers/storyteller")).json()), ["version", "uptime"]);
   for (let i = 0; i < 2; i++) {
-    const response = await request("/stats/aurral");
+    const response = await request("/stats/storyteller");
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { songs: "123" });
   }
@@ -226,11 +226,11 @@ test("statistics routes are fixed, GET-only and project-scoped", async (t) => {
     requestStats: () => { queries++; return []; },
     requestDocker: async () => value,
   });
-  for (const url of ["/stats/toString", "/stats/unknown", "/stats/wg-easy", "/stats/aurral?sql=SELECT", "/stats/aurral/elsewhere"]) {
+  for (const url of ["/stats/toString", "/stats/unknown", "/stats/wg-easy", "/stats/storyteller?sql=SELECT", "/stats/storyteller/elsewhere"]) {
     assert.equal((await request(url)).status, 404);
   }
-  assert.equal((await request("/stats/aurral", { method: "POST" })).status, 405);
-  assert.equal((await request("/stats/aurral")).status, 404);
+  assert.equal((await request("/stats/storyteller", { method: "POST" })).status, 405);
+  assert.equal((await request("/stats/storyteller")).status, 404);
   assert.equal(queries, 0);
   assert.equal(calls.length, 0);
 });

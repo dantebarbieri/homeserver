@@ -3,7 +3,7 @@ const path = require("node:path");
 const { applicationStats, statsNames } = require("./app-stats.cjs");
 
 const appVersionLabels = new Set([
-  "adguardhome", "audiobookshelf", "aurral", "authelia", "bazarr", "bookbridge",
+  "adguardhome", "audiobookshelf", "authelia", "bazarr", "bookbridge",
   "calibre-web", "changedetection-io", "code-server", "convertx", "coturn", "dashdot",
   "ddclient", "element", "endlessh", "flaresolverr", "forgejo", "forgejo_runner",
   "homepage", "immich_machine_learning", "immich_server", "librofm-downloader",

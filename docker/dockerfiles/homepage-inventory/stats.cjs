@@ -1,7 +1,6 @@
 const { DatabaseSync } = require("node:sqlite");
 
 const databaseFiles = Object.freeze({
-  aurral: "/stats/aurral/aurral.db",
   storyteller: "/stats/storyteller/storyteller.db",
   bookbridge: "/stats/bookbridge/database.db",
   vaultwarden: "/stats/vaultwarden/db.sqlite3",
@@ -25,25 +24,6 @@ function collectStats(db, name) {
       `).get();
       const jobs = db.prepare("SELECT COUNT(*) AS count FROM jobs").get();
       result = [item("completed", files.completed), item("other", files.other), item("jobs", jobs.count)];
-      break;
-    }
-    case "aurral": {
-      const library = db.prepare(`
-        SELECT COUNT(DISTINCT track_id) AS songs, COUNT(DISTINCT album_id) AS albums
-        FROM library_media_files WHERE available = 1
-      `).get();
-      const artists = db.prepare(`
-        SELECT COUNT(DISTINCT a.artist_id) AS count FROM library_albums a
-        WHERE EXISTS (SELECT 1 FROM library_media_files f WHERE f.album_id = a.id AND f.available = 1)
-      `).get();
-      const requests = db.prepare(`
-        SELECT COUNT(*) AS count FROM aurral_history
-        WHERE kind = 'album_requested' AND created_at >= ?
-      `).get(Date.now() - 30 * 86400000);
-      result = [
-        item("songs", library.songs), item("albums", library.albums),
-        item("artists", artists.count), item("requests", requests.count),
-      ];
       break;
     }
     case "storyteller": {
