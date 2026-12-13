@@ -848,7 +848,8 @@ hand edits are overwritten; change the JSON instead.
 | Christmas | Both of the above, then every library song whose title matches the Christmas pattern, plus whole albums (5+ songs) whose title matches |
 
 An entry with `title` takes only the matching songs of that album, which keeps
-single B-sides out. Playlists fill in as Lidarr imports the albums (added by
+single B-sides out. `exclude_titles` drops false matches (AJR's "Christmas in
+June"). Playlists fill in as Lidarr imports the albums (added by
 hand in December 2026), and `plex-navidrome-sync` copies them to Navidrome.
 
 ## Shared artwork fallback (`music-cover-fallback`)

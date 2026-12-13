@@ -1146,6 +1146,8 @@ def library_playlist_paths(specs, name, library, seen=()):
         paths += [p for p in sorted(library, key=lambda p: (library[p]["artist"].strip().casefold(), p))
                   if not is_clean_edit(p) and (rx.search(library[p]["title"]) or (
                       rx.search(library[p]["album"]) and p in albums.get(norm(library[p]["album"]), ())))]
+    skip = {norm(t) for t in spec.get("exclude_titles", [])}
+    paths = [p for p in paths if norm(library[p]["title"]) not in skip]
     return list(dict.fromkeys(paths))
 
 

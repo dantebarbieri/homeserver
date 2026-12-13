@@ -44,6 +44,7 @@
   },
   "Christmas": {
     "include": ["Christmas Classics", "Christmas Silly"],
+    "exclude_titles": ["Christmas in June"],
     "match": "\\b(christmas|xmas|x-mas|santa( claus|’s|'s| baby)|reindeer|rudolph|jingle bells?|jingle bell rock|sleigh ride|mistletoe|navidad|silent night|holy night|frosty the snow ?man|holly jolly|let it snow|winter wonderland|deck the halls?|o come all ye faithful|joy to the world|little drummer boy)\\b"
   }
 }
