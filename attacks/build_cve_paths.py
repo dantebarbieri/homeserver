@@ -54,6 +54,77 @@ HAND_PRODUCTS = {
         "CVE-2014-9181", "CVE-2014-9304", "CVE-2025-34158", "CVE-2026-96651", "CVE-2026-96652", "CVE-2026-96654",
         "CVE-2026-96655", "CVE-2026-96656")},
 }
+# Vendor names the templates spell as slugs.
+PLATFORM_NAMES = {"Zohocorp": "Zoho", "Lfprojects": "LF Projects", "N8n": "n8n"}
+# CVEs whose template has no product metadata, so their names come from a title that runs the
+# vendor, product, versions and flaw together. Checked by hand, as (platform, product).
+NAME_FIXES = {
+    "CVE-2005-3128": ("SquirrelMail", "SquirrelMail"), "CVE-2007-2449": ("Apache", "Tomcat"),
+    "CVE-2010-1871": ("Red Hat", "JBoss Seam"), "CVE-2018-11714": ("TP-Link", "TL-WR840N"),
+    "CVE-2020-10532": ("WatchGuard", "Fireware AD Helper"), "CVE-2020-19363": ("Vtiger", "Vtiger CRM"),
+    "CVE-2020-9039": ("Couchbase", "Couchbase Server"), "CVE-2021-28073": ("ntop", "ntopng"),
+    "CVE-2021-33829": ("Drupal", "CKEditor"), "CVE-2021-38154": ("Canon", "Catwalk Server"),
+    "CVE-2021-41691": ("OS4Ed", "OpenSIS"), "CVE-2024-51211": ("OS4Ed", "OpenSIS"),
+    "CVE-2021-45027": ("Softlink", "Oliver Library Server"), "CVE-2022-28987": ("Zoho", "ManageEngine ADSelfService Plus"),
+    "CVE-2023-33193": ("Emby", "Emby Server"), "CVE-2023-34990": ("Fortinet", "FortiWLM"),
+    **dict.fromkeys(("CVE-2023-34092", "CVE-2025-31125", "CVE-2025-31486", "CVE-2025-46565"), ("Vite", "Vite")),
+    **dict.fromkeys(("CVE-2023-49785", "CVE-2024-38514"), ("NextChat", "NextChat")),
+    "CVE-2023-52163": ("Digiever", "DS-2105 Pro"), "CVE-2023-54391": ("Proxmox", "Proxmox VE"),
+    "CVE-2024-13985": ("Dahua", "EIMS"), "CVE-2024-20439": ("Cisco", "Smart Licensing Utility"),
+    "CVE-2024-21485": ("Plotly", "Dash"), "CVE-2024-2330": ("Netentsec", "NS-ASG Application Security Gateway"),
+    "CVE-2024-27718": ("Smart", "S200 Management Platform"), "CVE-2024-28734": ("Coda", "Coda"),
+    "CVE-2024-31750": ("F-logic", "DataCube3"), "CVE-2024-32735": ("CyberPower", "PowerPanel Enterprise"),
+    **dict.fromkeys(("CVE-2024-3300", "CVE-2025-5086", "CVE-2025-6204", "CVE-2025-6205"), ("Dassault Systèmes", "DELMIA Apriso")),
+    "CVE-2024-34470": ("HSC", "Mailinspector"), "CVE-2024-37393": ("SecurEnvoy", "SecurEnvoy"),
+    "CVE-2024-37728": ("OfficeWeb365", "OfficeWeb365"), "CVE-2024-37881": ("WordPress", "SiteGuard"),
+    "CVE-2024-38475": ("SonicWall", "SMA 100"), "CVE-2024-53704": ("SonicWall", "SonicOS SSL VPN"),
+    "CVE-2024-40711": ("Veeam", "Backup & Replication"), "CVE-2024-4257": ("BlueNet Technology", "Clinical Browsing System"),
+    **dict.fromkeys(("CVE-2024-4322", "CVE-2024-4841"), ("LoLLMS", "LoLLMS WebUI")),
+    "CVE-2024-45488": ("One Identity", "Safeguard for Privileged Passwords"), "CVE-2024-47533": ("Cobbler", "Cobbler"),
+    "CVE-2024-48248": ("NAKIVO", "Backup & Replication"), "CVE-2024-48455": ("Netis", "Wi-Fi Router"),
+    "CVE-2024-50340": ("Symfony", "Symfony"), "CVE-2024-5082": ("Sonatype", "Nexus Repository 2"),
+    "CVE-2024-51978": ("Brother", "Printers"), "CVE-2024-52875": ("GFI", "Kerio Control"),
+    **dict.fromkeys(("CVE-2024-5420", "CVE-2024-5421"), ("SEH Computertechnik", "utnserver Pro")),
+    "CVE-2024-54767": ("AVM", "FRITZ!Box 7530 AX"),
+    **dict.fromkeys(("CVE-2024-55415", "CVE-2024-55416"), ("DevDojo", "Voyager")),
+    "CVE-2024-55457": ("MasterSAM", "Star Gate"), "CVE-2024-6235": ("Citrix", "NetScaler Console"),
+    "CVE-2026-3055": ("Citrix", "NetScaler"), "CVE-2024-7029": ("AVTECH", "IP Camera"),
+    "CVE-2024-7120": ("Raisecom", "MSG Gateways"), "CVE-2024-7339": ("TVT", "DVR"),
+    "CVE-2025-0107": ("Palo Alto Networks", "Expedition"), "CVE-2025-0674": ("Elber", "ESE DVB-S/S2"),
+    "CVE-2025-10204": ("LG", "AC Smart II"),
+    **dict.fromkeys(("CVE-2025-11371", "CVE-2025-14611"), ("Gladinet", "CentreStack & Triofox")),
+    "CVE-2025-30406": ("Gladinet", "CentreStack"), "CVE-2025-12480": ("Gladinet", "Triofox"),
+    **dict.fromkeys(("CVE-2025-11700", "CVE-2025-9316"), ("N-able", "N-central")),
+    "CVE-2025-12055": ("MPDV", "HYDRA X"), "CVE-2025-1562": ("WordPress", "Cart Abandonment Recovery by FunnelKit"),
+    "CVE-2025-15503": ("Sangfor", "OSM"), "CVE-2025-22214": ("Landray", "EIS"),
+    **dict.fromkeys(("CVE-2025-22952", "CVE-2024-29028", "CVE-2024-29029", "CVE-2024-29030"), ("Memos", "Memos")),
+    "CVE-2025-24963": ("Vitest", "Vitest"),
+    **dict.fromkeys(("CVE-2025-2746", "CVE-2025-2747", "CVE-2025-2748"), ("Kentico", "Xperience")),
+    "CVE-2025-29085": ("Vipshop", "Saturn Console"), "CVE-2025-34038": ("Weaver", "E-cology"),
+    "CVE-2025-34040": ("Seeyon", "Zhiyuan OA"), "CVE-2025-34152": ("Shenzhen Aitemi", "M300 Wi-Fi Repeater"),
+    "CVE-2025-34300": ("Sawtooth Software", "Lighthouse Studio"), "CVE-2025-36845": ("Eveo", "URVE Web Manager"),
+    "CVE-2025-4009": ("Evertz", "SDVN 3080ipx-10G"), "CVE-2025-41242": ("VMware", "Spring Framework"),
+    **dict.fromkeys(("CVE-2025-44136", "CVE-2025-44137"), ("MapTiler", "Tileserver-php")),
+    "CVE-2025-44148": ("MailEnable", "MailEnable"), "CVE-2025-47188": ("Mitel", "SIP Phones"),
+    "CVE-2025-48954": ("Discourse", "Discourse"), "CVE-2025-52665": ("Ubiquiti", "UniFi Access"),
+    "CVE-2026-34908": ("Ubiquiti", "UniFi OS"), "CVE-2025-53118": ("Securden", "Unified PAM"),
+    "CVE-2025-55190": ("Argo", "Argo CD"),
+    **dict.fromkeys(("CVE-2025-57788", "CVE-2025-34028"), ("Commvault", "Command Center")),
+    "CVE-2025-6197": ("Grafana", "Grafana"), "CVE-2025-6403": ("Code-Projects", "School Fees Payment System"),
+    "CVE-2025-8868": ("Progress", "Chef Automate"), "CVE-2026-114509": ("Laravel", "TokenGuard"),
+    "CVE-2026-21858": ("n8n", "n8n"), "CVE-2026-24423": ("SmarterTools", "SmarterMail"),
+    "CVE-2026-26341": ("Tattile", "Camera"), "CVE-2026-27645": ("changedetection.io", "changedetection.io"),
+    "CVE-2026-29014": ("MetInfo", "MetInfo CMS"), "CVE-2026-40887": ("Vendure", "Vendure"),
+    "CVE-2026-41940": ("cPanel", "cPanel & WHM"), "CVE-2026-42031": ("CKAN", "CKAN"),
+    "CVE-2026-44551": ("Open WebUI", "Open WebUI"), "CVE-2026-64849": ("LF Projects", "MLflow"),
+    "CVE-2026-82329": ("JFrog", "Artifactory"), "CVE-2026-33478": ("WWBN", "AVideo"),
+    "CVE-2025-54782": ("NestJS", "DevTools Integration"), "CVE-2026-120413": ("WordPress", "Yoast SEO"),
+    "CVE-2014-5187": ("WordPress", "Tom M8te"), "CVE-2024-27956": ("WordPress", "WP Automatic"),
+    "CVE-2024-9047": ("WordPress", "WordPress File Upload"), "CVE-2023-6389": ("WordPress", "WordPress Toolbar"),
+    "CVE-2012-5913": ("WordPress", "WordPress Integrator"),
+}
+# Hosts whose plugin names templates often prefix or suffix with the host's own name.
+HOST_AFFIXES = re.compile(r"^(?:wordpress|prestashop)\s+(?=\S)|\s+(?:wordpress\s+)?plugin$|(?<!\sfor)\s+wordpress$", re.I)
 CVE = re.compile(r"CVE-\d{4}-\d{4,7}")
 # Where a template name's product ends and its affected versions begin, such as
 # "Solr 9.4.0-9.10.1", "Voyager <=1.8.0", "CodiMD <2.5.4" or "Pinot before 1.3.0".
@@ -202,7 +273,12 @@ def write_info(table, products, nvd):
         platform, product = most_common(candidates)[:2]
         if not published.get(cve):
             missing.append(cve)
-        cves[cve] = [names.get(platform, platform), names.get(product, product), published.get(cve, "")]
+        platform, product = names.get(platform, platform), names.get(product, product)
+        platform, product = PLATFORM_NAMES.get(platform, platform), PLATFORM_NAMES.get(product, product)
+        if platform in ("WordPress", "PrestaShop") and product != platform:
+            product = HOST_AFFIXES.sub("", product) or product
+        platform, product = NAME_FIXES.get(cve, (platform, product))
+        cves[cve] = [platform, product, published.get(cve, "")]
     INFO.write_text(json.dumps({
         "sources": ["https://github.com/projectdiscovery/nuclei-templates", "https://nvd.nist.gov/vuln/data-feeds"],
         "fields": ["platform", "product", "published"], "cves": cves,
