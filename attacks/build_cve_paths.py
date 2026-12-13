@@ -55,6 +55,14 @@ HAND_PRODUCTS = {
         "CVE-2026-96655", "CVE-2026-96656")},
 }
 CVE = re.compile(r"CVE-\d{4}-\d{4,7}")
+# Where a template name's product ends and its affected versions begin, such as
+# "Solr 9.4.0-9.10.1", "Voyager <=1.8.0", "CodiMD <2.5.4" or "Pinot before 1.3.0".
+VERSION = re.compile(r"\s*[<>]=?\s*v?\d|\s+v?\d+(?:\.\d+)+|\s+(?:before|prior to|through|up to|versions?)(?:\s|$)")
+# Words of a flaw, not a product: "Brother Printers – Authentication Bypass" names the product first,
+# "Unauthenticated Remote Code Execution – Bricks" last.
+FLAW = re.compile(r"(?:^|(?<=\s))(?<!factor )(?:unauthenticated|authenticated|authentication|remote|code execution|rce|bypass|injection|xss|"
+                  r"(?:memory |information )?disclosure|"
+                  r"cross-site|disclosure|traversal|upload|ssrf|inclusion|command|default|password|vulnerability)\b", re.I)
 RAW = re.compile(r"^\s*([A-Z]+)\s+(\S+)\s+HTTP/", re.M)
 # Paths that say nothing about a specific product even when few templates use them.
 GENERIC = frozenset({
@@ -191,7 +199,7 @@ def write_info(table, products, nvd):
         if not candidates:
             missing.append(cve)
             continue
-        platform, product = max(set(candidates), key=candidates.count)[:2]
+        platform, product = most_common(candidates)[:2]
         if not published.get(cve):
             missing.append(cve)
         cves[cve] = [names.get(platform, platform), names.get(product, product), published.get(cve, "")]
@@ -228,7 +236,7 @@ def display_names(products):
                 spelled = spelling(slug, name)
                 if spelled:
                     votes.setdefault(slug, []).append(spelled)
-    names = {slug: max(set(found), key=found.count) for slug, found in votes.items()}
+    names = {slug: most_common(found) for slug, found in votes.items()}
     for candidates in products.values():
         for platform, product, _ in candidates:
             for slug in (platform, product):
@@ -237,12 +245,17 @@ def display_names(products):
     return names
 
 
+def most_common(values):
+    # Ties go to the first in sort order, so rebuilding gives the same file.
+    return max(sorted(set(values)), key=values.count)
+
+
 def spelling(slug, name):
     letters = [character for character in slug.lower() if character.isalnum()]
     if len(letters) < 2:
         return None
     match = re.search(r"(?<![a-z0-9])" + r"[\W_]{0,3}".join(map(re.escape, letters)) + r"(?![a-z0-9])", name, re.I)
-    return match[0] if match and match[0] != match[0].lower() else None
+    return match[0].replace("'", "") if match and match[0] != match[0].lower() else None
 
 
 def identity(info, name):
@@ -253,8 +266,10 @@ def identity(info, name):
     vendor, product = (re.sub(r"[_-](?:project|team)$", "", str(metadata.get(key) or "").replace("\\", "").strip().lower())
                        for key in ("vendor", "product"))
     # Without metadata the name's first part is the product, minus any version range.
-    fallback = re.split(r"\s+(?:[<>]=?|v?\d+(?:\.\d+)+|before|prior to|through|up to)(?:\s|$)",
-                        name.split(" - ", 1)[0].strip().lower())[0]
+    parts = [part.strip() for part in re.split(r"\s+[-\u2013]\s+", name) if part.strip()] or [name]
+    first = next((part for part in parts if not FLAW.match(part)), parts[0])
+    first = FLAW.split(first, 1)[0].strip() or first
+    fallback = VERSION.split(re.sub(r"\s*\([^)]*\)|'", "", first).lower(), 1)[0].strip()
     product = re.sub(r"[_-]firmware$", "", product.split(",", 1)[0]) or fallback
     platform = framework if framework in PLATFORMS else vendor or product
     return PLATFORMS.get(platform, platform), product, name
