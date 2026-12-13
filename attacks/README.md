@@ -179,7 +179,7 @@ Web requests are classified in three steps (`signatures.py`), most specific firs
 `cve-info.json`, built alongside it, gives each CVE the collector can name a platform, product
 and publish date. The platform and product come from the templates' vendor and product
 metadata (spelled as the template names write them, such as D-Link) or, for the hand-written
-signatures, from `HAND_PRODUCTS` in `build_cve_paths.py`; the dates come from NVD's yearly JSON
+signatures, from `HAND_PRODUCTS` in `build_cve_paths.py`. Templates without product metadata are named from their title; `NAME_FIXES` holds hand-checked names for those whose title runs vendor, product and flaw together, keyed by CVE, so review new ones after a refresh; the dates come from NVD's yearly JSON
 feeds. A few CVEs NVD hasn't published yet have no date.
 
 To refresh both, clone the templates and run
