@@ -205,13 +205,13 @@ def cve_filter(params):
         if params.get(key) and (len(params[key]) > 120 or not params[key].isprintable()):
             raise BadRequest(f"Invalid {key}")
     years = set(params["year"].split(",")) if params.get("year") else set()
-    if years and not all(YEAR.fullmatch(year) for year in years):
+    if years and not all(YEAR.fullmatch(year) or year == "unpublished" for year in years):
         raise BadRequest("Invalid year")
     if params.get("platform") or years:
         described = {cve for cve, (platform, product, published) in CVE_INFO.items()
                      if (not params.get("platform") or platform == params["platform"])
                      and (not params.get("product") or product == params["product"])
-                     and (not years or published[:4] in years)}
+                     and (not years or (published[:4] or "unpublished") in years)}
         allowed = described if allowed is None else allowed & described
     return allowed
 

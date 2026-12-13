@@ -1033,6 +1033,8 @@ class QueryTests(unittest.TestCase):
         self.assertIn('cves=~"(.*,)?(CVE-2021-44228)(,.*)?"', selector(cve="CVE-2021-44228,CVE-2017-9841", product="Log4j",
                                                                        platform="Apache"), "chosen CVEs narrow the product")
         self.assertIn(' | cves="-"', selector(platform="No such platform"))
+        self.assertIn("CVE-2026-57582", selector(year="unpublished"), "reserved, not yet published")
+        self.assertNotIn("CVE-2021-44228", selector(year="unpublished"))
         self.assertNotIn("cves", selector(range="24h"))
         for params in ({"product": "Log4j"}, {"year": "21"}, {"year": "2021,x"}, {"platform": "A\nB"}, {"platform": "x" * 121}):
             with self.assertRaises(BadRequest, msg=params):

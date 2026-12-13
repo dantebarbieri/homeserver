@@ -80,11 +80,12 @@ export function cveDetails(item) {
   return cvesOf(item).map(cve => ({cve, platform: "", product: "", published: "", ...info[cve]}));
 }
 
-// Whether a CVE (an event's, or a facet row) passes the platform, product and year filters.
+// Whether a CVE (an event's, or a facet row) passes the platform, product and year filters. A
+// described CVE without a date is reserved, not yet published; an undescribed one has no year.
 export function cveAllowed(row, parameters) {
   return (!parameters.platform || row.platform === parameters.platform)
     && (!parameters.product || row.product === parameters.product)
-    && (!parameters.year || list(parameters.year).includes(String(row.published || "").slice(0, 4)));
+    && (!parameters.year || list(parameters.year).includes(row.published ? String(row.published).slice(0, 4) : row.platform ? "unpublished" : ""));
 }
 
 // A short badge label: the CVE says more than "Exploit attempt" does.
@@ -519,6 +520,8 @@ const DEMO_WEB = [
   {path: "/wp-content/plugins/hunk-companion/import/app/app.php", technique: "exploit", signature: "cve:CVE-2024-11972",
     signatureLabel: "Hunk Companion < 1.9.0 - Unauthenticated Plugin Installation", cves: "CVE-2024-11972",
     cveInfo: {"CVE-2024-11972": {platform: "WordPress", product: "Hunk Companion", published: "2024-12-31"}}},
+  {path: "/geonetwork/srv/api/records", technique: "exploit", signature: "cve:CVE-2026-57582", signatureLabel: "GeoNetwork - Unauthenticated Access",
+    cves: "CVE-2026-57582", cveInfo: {"CVE-2026-57582": {platform: "GeoNetwork", product: "Core Geonetwork", published: ""}}},
   {path: "/wp-content/plugins/hippoo/readme.txt", kind: "http_recon", technique: "fingerprint", signature: "fingerprint-wp-plugin",
     signatureLabel: "WordPress plugin or theme version check"},
 ];

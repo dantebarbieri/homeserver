@@ -558,7 +558,8 @@ function techniqueFields(item) {
       const link = node("a", cve, "mono");
       Object.assign(link, {href: `https://nvd.nist.gov/vuln/detail/${cve}`, target: "_blank", rel: "noopener noreferrer"});
       link.title = `${cve} on the National Vulnerability Database`;
-      const about = [[platform, product !== platform && product].filter(Boolean).join(" › "), published && `published ${published}`]
+      const about = [[platform, product !== platform && product].filter(Boolean).join(" › "),
+        published ? `published ${published}` : platform && "reserved, not yet published"]
         .filter(Boolean).join(", ");
       entry.append(link);
       if (about) entry.append(node("small", ` ${about}`));
@@ -875,7 +876,6 @@ function renderFacets() {
 // CVEs seen in the window as multi-select choices, narrowed by platform, product and publish year
 // and sorted by events or publish date; chosen ones stay listed even when absent. Choices are
 // reused and only reordered, so the one just toggled keeps keyboard focus.
-const CVES_LISTED = 150;
 let cveSort = localStorage.getItem("attacks.cve-sort") === "newest" ? "newest" : "count";
 
 function fillCveSelect(select, any, totals, current) {
@@ -899,16 +899,25 @@ function fillCves() {
   const years = new Map();
   for (const [date, count] of tally("published", row => cveAllowed(row, {platform: filters.platform, product: filters.product})))
     years.set(date.slice(0, 4), (years.get(date.slice(0, 4)) || 0) + count);
+  const unpublished = cveRows.filter(row => row.platform && !row.published && cveAllowed(row, {platform: filters.platform, product: filters.product}))
+    .reduce((total, row) => total + row.count, 0);
+  if (unpublished || filters.year === "unpublished") years.set("unpublished", unpublished);
+  const yearLabel = year => year === "unpublished" ? "Not yet published" : year;
   fillSources($("cve-year"), "Any year", [...years].sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([year, count]) => [year, facetRows ? `${year} · ${Math.round(count).toLocaleString()}` : year]), filters.year, filters.year);
+    .map(([year, count]) => [year, facetRows ? `${yearLabel(year)} · ${Math.round(count).toLocaleString()}` : yearLabel(year)]),
+    filters.year, yearLabel(filters.year));
   $("cve-sort").value = cveSort;
   $("cve-any").checked = filters.cveAny || filters.cve.size > 0;
   $("cve-any").disabled = filters.cve.size > 0;
   const order = cveSort === "newest"
     ? (a, b) => String(b.published || "").localeCompare(String(a.published || "")) || b.cve.localeCompare(a.cve, undefined, {numeric: true})
     : (a, b) => b.count - a.count || a.cve.localeCompare(b.cve);
+  // Search only narrows this list; it never filters events. Chosen CVEs stay listed.
+  const words = $("cve-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = row => words.every(word => [row.cve, row.platform, row.product, row.published || "not yet published"]
+    .some(value => String(value || "").toLowerCase().includes(word)));
   const matching = [...rows.values()].filter(row => filters.cve.has(row.cve) || cveAllowed(row, filters)).sort(order);
-  const shown = matching.filter((row, index) => index < CVES_LISTED || filters.cve.has(row.cve));
+  const shown = matching.filter(row => filters.cve.has(row.cve) || found(row));
   for (const cve of cveChoices.keys()) if (!rows.has(cve)) cveChoices.delete(cve);
   syncRows($("cve"), shown.map(row => {
     let choice = cveChoices.get(row.cve);
@@ -922,8 +931,10 @@ function fillCves() {
       cveChoices.set(row.cve, choice);
     }
     const product = [row.platform, row.product !== row.platform && row.product].filter(Boolean).join(" › ");
-    choice.querySelector(".cve-product").textContent = [product, row.published].filter(Boolean).join(" · ");
-    choice.title = row.published ? `Published ${row.published} (National Vulnerability Database)` : "";
+    choice.querySelector(".cve-product").textContent = [product, row.published || (row.platform && "not yet published")]
+      .filter(Boolean).join(" · ");
+    choice.title = row.published ? `Published ${row.published} (National Vulnerability Database)`
+      : row.platform ? "Reserved: the ID is assigned but the CVE is not published yet" : "";
     choice.querySelector("input").checked = filters.cve.has(row.cve);
     const count = Math.round(row.count);
     choice.querySelector(".count").textContent = facetRows ? (count < 10000 ? count.toLocaleString() : compact.format(count)) : "";
@@ -931,9 +942,10 @@ function fillCves() {
     return choice;
   }));
   $("cve-note").textContent = !rows.size ? "No requests in this window were aimed at a known CVE."
-    : `CVEs that requests in this window were aimed at, with their event counts${matching.length > shown.length
-      ? `; the first ${CVES_LISTED} of ${matching.length.toLocaleString()} are listed` : ""}. An event matches any chosen CVE. `
-      + "Platform, product and year filter events too; years are when the National Vulnerability Database published the CVE.";
+    : `CVEs that requests in this window were aimed at, with their event counts${words.length
+      ? ` (${shown.length.toLocaleString()} of ${matching.length.toLocaleString()} match the search)` : ""}${cveRows.length >= 1000
+      ? "; only the 1,000 most frequent are listed" : ""}. An event matches any chosen CVE. Platform, product and year filter `
+      + "events too; years are when the National Vulnerability Database published the CVE. The search only narrows this list.";
 }
 
 function demoFacets(scope) {
@@ -1031,6 +1043,8 @@ $("cve-any").onchange = event => applyFilters({cveAny: event.target.checked});
 $("cve-platform").onchange = event => applyFilters({platform: event.target.value, product: ""});
 $("cve-product").onchange = event => applyFilters({product: event.target.value});
 $("cve-year").onchange = event => applyFilters({year: event.target.value});
+$("cve-search").oninput = () => fillCves();
+$("cve-search").onkeydown = event => { if (event.key === "Enter") event.preventDefault(); };
 $("cve-sort").onchange = event => {
   cveSort = event.target.value;
   localStorage.setItem("attacks.cve-sort", cveSort);

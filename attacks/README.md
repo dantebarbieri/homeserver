@@ -219,7 +219,7 @@ signatures that can't name one (Jolokia logback reload, a direct CGI interpreter
 The CVE picker's **Any CVE** shows exactly the events that name one. It also filters by the
 **platform** and **product** a CVE targets (WordPress plugins are grouped under WordPress, so
 choosing WordPress catches every plugin CVE) and by the **year NVD published** it, and sorts
-its list by event count or newest first. `/api/events` accepts `technique` and `cve`, each
+its list by event count or newest first. A search box narrows the list (not the events) by CVE ID, platform, product or date. CVEs whose ID is reserved but not yet published have no date and are under **Not yet published** (`year=unpublished`). `/api/events` accepts `technique` and `cve`, each
 comma-separated (`cve=any` for any CVE), plus `platform`, `product` (which needs `platform`)
 and `year` (comma-separated); these four combine, an event matching when one of its CVEs passes
 them all. Product and year filters work on events collected before they existed, because

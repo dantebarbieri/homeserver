@@ -446,6 +446,9 @@ test("techniques label rows by their CVE, filter and facet like the server", () 
   assert.equal(matchesFilters(described, {platform: "Apache", product: "Log4j", year: "2020,2021"}), true);
   assert.equal(matchesFilters(described, {platform: "WordPress"}), false);
   assert.equal(matchesFilters(described, {year: "2024"}), false, "the year is NVD's publish date");
+  const reserved = {...exploit, cves: "CVE-2026-57582", cveInfo: {"CVE-2026-57582": {platform: "GeoNetwork", product: "Core Geonetwork", published: ""}}};
+  assert.equal(matchesFilters(reserved, {year: "unpublished"}), true, "a reserved CVE has no publish year");
+  assert.equal(matchesFilters(described, {year: "unpublished"}), false);
   assert.equal(matchesFilters(exploit, {platform: "Apache"}), false, "an undescribed CVE has no platform");
   assert.equal(matchesFilters(described, {cve: "CVE-2021-45046", platform: "Apache"}), false, "the chosen CVE must be on the platform");
   const rows = [{type: "web", outcome: "suspected", severity: "high", technique: "exploit", count: 2},
