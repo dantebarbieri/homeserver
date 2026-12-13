@@ -1049,6 +1049,11 @@ for (const picker of document.querySelectorAll(".picker")) picker.addEventListen
   if (!picker.open) return;
   for (const other of document.querySelectorAll(".picker[open]")) if (other !== picker) other.open = false;
   if (picker.id === "source-picker") loadSources();
+  // A menu opening near the right edge slides left to stay on screen.
+  const menu = picker.querySelector(".picker-menu");
+  menu.style.removeProperty("--shift");
+  const overflow = menu.getBoundingClientRect().right - (document.documentElement.clientWidth - 16);
+  if (overflow > 0) menu.style.setProperty("--shift", `${-Math.ceil(overflow)}px`);
 });
 document.addEventListener("pointerdown", event => {
   for (const picker of document.querySelectorAll(".picker[open]")) if (!picker.contains(event.target)) picker.open = false;
