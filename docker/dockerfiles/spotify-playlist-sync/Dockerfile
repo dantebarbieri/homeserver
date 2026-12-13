@@ -1,6 +1,6 @@
 FROM python:3.13-alpine
 # Not COPY --chmod: it also sets the mode of the /app dir it creates, locking out non-root users.
-COPY *.py /app/
+COPY *.py *.json /app/
 RUN chmod -R a+rX /app
 WORKDIR /app
 # Fail the build (an update then keeps the previous image) if a non-root user can't import the app.

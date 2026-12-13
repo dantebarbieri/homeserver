@@ -533,5 +533,31 @@ class RunTests(unittest.TestCase):
         self.assertEqual(plex.lists["9"], ("Candidates", ["1"]))       # Lover is already playing
 
 
+class LibraryPlaylistTests(unittest.TestCase):
+    def test_albums_includes_and_patterns(self):
+        lib = {
+            "/data/media/music/W/LC/01.flac": L("Last Christmas", "Wham!", "Last Christmas", key="1"),
+            "/data/media/music/W/LC/02.flac": L("Everything She Wants", "Wham!", "Last Christmas", key="2"),
+            "/data/media/music/D/WR/01.flac": L("Baby, It's Cold Outside", "Dean Martin", "A Winter Romance", key="3"),
+            "/data/media/music/X/Y/01.flac": L("Santa Baby", "Someone", "Other", key="4"),
+            "/data/media/music/X/Y/02.flac": L("Santa Monica", "Someone", "Other", key="5"),
+            "/data/media/music/Clean Edits/x.flac": L("Christmas Song", "Z", "Clean Edits", key="6"),
+        }
+        specs = {
+            "Classics": {"albums": [{"artist": "Dean Martin", "album": "A Winter Romance"},
+                                    {"artist": "Wham!", "album": "Last Christmas", "title": "Last Christmas"}]},
+            "All": {"include": ["Classics"], "match": r"\b(christmas|santa( claus|'s| baby))\b"},
+        }
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+            import json
+            json.dump(specs, f)
+            f.flush()
+            with patch.object(sync, "LIBRARY_PLAYLISTS", f.name):
+                loaded = sync.load_library_playlists()
+        keys = lambda name: [lib[p]["key"] for p in sync.library_playlist_paths(loaded, name, lib)]
+        self.assertEqual(keys("Classics"), ["3", "1"])
+        self.assertEqual(keys("All"), ["3", "1", "4"])
+
+
 if __name__ == "__main__":
     unittest.main()

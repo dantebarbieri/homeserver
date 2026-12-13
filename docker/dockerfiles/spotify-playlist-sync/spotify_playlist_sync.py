@@ -77,6 +77,9 @@ CANDIDATES_EXCLUDE = [n.strip() for n in os.environ.get("CANDIDATES_EXCLUDE", ""
 CANDIDATES_BUDGET = int(os.environ.get("CANDIDATES_BUDGET", "600"))  # seconds of classifying per run
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "").rstrip("/")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:9b-q4_K_M")
+# Rule-built Plex playlists (listed albums, included playlists, title patterns); "" disables.
+LIBRARY_PLAYLISTS = os.environ.get("LIBRARY_PLAYLISTS", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                                     "library_playlists.json"))
 CLIENT = "spotify-playlist-sync"
 UA = f"homeserver-{CLIENT}/1.0 ( https://github.com/dantebarbieri/homeserver )"
 DAY = 86400
@@ -1105,6 +1108,55 @@ def write_playlist(state, plex, name, keys):
         plex.set_playlist(pid, keys)
 
 
+def load_library_playlists():
+    if not LIBRARY_PLAYLISTS:
+        return {}
+    with open(LIBRARY_PLAYLISTS) as f:
+        specs = json.load(f)
+    for name, spec in specs.items():
+        if spec.get("match"):
+            spec["match_re"] = re.compile(spec["match"], re.I)
+        for inc in spec.get("include", []):
+            if inc not in specs:
+                raise ValueError(f"{LIBRARY_PLAYLISTS}: '{name}' includes unknown playlist '{inc}'")
+    return specs
+
+
+def library_playlist_paths(specs, name, library, seen=()):
+    """Library songs of a rule playlist: its listed albums in order (whole, or only the songs whose
+    title holds "title"), then its included playlists, then every song whose title or album matches."""
+    spec, paths = specs[name], []
+    by_album = {}
+    for path in sorted(library):
+        if not is_clean_edit(path):
+            by_album.setdefault(norm(library[path]["album"]), []).append(path)
+    for want in spec.get("albums", []):
+        artist, title = norm(want["artist"]), norm(want.get("title", ""))
+        for path in by_album.get(norm(want["album"]), []):
+            t = library[path]
+            if artist in norm(t["artist"]) and title in norm(t["title"]):
+                paths.append(path)
+    for inc in spec.get("include", []):
+        if inc not in seen:
+            paths += library_playlist_paths(specs, inc, library, (*seen, name))
+    if spec.get("match_re"):
+        rx = spec["match_re"]
+        # A matching album counts only with 5+ songs, so a Christmas single's B-side stays out.
+        albums = {a: ps for a, ps in by_album.items() if len(ps) >= 5}
+        paths += [p for p in sorted(library, key=lambda p: (library[p]["artist"].strip().casefold(), p))
+                  if not is_clean_edit(p) and (rx.search(library[p]["title"]) or (
+                      rx.search(library[p]["album"]) and p in albums.get(norm(library[p]["album"]), ())))]
+    return list(dict.fromkeys(paths))
+
+
+def update_library_playlists(state, plex, library):
+    specs = load_library_playlists()
+    for name in specs:
+        paths = library_playlist_paths(specs, name, library)
+        log(f"library playlist '{name}': {len(paths)} songs")
+        write_playlist(state, plex, name, list(dict.fromkeys(library[p]["key"] for p in paths)))
+
+
 def ensure_import_list(lidarr, ids):
     il = lidarr.import_list()
     for f in il["fields"]:
@@ -1194,6 +1246,7 @@ def run(plex=None, lidarr=None, spotify=None, mb=None, clean_api=None, ollama=No
                 used.update(playlist_paths(plex, library, name))
         if CANDIDATES_PLAYLIST:
             update_candidates(state, plex, library, used, ollama)
+        update_library_playlists(state, plex, library)
         if spotify_error:
             raise spotify_error
     finally:
@@ -1232,6 +1285,7 @@ def main():
         signal.pause() if hasattr(signal, "pause") else time.sleep(sys.maxsize)
     parse_pairs(PLAYLISTS)
     parse_pairs(PLEX_EXTRAS, "PLEX_EXTRAS")
+    load_library_playlists()
     os.makedirs(STATE, exist_ok=True)
     failures = 0
     while True:
