@@ -876,6 +876,7 @@ function renderFacets() {
 // CVEs seen in the window as multi-select choices, narrowed by platform, product and publish year
 // and sorted by events or publish date; chosen ones stay listed even when absent. Choices are
 // reused and only reordered, so the one just toggled keeps keyboard focus.
+const newness = row => row.published ? String(row.published) : row.platform ? "9999" : "";
 let cveSort = localStorage.getItem("attacks.cve-sort") === "newest" ? "newest" : "count";
 
 function fillCveSelect(select, any, totals, current) {
@@ -910,7 +911,8 @@ function fillCves() {
   $("cve-any").checked = filters.cveAny || filters.cve.size > 0;
   $("cve-any").disabled = filters.cve.size > 0;
   const order = cveSort === "newest"
-    ? (a, b) => String(b.published || "").localeCompare(String(a.published || "")) || b.cve.localeCompare(a.cve, undefined, {numeric: true})
+    // Reserved CVEs (described, no date yet) are newer than any published one; undescribed ones go last.
+    ? (a, b) => newness(b).localeCompare(newness(a)) || b.cve.localeCompare(a.cve, undefined, {numeric: true})
     : (a, b) => b.count - a.count || a.cve.localeCompare(b.cve);
   // Search only narrows this list; it never filters events. Chosen CVEs stay listed.
   const words = $("cve-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
