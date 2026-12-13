@@ -37,6 +37,20 @@ SCAN_PAGE, SCAN_PAGES = 1000, 5
 NANO = 1_000_000_000
 CVE = re.compile(r"CVE-\d{4}-\d{4,7}")
 CVES_SHOWN = 40
+CVES_LISTED = 1000
+YEAR = re.compile(r"(?:19|20)\d{2}")
+
+
+def load_cve_info(path=Path(__file__).with_name("cve-info.json")):
+    """Each known CVE's (platform, product, published), from build_cve_paths.py."""
+    try:
+        return {cve: tuple(row) for cve, row in json.loads(path.read_text(encoding="utf-8"))["cves"].items()}
+    except (OSError, ValueError, KeyError, TypeError):
+        logging.warning("cve-info.json unavailable: CVE products and dates are not shown")
+        return {}
+
+
+CVE_INFO = load_cve_info()
 # Kinds whose stored path can be labelled at read time, for events collected before techniques existed.
 WEB_KINDS = ("http_probe", "http_denied", "plex_probe")
 
@@ -47,7 +61,7 @@ class BadRequest(Exception):
 
 def parameters(query):
     try:
-        raw = parse_qs(query, keep_blank_values=True, max_num_fields=16, strict_parsing=True)
+        raw = parse_qs(query, keep_blank_values=True, max_num_fields=20, strict_parsing=True)
         if any(len(values) != 1 for values in raw.values()):
             raise ValueError()
         return {key: values[0] for key, values in raw.items()}
@@ -88,8 +102,8 @@ def reputation_match(selected, grades):
 
 
 def event_query(params, now, networks=(), pollers=()):
-    if set(params) - {"range", "type", "outcome", "severity", "technique", "cve", "ip", "country", "asn", "reputation",
-                      "before", "after", "own", "pollers"}:
+    if set(params) - {"range", "type", "outcome", "severity", "technique", "cve", "platform", "product", "year", "ip",
+                      "country", "asn", "reputation", "before", "after", "own", "pollers"}:
         raise BadRequest("Unknown filter")
     period = params.get("range", "24h")
     if period not in RANGES:
@@ -114,12 +128,7 @@ def event_query(params, now, networks=(), pollers=()):
     if params.get("technique"):
         techniques = choices(params["technique"], TECHNIQUES, "technique")
         selector += " | technique=~" + json.dumps(alternatives(techniques))
-    if params.get("cve"):
-        cves = params["cve"].split(",")
-        if len(cves) > CVES_SHOWN or len(set(cves)) != len(cves) or not all(CVE.fullmatch(cve) for cve in cves):
-            raise BadRequest("Invalid CVE identifier")
-        # Events list their CVEs comma-separated; match any chosen one, whole.
-        selector += " | cves=~" + json.dumps(f"(.*,)?({'|'.join(cves)})(,.*)?")
+    selector += cve_selector(params)
     if params.get("ip"):
         try:
             ip = str(ipaddress.ip_address(params["ip"]))
@@ -177,6 +186,53 @@ def scope(params, networks, pollers, labels=""):
 # The stream's own `type` wins over the parsed field, which Loki renames type_extracted.
 RETYPE = (' | label_format type=`{{ if eq .type "game" }}{{ if eq .service "Hytale" }}hytale{{ else }}satisfactory'
           '{{ end }}{{ else }}{{ .type }}{{ end }}`')
+
+
+def cve_filter(params):
+    """The CVEs the cve, platform, product and year filters allow: None for any CVE at all
+    (cve=any), False when none of them is set."""
+    if not any(params.get(key) for key in ("cve", "platform", "product", "year")):
+        return False
+    allowed = None
+    if params.get("cve") and params["cve"] != "any":
+        cves = params["cve"].split(",")
+        if len(cves) > CVES_SHOWN or len(set(cves)) != len(cves) or not all(CVE.fullmatch(cve) for cve in cves):
+            raise BadRequest("Invalid CVE identifier")
+        allowed = set(cves)
+    if params.get("product") and not params.get("platform"):
+        raise BadRequest("A product filter needs its platform")
+    for key in ("platform", "product"):
+        if params.get(key) and (len(params[key]) > 120 or not params[key].isprintable()):
+            raise BadRequest(f"Invalid {key}")
+    years = set(params["year"].split(",")) if params.get("year") else set()
+    if years and not all(YEAR.fullmatch(year) or year == "unpublished" for year in years):
+        raise BadRequest("Invalid year")
+    if params.get("platform") or years:
+        described = {cve for cve, (platform, product, published) in CVE_INFO.items()
+                     if (not params.get("platform") or platform == params["platform"])
+                     and (not params.get("product") or product == params["product"])
+                     and (not years or (published[:4] or "unpublished") in years)}
+        allowed = described if allowed is None else allowed & described
+    return allowed
+
+
+def cve_selector(params):
+    allowed = cve_filter(params)
+    if allowed is False:
+        return ""
+    if allowed is None:
+        return ' | cves!=""'
+    if not allowed:
+        return ' | cves="-"'  # Nothing matches; still a valid query.
+    # Events list their CVEs comma-separated; match any allowed one, whole.
+    return " | cves=~" + json.dumps(f"(.*,)?({'|'.join(sorted(allowed))})(,.*)?")
+
+
+def described(item):
+    """An event with the platform, product and NVD publish date of each CVE it names."""
+    found = {cve: CVE_INFO[cve] for cve in CVE.findall(item.get("cves") or "") if cve in CVE_INFO}
+    return {**item, "cveInfo": {cve: dict(zip(("platform", "product", "published"), row)) for cve, row in found.items()}} \
+        if found else item
 
 
 def retyped(item):
@@ -319,7 +375,7 @@ class API:
                         or not isinstance(item.get("id"), str) or not isinstance(item.get("ip"), str)):
                     raise UpstreamError("Invalid normalized event")
                 origin = origin_of(item, *context)
-                rows.append({**labelled(item), "origin": origin, "cursor": ns,
+                rows.append({**described(labelled(item)), "origin": origin, "cursor": ns,
                              "severity": SEVERITY.get(item.get("kind"), "low")})
         rows.sort(key=lambda item: int(item["cursor"]), reverse=not forward)
         return rows
@@ -415,14 +471,16 @@ class API:
 
     def facets(self, params):
         # Type, outcome, severity, technique and reputation filters are applied by the browser, so
-        # each picker can count its options against the others without another round trip. A CVE
-        # is a scope like a source: it filters the counts, and its own list ignores it.
-        if set(params) - {"range", "ip", "country", "asn", "cve", "own", "pollers"}:
+        # each picker can count its options against the others without another round trip. CVE
+        # filters (CVE, platform, product, year) are a scope like a source: they filter the
+        # counts, and the CVE list ignores them so the browser can offer the rest.
+        if set(params) - {"range", "ip", "country", "asn", "cve", "platform", "product", "year", "own", "pollers"}:
             raise BadRequest("Unknown facet filter")
         context = self.context(self.collector.request("/status"))
         now = time.time()
         query, _, _ = event_query(params, now, *context)
-        unscoped, _, _ = event_query({key: value for key, value in params.items() if key != "cve"}, now, *context)
+        unscoped, _, _ = event_query({key: value for key, value in params.items()
+                                      if key not in ("cve", "platform", "product", "year")}, now, *context)
         period = params.get("range", "24h")
         try:
             grades = self.grades(params)
@@ -461,9 +519,10 @@ class API:
                 raise UpstreamError("CVE counts contain an invalid value")
             for cve in set(CVE.findall(row["metric"].get("cves", ""))):
                 cves[cve] = cves.get(cve, 0) + value
-        top = sorted(cves.items(), key=lambda pair: (-pair[1], pair[0]))[:CVES_SHOWN]
+        top = sorted(cves.items(), key=lambda pair: (-pair[1], pair[0]))[:CVES_LISTED]
         return {"range": period, "queriedAt": now, "reputation": grades is not None, "counts": counts,
-                "cves": [{"cve": cve, "count": count} for cve, count in top]}
+                "cves": [{"cve": cve, "count": count, **dict(zip(("platform", "product", "published"), CVE_INFO.get(cve, ())))}
+                         for cve, count in top]}
 
     def stats(self, params):
         period = params.get("range", "24h")

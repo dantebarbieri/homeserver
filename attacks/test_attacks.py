@@ -26,7 +26,7 @@ from events import (KINDS, MEDIA, PORTS, PROTOCOLS, SEVERITIES, SEVERITY, TECHNI
                     parse_endlessh, parse_fail2ban, parse_flow, parse_forgejo_ssh, parse_hytale, parse_npm, parse_plex,
                     parse_plex_done, parse_ssh, refine, traffic_origin)
 from rdns import ReverseDNS, known, lookup
-from server import API, NANO, RETYPE, BadRequest, event_query, labelled, parameters, poll_windows, reputation_match, retyped
+from server import API, NANO, RETYPE, BadRequest, described, event_query, labelled, parameters, poll_windows, reputation_match, retyped
 from signatures import SIGNATURES, TEMPLATES, classify
 from ssh_keys import SSHKeys
 from networks import FEEDS, Networks
@@ -988,7 +988,9 @@ class QueryTests(unittest.TestCase):
             {"type": "plex", "outcome": "observed", "severity": "info", "technique": "", "count": 6.0},
             {"type": "plex", "outcome": "observed", "severity": "low", "technique": "", "count": 3.0},
             {"type": "web", "outcome": "suspected", "severity": "high", "technique": "exploit", "count": 5.0}])
-        self.assertEqual(result["cves"], [{"cve": "CVE-2021-44228", "count": 5.0}, {"cve": "CVE-2021-45046", "count": 3.0}])
+        self.assertEqual(result["cves"], [
+            {"cve": "CVE-2021-44228", "count": 5.0, "platform": "Apache", "product": "Log4j", "published": "2021-12-10"},
+            {"cve": "CVE-2021-45046", "count": 3.0, "platform": "Apache", "product": "Log4j", "published": "2021-12-14"}])
         queries = [call.args[1]["query"] for call in loki.request.call_args_list]
         counted = next(query for query in queries if "keep type" in query)
         listed = next(query for query in queries if "sum by (cves)" in query)
@@ -1014,8 +1016,29 @@ class QueryTests(unittest.TestCase):
                          {"technique": "secrets", "signature": "secrets-vcs", "techniqueInferred": True})
         plex = {"id": "b", "type": "plex", "kind": "plex_probe", "ip": IP, "path": "/login/hostinfo.cgi", "method": "GET"}
         self.assertEqual(labelled(plex)["cves"], "CVE-2024-54763")
+        self.assertEqual(described(labelled(plex))["cveInfo"]["CVE-2024-54763"]["published"], "2025-01-06")
+        self.assertNotIn("cveInfo", described(old))
         self.assertEqual(labelled({**old, "technique": "exposure"})["technique"], "exposure", "stored labels win")
         self.assertNotIn("technique", labelled({**old, "path": "/ordinary"}))
+
+    def test_cve_product_year_and_any_filters(self):
+        def selector(**params):
+            return event_query(params, time.time())[0]
+        self.assertIn(' | cves!=""', selector(cve="any"))
+        log4j = selector(platform="Apache", product="Log4j")
+        self.assertIn('cves=~"(.*,)?(CVE-2021-44228|CVE-2021-45046)(,.*)?"', log4j)
+        wordpress = selector(platform="WordPress", year="2024")
+        self.assertIn("CVE-2024-11972", wordpress, "a plugin's CVE is under WordPress")
+        self.assertNotIn("CVE-2022-0429", wordpress, "published in 2022")
+        self.assertIn('cves=~"(.*,)?(CVE-2021-44228)(,.*)?"', selector(cve="CVE-2021-44228,CVE-2017-9841", product="Log4j",
+                                                                       platform="Apache"), "chosen CVEs narrow the product")
+        self.assertIn(' | cves="-"', selector(platform="No such platform"))
+        self.assertIn("CVE-2026-57582", selector(year="unpublished"), "reserved, not yet published")
+        self.assertNotIn("CVE-2021-44228", selector(year="unpublished"))
+        self.assertNotIn("cves", selector(range="24h"))
+        for params in ({"product": "Log4j"}, {"year": "21"}, {"year": "2021,x"}, {"platform": "A\nB"}, {"platform": "x" * 121}):
+            with self.assertRaises(BadRequest, msg=params):
+                event_query(params, time.time())
 
     def test_reputation_match_mirrors_the_pickers_and_needs_a_key(self):
         grades = {"high": ["1.2.3.4"], "medium": ["5.6.7.8"], "clean": ["2001:db8::1"], "reported": ["9.9.9.9", "1.2.3.4"]}

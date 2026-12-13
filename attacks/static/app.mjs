@@ -1,4 +1,4 @@
-import {TYPES, OUTCOMES, SEVERITIES, REPUTATIONS, TECHNIQUES, PROTOCOLS, HANDSHAKES, REGIONS, reputationGrade, severityOf, matchesFilters, facetCounts, mergeEvents, diffEvents, project, duration, liveTrapping, trapDuration, trapTime, trapSince, ago, demoEvents, demoLiveEvent, demoCloseEvent, demoTrapping, FLASH, FOLLOW, isFresh, countryFlag, regionOf, regionFlag, regionFlagImage, cvesOf, techniqueLabel, MAP_DEFAULTS, mapSettings, mapActivity, notDrawn, TYPE_ORDER, SEVERITY_ORDER, slices, slicePath, groupBySource, rateSummary} from "./model.mjs";
+import {TYPES, OUTCOMES, SEVERITIES, REPUTATIONS, TECHNIQUES, PROTOCOLS, HANDSHAKES, REGIONS, reputationGrade, severityOf, matchesFilters, facetCounts, mergeEvents, diffEvents, project, duration, liveTrapping, trapDuration, trapTime, trapSince, ago, demoEvents, demoLiveEvent, demoCloseEvent, demoTrapping, FLASH, FOLLOW, isFresh, countryFlag, regionOf, regionFlag, regionFlagImage, cvesOf, cveDetails, cveAllowed, techniqueLabel, MAP_DEFAULTS, mapSettings, mapActivity, notDrawn, TYPE_ORDER, SEVERITY_ORDER, slices, slicePath, groupBySource, rateSummary} from "./model.mjs";
 import {createMapView, fitView, placeArrival} from "./map-view.mjs";
 import {createGlobe, detailLevel, followCenter, prepareGrid} from "./globe.mjs";
 import {MAP_FILES} from "./atlas.mjs";
@@ -549,15 +549,21 @@ function setGrouped(value, draw = true) {
 
 // What the event was after and the evidence behind it. CVE links open NVD only when clicked.
 function techniqueFields(item) {
-  const technique = TECHNIQUES[item.technique], cves = cvesOf(item);
+  const technique = TECHNIQUES[item.technique], cves = cveDetails(item);
   let links;
   if (cves.length) {
     links = node("span", undefined, "cve-links");
-    for (const cve of cves) {
+    for (const {cve, platform, product, published} of cves) {
+      const entry = node("span", undefined, "cve-link");
       const link = node("a", cve, "mono");
       Object.assign(link, {href: `https://nvd.nist.gov/vuln/detail/${cve}`, target: "_blank", rel: "noopener noreferrer"});
       link.title = `${cve} on the National Vulnerability Database`;
-      links.append(link);
+      const about = [[platform, product !== platform && product].filter(Boolean).join(" › "),
+        published ? `published ${published}` : platform && "reserved, not yet published"]
+        .filter(Boolean).join(", ");
+      entry.append(link);
+      if (about) entry.append(node("small", ` ${about}`));
+      links.append(entry);
     }
   }
   return {
@@ -708,11 +714,18 @@ $("filter-network").onclick = () => {
 $("health").onclick = () => { $("sources").hidden = !$("sources").hidden; };
 
 // Filters live here, not in the form, so the detail dialog and map can set them too.
-const filters = {severity: "", type: new Set(), outcome: new Set(), technique: new Set(), cve: new Set(), reputation: new Set(), ip: "", country: "", asn: ""};
+const CLEARED = () => ({severity: "", type: new Set(), outcome: new Set(), technique: new Set(), cve: new Set(), cveAny: false,
+  platform: "", product: "", year: "", reputation: new Set(), ip: "", country: "", asn: ""});
+const filters = CLEARED();
 const SETS = ["type", "outcome", "technique", "reputation"];
-// Filters that narrow the facet counts themselves, like the source filters. CVE is a set whose options come from the facets.
+// Filters that narrow the facet counts themselves, like the source filters. The CVE filters
+// (chosen CVEs, any CVE, platform, product, publish year) take their options from the facets.
 const SCOPES = ["ip", "country", "asn"];
-const cveScope = () => filters.cve.size ? {cve: [...filters.cve].join(",")} : {};
+const CVE_SCOPES = ["platform", "product", "year"];
+const cveScope = () => ({
+  ...(filters.cve.size ? {cve: [...filters.cve].join(",")} : filters.cveAny ? {cve: "any"} : {}),
+  ...Object.fromEntries(CVE_SCOPES.filter(name => filters[name]).map(name => [name, filters[name]])),
+});
 const networkNames = new Map();
 let sourcesKey = "", sourcesAt = 0;
 const regionNames = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(undefined, {type: "region"}) : null;
@@ -745,6 +758,9 @@ function activeFilters() {
     filters.outcome.size && [["outcome"], `Outcome: ${label(OUTCOMES, filters.outcome)}`],
     filters.technique.size && [["technique"], `Technique: ${label(Object.entries(TECHNIQUES).map(([value, {label: text}]) => [value, text]), filters.technique)}`],
     filters.cve.size && [["cve"], `CVE: ${[...filters.cve].join(", ")}`],
+    filters.cveAny && !filters.cve.size && [["cveAny"], "CVE: any"],
+    filters.platform && [["platform", "product"], `CVE platform: ${filters.platform}${filters.product ? ` › ${filters.product}` : ""}`],
+    filters.year && [["year"], `CVE published: ${filters.year}`],
     filters.reputation.size && [["reputation"], `AbuseIPDB: ${label(REPUTATIONS, filters.reputation)}`],
     filters.ip && [["ip"], `IP: ${filters.ip}`],
     filters.country && [["country"], `Country: ${countryName(filters.country)}`],
@@ -775,7 +791,7 @@ function syncFilters() {
     fillSources($(id), any, rows, current, label);
   }
   const counts = {"type-picker": filters.type.size, "outcome-picker": filters.outcome.size,
-    "technique-picker": filters.technique.size, "cve-picker": filters.cve.size, "reputation-picker": filters.reputation.size,
+    "technique-picker": filters.technique.size, "cve-picker": filters.cve.size + (filters.cveAny && !filters.cve.size) + !!filters.platform + !!filters.year, "reputation-picker": filters.reputation.size,
     "source-picker": [filters.ip, filters.country, filters.asn].filter(Boolean).length};
   for (const [id, count] of Object.entries(counts)) {
     const badge = $(id).querySelector("summary b");
@@ -785,14 +801,14 @@ function syncFilters() {
   const active = activeFilters();
   $("clear-filters").disabled = !active.length;
   $("active-filters").hidden = !active.length;
-  $("active-filters").replaceChildren(...active.map(([[name], text]) => {
+  $("active-filters").replaceChildren(...active.map(([names, text]) => {
     const chip = node("button", text, "chip");
     chip.type = "button";
     chip.append(node("span", "✕", "chip-remove"));
     chip.querySelector(".chip-remove").setAttribute("aria-hidden", "true");
     chip.setAttribute("aria-label", `Remove filter ${text}`);
-    chip.onclick = () => TOGGLES.includes(name) ? ($(name).checked = false, applyFilters())
-      : applyFilters({[name]: SETS.includes(name) || name === "cve" ? new Set() : ""});
+    chip.onclick = () => TOGGLES.includes(names[0]) ? ($(names[0]).checked = false, applyFilters())
+      : applyFilters(Object.fromEntries(names.map(name => [name, CLEARED()[name]])));
     return chip;
   }));
   renderFacets();
@@ -808,7 +824,7 @@ function applyFilters(change = {}) {
 function clearFilters() {
   for (const name of TOGGLES) $(name).checked = false;
   sourcesKey = "";
-  return applyFilters({severity: "", type: new Set(), outcome: new Set(), technique: new Set(), cve: new Set(), reputation: new Set(), ip: "", country: "", asn: ""});
+  return applyFilters(CLEARED());
 }
 
 function buildFilters() {
@@ -857,29 +873,81 @@ function renderFacets() {
   fillCves();
 }
 
-// CVEs seen in the window, most frequent first, as multi-select choices; chosen ones stay listed even when absent.
-// Choices are reused and only reordered, so the one just toggled keeps keyboard focus.
+// CVEs seen in the window as multi-select choices, narrowed by platform, product and publish year
+// and sorted by events or publish date; chosen ones stay listed even when absent. Choices are
+// reused and only reordered, so the one just toggled keeps keyboard focus.
+const newness = row => row.published ? String(row.published) : row.platform ? "9999" : "";
+let cveSort = localStorage.getItem("attacks.cve-sort") === "newest" ? "newest" : "count";
+
+function fillCveSelect(select, any, totals, current) {
+  const rows = [...totals].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+  if (current && !totals.has(current)) rows.push([current, 0]);
+  fillSources(select, any, rows.map(([value, count]) => [value, facetRows ? `${value} · ${Math.round(count).toLocaleString()}` : value]), current);
+}
+
 function fillCves() {
-  const counts = new Map(cveRows.map(row => [row.cve, row.count]));
-  for (const cve of filters.cve) if (!counts.has(cve)) counts.set(cve, 0);
-  for (const cve of cveChoices.keys()) if (!counts.has(cve)) cveChoices.delete(cve);
-  syncRows($("cve"), [...counts].map(([cve, count]) => {
-    let choice = cveChoices.get(cve);
+  const rows = new Map(cveRows.map(row => [row.cve, row]));
+  for (const cve of filters.cve) if (!rows.has(cve)) rows.set(cve, {cve, count: 0, platform: "", product: "", published: ""});
+  const tally = (key, keep = () => true) => {
+    const totals = new Map();
+    for (const row of cveRows) if (row[key] && keep(row)) totals.set(row[key], (totals.get(row[key]) || 0) + row.count);
+    return totals;
+  };
+  fillCveSelect($("cve-platform"), "Any platform", tally("platform", row => cveAllowed(row, {year: filters.year})), filters.platform);
+  $("cve-product-field").hidden = !filters.platform;
+  fillCveSelect($("cve-product"), "Any product", tally("product", row => cveAllowed(row, {platform: filters.platform, year: filters.year})),
+    filters.product);
+  const years = new Map();
+  for (const [date, count] of tally("published", row => cveAllowed(row, {platform: filters.platform, product: filters.product})))
+    years.set(date.slice(0, 4), (years.get(date.slice(0, 4)) || 0) + count);
+  const unpublished = cveRows.filter(row => row.platform && !row.published && cveAllowed(row, {platform: filters.platform, product: filters.product}))
+    .reduce((total, row) => total + row.count, 0);
+  if (unpublished || filters.year === "unpublished") years.set("unpublished", unpublished);
+  const yearLabel = year => year === "unpublished" ? "Not yet published" : year;
+  fillSources($("cve-year"), "Any year", [...years].sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([year, count]) => [year, facetRows ? `${yearLabel(year)} · ${Math.round(count).toLocaleString()}` : yearLabel(year)]),
+    filters.year, yearLabel(filters.year));
+  $("cve-sort").value = cveSort;
+  $("cve-any").checked = filters.cveAny || filters.cve.size > 0;
+  $("cve-any").disabled = filters.cve.size > 0;
+  const order = cveSort === "newest"
+    // Reserved CVEs (described, no date yet) are newer than any published one; undescribed ones go last.
+    ? (a, b) => newness(b).localeCompare(newness(a)) || b.cve.localeCompare(a.cve, undefined, {numeric: true})
+    : (a, b) => b.count - a.count || a.cve.localeCompare(b.cve);
+  // Search only narrows this list; it never filters events. Chosen CVEs stay listed.
+  const words = $("cve-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = row => words.every(word => [row.cve, row.platform, row.product, row.published || "not yet published"]
+    .some(value => String(value || "").toLowerCase().includes(word)));
+  const matching = [...rows.values()].filter(row => filters.cve.has(row.cve) || cveAllowed(row, filters)).sort(order);
+  const shown = matching.filter(row => filters.cve.has(row.cve) || found(row));
+  for (const cve of cveChoices.keys()) if (!rows.has(cve)) cveChoices.delete(cve);
+  syncRows($("cve"), shown.map(row => {
+    let choice = cveChoices.get(row.cve);
     if (!choice) {
-      choice = node("label", undefined, "choice");
+      choice = node("label", undefined, "choice cve-choice");
       const input = node("input");
-      Object.assign(input, {type: "checkbox", value: cve});
-      choice.append(input, node("span", cve, "mono"), node("small", undefined, "count"));
-      cveChoices.set(cve, choice);
+      Object.assign(input, {type: "checkbox", value: row.cve});
+      const text = node("span", undefined, "cve-text");
+      text.append(node("span", row.cve, "mono"), node("small", undefined, "cve-product"));
+      choice.append(input, text, node("small", undefined, "count"));
+      cveChoices.set(row.cve, choice);
     }
-    choice.querySelector("input").checked = filters.cve.has(cve);
-    const shown = Math.round(count);
-    choice.querySelector(".count").textContent = facetRows ? (shown < 10000 ? shown.toLocaleString() : compact.format(shown)) : "";
-    choice.classList.toggle("zero", !!facetRows && !shown);
+    const product = [row.platform, row.product !== row.platform && row.product].filter(Boolean).join(" › ");
+    choice.querySelector(".cve-product").textContent = [product, row.published || (row.platform && "not yet published")]
+      .filter(Boolean).join(" · ");
+    choice.title = row.published ? `Published ${row.published} (National Vulnerability Database)`
+      : row.platform ? "Reserved: the ID is assigned but the CVE is not published yet" : "";
+    choice.querySelector("input").checked = filters.cve.has(row.cve);
+    const count = Math.round(row.count);
+    choice.querySelector(".count").textContent = facetRows ? (count < 10000 ? count.toLocaleString() : compact.format(count)) : "";
+    choice.classList.toggle("zero", !!facetRows && !count);
     return choice;
   }));
-  $("cve-note").textContent = counts.size ? "CVEs that requests in this window were aimed at, with their event counts. An event matches any chosen CVE."
-    : "No requests in this window were aimed at a known CVE.";
+  $("cve-note").textContent = !rows.size ? "No requests in this window were aimed at a known CVE."
+    : `CVEs that requests in this window were aimed at, with their event counts${words.length
+      ? ` (${shown.length.toLocaleString()} of ${matching.length.toLocaleString()} match the search)` : ""}${cveRows.length >= 1000
+      ? "; only the 1,000 most frequent are listed" : ""}. An event matches any chosen CVE. Platform, product and year filter `
+      + "events too; years are when the National Vulnerability Database published the CVE. The search only narrows this list.";
 }
 
 function demoFacets(scope) {
@@ -891,9 +959,9 @@ function demoFacets(scope) {
     rows.set(key, {...row, count: (rows.get(key)?.count || 0) + 1});
   }
   const cves = new Map();
-  for (const item of demoFeed().filter(item => matchesFilters(item, {...scope, cve: ""})))
-    for (const cve of cvesOf(item)) cves.set(cve, (cves.get(cve) || 0) + 1);
-  return {reputation: true, counts: [...rows.values()], cves: [...cves].map(([cve, count]) => ({cve, count})).sort((a, b) => b.count - a.count)};
+  for (const item of demoFeed().filter(item => matchesFilters(item, {...scope, cve: "", platform: "", product: "", year: ""})))
+    for (const row of cveDetails(item)) cves.set(row.cve, {...row, count: (cves.get(row.cve)?.count || 0) + 1});
+  return {reputation: true, counts: [...rows.values()], cves: [...cves.values()].sort((a, b) => b.count - a.count)};
 }
 
 async function loadFacets() {
@@ -973,6 +1041,17 @@ $("cve").onchange = event => {
   event.target.checked ? next.add(event.target.value) : next.delete(event.target.value);
   applyFilters({cve: next});
 };
+$("cve-any").onchange = event => applyFilters({cveAny: event.target.checked});
+$("cve-platform").onchange = event => applyFilters({platform: event.target.value, product: ""});
+$("cve-product").onchange = event => applyFilters({product: event.target.value});
+$("cve-year").onchange = event => applyFilters({year: event.target.value});
+$("cve-search").oninput = () => fillCves();
+$("cve-search").onkeydown = event => { if (event.key === "Enter") event.preventDefault(); };
+$("cve-sort").onchange = event => {
+  cveSort = event.target.value;
+  localStorage.setItem("attacks.cve-sort", cveSort);
+  fillCves();
+};
 $("asn").onchange = event => {
   const option = event.target.selectedOptions[0];
   if (option?.value) networkNames.set(option.value, option.textContent.replace(/ \(AS\d+\).*$/, ""));
@@ -986,6 +1065,11 @@ for (const picker of document.querySelectorAll(".picker")) picker.addEventListen
   if (!picker.open) return;
   for (const other of document.querySelectorAll(".picker[open]")) if (other !== picker) other.open = false;
   if (picker.id === "source-picker") loadSources();
+  // A menu opening near the right edge slides left to stay on screen.
+  const menu = picker.querySelector(".picker-menu");
+  menu.style.removeProperty("--shift");
+  const overflow = menu.getBoundingClientRect().right - (document.documentElement.clientWidth - 16);
+  if (overflow > 0) menu.style.setProperty("--shift", `${-Math.ceil(overflow)}px`);
 });
 document.addEventListener("pointerdown", event => {
   for (const picker of document.querySelectorAll(".picker[open]")) if (!picker.contains(event.target)) picker.open = false;

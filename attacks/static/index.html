@@ -91,6 +91,14 @@
         </details>
         <details id="cve-picker" class="picker"><summary><span>CVE</span><b></b></summary>
           <div class="picker-menu cve-menu">
+            <label class="choice cve-any" title="Every event aimed at a known CVE, whichever one."><input id="cve-any" type="checkbox"><span>Any CVE</span></label>
+            <div class="cve-scope">
+              <label class="cve-search">Search<input id="cve-search" type="search" placeholder="CVE, platform, product or date" autocomplete="off" spellcheck="false"></label>
+              <label>Platform<select id="cve-platform"></select></label>
+              <label id="cve-product-field" hidden>Product<select id="cve-product"></select></label>
+              <label>Published<select id="cve-year"></select></label>
+              <label>Sort<select id="cve-sort"><option value="count">Most events</option><option value="newest">Newest first</option></select></label>
+            </div>
             <div id="cve" role="group" aria-label="CVE"></div>
             <small id="cve-note">CVEs that requests in this window were aimed at. An event matches any chosen CVE.</small>
           </div>

@@ -176,9 +176,18 @@ Web requests are classified in three steps (`signatures.py`), most specific firs
    app answered with a single-page catch-all (200) therefore isn't matched against it.
 3. **General signatures**: login pages, fingerprinting, scanner probes and crawler files.
 
-To refresh the table, clone the templates and run
-`uv run --no-project --with pyyaml python attacks/build_cve_paths.py <checkout>`; it
-records the commit. Only events collected after a refresh use it.
+`cve-info.json`, built alongside it, gives each CVE the collector can name a platform, product
+and publish date. The platform and product come from the templates' vendor and product
+metadata (spelled as the template names write them, such as D-Link) or, for the hand-written
+signatures, from `HAND_PRODUCTS` in `build_cve_paths.py`; the dates come from NVD's yearly JSON
+feeds. A few CVEs NVD hasn't published yet have no date.
+
+To refresh both, clone the templates and run
+`uv run --no-project --with pyyaml python attacks/build_cve_paths.py <checkout> <nvd-cache>`;
+it records the commit and downloads the NVD feeds it needs (a few hundred MB) into the cache
+directory. Only events collected after a refresh use the new paths; product and date changes
+apply to every event. Add a hand-written signature's CVE to `HAND_PRODUCTS` when no template
+describes it (the build lists CVEs left without a product or date).
 
 The collector reads the full request target, query included, and the user agent **in memory**
 to classify a request; the query is never stored. The **user agent** is stored (truncated) on
@@ -205,9 +214,18 @@ CVE-2024-12847 and CVE-2025-34037), and now carry them.
 
 **Filters**: the **Technique** picker selects techniques, and the **CVE** picker selects any
 of the CVEs requests in the window were aimed at (an event matches any chosen CVE), both with
-counts. `/api/events` accepts `technique` and `cve`, each comma-separated; `/api/facets`
-counts techniques and lists the window's top 40 CVEs, ignoring the chosen CVEs so the list
-stays complete. Older web events, from
+counts. **Exploit attempt** is the technique of every request that names a CVE, plus two
+signatures that can't name one (Jolokia logback reload, a direct CGI interpreter request).
+The CVE picker's **Any CVE** shows exactly the events that name one. It also filters by the
+**platform** and **product** a CVE targets (WordPress plugins are grouped under WordPress, so
+choosing WordPress catches every plugin CVE) and by the **year NVD published** it, and sorts
+its list by event count or newest first. A search box narrows the list (not the events) by CVE ID, platform, product or date. CVEs whose ID is reserved but not yet published have no date and are under **Not yet published** (`year=unpublished`). `/api/events` accepts `technique` and `cve`, each
+comma-separated (`cve=any` for any CVE), plus `platform`, `product` (which needs `platform`)
+and `year` (comma-separated); these four combine, an event matching when one of its CVEs passes
+them all. Product and year filters work on events collected before they existed, because
+they are looked up from the CVE IDs. `/api/facets` counts techniques and lists up to 1,000 of
+the window's CVEs with their platform, product and publish date, ignoring the CVE filters so
+the list stays complete; event rows carry the same details in `cveInfo`. Older web events, from
 before techniques existed, are labelled from their stored path when shown (without the query,
 so query-only exploits can't be recognized), but filters only match labels stored at
 collection.
