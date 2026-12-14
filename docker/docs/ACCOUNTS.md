@@ -130,3 +130,19 @@ runbook for redoing it, e.g. after a restore. Gated on the Skyjo restore test
 curl -fsS https://accounts.danteb.com/v1/ready
 docker exec accounts accounts-admin sync-games   # re-reads games.json
 ```
+
+## Game history and activity
+
+Since game-accounts `b476350` (migration `0004_history`, additive), Accounts
+keeps a private per-account activity feed and an automatic game history for
+saved accounts at `https://accounts.danteb.com/history`. Games report through
+`PUT /internal/v1/history/{local_ref}` (game-accounts crate 0.2.0) and serve
+participant-only replays at `<game>/replay/<local_ref>`. The contract, rollout
+and open follow-ups (tracked as `follow-up` issues in each repository) are in
+game-accounts `docs/history.md`.
+
+Deploy order: Accounts first (`docker compose build accounts && docker compose
+up -d accounts`), then each game with `scripts/deploy-games.sh <game>`. Games
+pinned before the history release keep working and get metadata-free history
+from their rated matches. To roll back Accounts, rebuild the previous pin; the
+new tables are simply unused.
