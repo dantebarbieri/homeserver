@@ -395,6 +395,7 @@ services:
           - backend
       # Joined ahead of enablement so turning accounts on is an env-only change.
       accounts_internal:
+        ipv4_address: 10.253.240.110
     environment:
       DATABASE_URL: postgres://skyjo:${SKYJO_DB_PASSWORD:?SKYJO_DB_PASSWORD is required}@db:5432/skyjo
       SKYJO_JWT_SECRET: ${SKYJO_JWT_SECRET}
@@ -483,6 +484,7 @@ services:
         aliases:
           - backend
       accounts_internal:
+        ipv4_address: 10.253.240.109
     environment:
       <<: *game-accounts-env
       SORRY_PORT: 8080
@@ -554,6 +556,7 @@ services:
       pandemic:
         aliases: [backend]
       accounts_internal:
+        ipv4_address: 10.253.240.108
 
   # DS Field Tactics and Classic Stratego share one in-memory room server.
   # Both Dockerfiles provide their own IPv4 health checks (docs/WEB-GAMES.md).
@@ -607,6 +610,7 @@ services:
       stratego:
         aliases: [backend]
       accounts_internal:
+        ipv4_address: 10.253.240.107
 
   # accounts.danteb.com: shared accounts, ratings and matchmaking for the games
   # above (github.com/dantebarbieri/game-accounts). docs/ACCOUNTS.md.
@@ -776,6 +780,8 @@ networks:
       config:
         - subnet: 10.253.240.96/29
   # accounts' internal API (8081) binds .106 here; only game backends join.
+  # Every member is pinned: a dynamic game address took .106 after a daemon
+  # restart and accounts could not start (2026-12-16). The /29 is full.
   accounts_internal:
     internal: true
     ipam:

@@ -89,6 +89,7 @@ class HealthCleanupTests(unittest.TestCase):
                   scrubFailure = c.systemd.services.mdadm-scrub.unitConfig.OnFailure;
                   upgradeFailure = c.systemd.services.nixos-upgrade.unitConfig.OnFailure;
                   scrubRestart = c.systemd.services.mdadm-scrub.restartIfChanged;
+                  vgRestart = c.systemd.services.activate-vg-redundant.restartIfChanged;
                   scrubScript = c.systemd.services.mdadm-scrub.script;
                   runnerUnit = c.systemd.services.forgejo-runner-worldforge.serviceConfig;
                   runnerMigrate = {
@@ -189,6 +190,8 @@ class HealthCleanupTests(unittest.TestCase):
         self.assertEqual(self.config["primary"]["Bond"], "bond0")
         self.assertTrue(self.config["primary"]["PrimarySlave"])
         self.assertFalse(self.config["scrubRestart"])
+        # Restarting it on a switch stops data.mount and never remounts /data.
+        self.assertFalse(self.config["vgRestart"])
         for key in ("scrubFailure", "updateFailure", "upgradeFailure"):
             self.assertEqual(self.config[key], "ntfy-failure@%n.service")
 
