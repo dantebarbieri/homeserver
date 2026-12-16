@@ -54,6 +54,7 @@ All use `set -euo pipefail` (bash) or `set -eu` (POSIX sh).
 
 - `docs/KIM-POSSIBLE.md` — Pinned custom episode order, kept outside Sonarr
 - `docs/PROWLARR.md` — Custom Internet Archive and anime-only Nyaa definitions
+- `docs/SABNZBD.md` — Forwarded-header trust and external access behind NPM
 - `docs/MATRIX.md` — Synapse, Element, Coturn, PostgreSQL setup
 - `docs/MATRIX-RTC.md` — LiveKit voice/video call integration
 - `docs/NEXTCLOUD.md` — PostgreSQL, Redis, cron, reverse proxy config
