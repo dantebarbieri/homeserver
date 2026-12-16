@@ -53,6 +53,18 @@ services:
     volumes:
       - ${DATA}/gluetun:/gluetun
       - gluetun-tmp:/tmp/gluetun
+    # The image's check (10 s start period, 3 x 5 s) marks the tunnel unhealthy
+    # if its first connection attempt fails, even though Gluetun retries and
+    # recovers seconds later. Compose then refuses to start dependants: on
+    # 2026-12-15 the update left slskd stopped for 14 hours. Failures during
+    # start_period don't count, so `up` waits through a VPN restart.
+    healthcheck:
+      test: ["CMD-SHELL", "/gluetun-entrypoint healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 5s
     depends_on: [vpn-netns]
 
   qbittorrent:
