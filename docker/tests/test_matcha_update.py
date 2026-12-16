@@ -6,6 +6,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import urllib.error
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -127,6 +128,19 @@ class ResolverTests(unittest.TestCase):
             raise OSError("API unavailable")
         with self.assertRaisesRegex(OSError, "API unavailable"):
             update.resolve(25, unavailable)
+
+    def test_missing_matcha_project_is_an_upstream_hold_but_other_404s_fail(self):
+        def missing(path):
+            def get(url):
+                if url == update.API + path:
+                    raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+                return self.get(url)
+            return get
+        with self.assertRaises(update.UpstreamHold):
+            update.resolve(25, missing("project/" + update.MATCHA + "/version"))
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            update.resolve(25, missing("project/easy-shulker-boxes/version"))
+        self.assertNotIsInstance(caught.exception, update.UpstreamHold)
 
     def test_optional_server_mods_share_dependencies_and_are_marked_client_optional(self):
         result = update.resolve(25, self.get)
