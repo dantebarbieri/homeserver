@@ -51,6 +51,10 @@ class Incompatible(RuntimeError):
     pass
 
 
+class UpstreamHold(RuntimeError):
+    """The nightly updater keeps the running image without reporting a failure."""
+
+
 def resolve(java_major, get_json=read_json):
     cache = {}
 
@@ -62,7 +66,12 @@ def resolve(java_major, get_json=read_json):
     def api(path):
         return get(API + path)
 
-    versions = api(f"project/{MATCHA}/version")
+    try:
+        versions = api(f"project/{MATCHA}/version")
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            raise UpstreamHold("Matcha is not listed on Modrinth; keeping the current image") from error
+        raise
     games = sorted(
         (v for v in get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")["versions"]
          if v["type"] == "release"),
@@ -337,6 +346,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except UpstreamHold as error:
+        log(f"UPSTREAM-HOLD: {error}")
+        raise SystemExit(1) from error
     except (OSError, ValueError, RuntimeError, tarfile.TarError,
             urllib.error.URLError, subprocess.CalledProcessError) as error:
         log(f"ERROR: {error}")

@@ -199,16 +199,30 @@ in
       # the stack. If one fails to build, every other service still deploys,
       # the broken service keeps running its previous container, and the unit
       # still fails at the end so ntfy-failure@ reports it. A failed combined
-      # build is retried per service to find the culprit.
+      # build is retried per service to find the culprit. A build that prints
+      # UPSTREAM-HOLD: (for example Matcha while its modpack is off Modrinth)
+      # is held back the same way but does not fail the unit.
       failed_builds=()
+      upstream_held=()
       if ! docker compose build --pull; then
         echo "Image build failed; rebuilding services one at a time to isolate it." >&2
         for svc in $services; do
-          docker compose build --pull "$svc" || failed_builds+=("$svc")
+          build_log=$(mktemp)
+          build_status=0
+          docker compose build --pull "$svc" >"$build_log" 2>&1 || build_status=$?
+          cat "$build_log"
+          if [ "$build_status" -ne 0 ]; then
+            if grep -q 'UPSTREAM-HOLD:' "$build_log"; then
+              upstream_held+=("$svc")
+            else
+              failed_builds+=("$svc")
+            fi
+          fi
+          rm -f "$build_log"
         done
       fi
 
-      held=("''${failed_pulls[@]}" "''${failed_builds[@]}")
+      held=("''${failed_pulls[@]}" "''${failed_builds[@]}" "''${upstream_held[@]}")
       tdarr_guard_ready=no
       tdarr_guard_status=0
       bash scripts/tdarr-update-guard.sh prepare || tdarr_guard_status=$?
@@ -265,6 +279,9 @@ in
       fi
       if [ "''${#failed_builds[@]}" -ne 0 ]; then
         echo "Update finished, but these services kept their previous image because it failed to build: ''${failed_builds[*]}" >&2
+      fi
+      if [ "''${#upstream_held[@]}" -ne 0 ]; then
+        echo "These services kept their previous image while their upstream is unavailable: ''${upstream_held[*]}" >&2
       fi
       if [ "$prowlarr_definitions" = failed ]; then
         echo "Update finished, but Prowlarr's custom definitions need review (docker/docs/PROWLARR.md)." >&2

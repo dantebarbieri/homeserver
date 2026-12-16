@@ -508,6 +508,19 @@ On 2026-10-21 the unattended updater's build path, run against a fresh clone
 of `62d19af`, reproduced image ID `f17af065…` exactly; its schema/updater
 fingerprint also matched the 1.43.9 predecessor's.
 
+On 2026-12-16 MediaWiki 1.43.11 → 1.43.13 (source `2fe4daee`, image
+`48f7066e…`, predecessor `9a7131ce…`) was released by hand with `deploy`. The
+nightly updater had blocked it because one schema file changed:
+`extensions/Echo/sql/sqlite/patch-cleanup-push_subscription-foreign-keys-indexes.sql`.
+That file is SQLite-only, and this wiki runs on MariaDB. The only other
+differences were the JavaScript test lists in Math's and VisualEditor's
+`extension.json`. Public probes saw about 3 seconds of downtime. Afterwards,
+`maintenance/run.php update --quick` found nothing to migrate (0.4 s). The
+schema guard does not filter by database engine, so check which engine a
+flagged file belongs to before planning an attended migration. The canonical
+checkout's SSH `origin` needs Dante's agent, so the helper's pull ran with
+`GIT_CONFIG_*` rewriting `git@github.com:` to HTTPS for that one command.
+
 ### Native-upload runtime release
 
 | Provenance | Immutable value |

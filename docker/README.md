@@ -112,6 +112,11 @@ See [PROWLARR.md](docs/PROWLARR.md) for the repo-managed Internet Archive and
 anime-only Nyaa definitions, how the daily update keeps them current, and
 rollback.
 
+## SABnzbd Behind the Proxy
+
+See [SABNZBD.md](docs/SABNZBD.md) for the forwarded-header trust and external
+access settings SABnzbd 5.2+ needs behind Nginx Proxy Manager.
+
 ## qBittorrent Web UI
 
 qBittorrent bundles the latest stable [VueTorrent](https://github.com/VueTorrent/VueTorrent)

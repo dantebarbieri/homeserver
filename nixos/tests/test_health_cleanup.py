@@ -955,6 +955,7 @@ class HealthCleanupTests(unittest.TestCase):
             'compose build --pull')
               return "$BUILD_STATUS" ;;
             'compose build --pull '*)
+              case " $UPSTREAM_HELD " in *" ${@: -1} "*) echo 'UPSTREAM-HOLD: gone'; return 1 ;; esac
               case " $FAILING_BUILDS " in *" ${@: -1} "*) return 1 ;; esac ;;
             'compose up -d --remove-orphans'*)
               return "$DEPLOY_STATUS" ;;
@@ -985,6 +986,8 @@ class HealthCleanupTests(unittest.TestCase):
             {"DEPLOY_STATUS": "1"},
             {"DEFINITIONS_STATUS": "1"},
             {"DEFINITIONS_STATUS": "1", "BUILD_STATUS": "1", "FAILING_BUILDS": "convertx"},
+            {"BUILD_STATUS": "1", "UPSTREAM_HELD": "convertx"},
+            {"BUILD_STATUS": "1", "UPSTREAM_HELD": "convertx", "FAILING_BUILDS": "radarr"},
         ]
         for overrides in cases:
             with self.subTest(overrides=overrides):
@@ -995,6 +998,7 @@ class HealthCleanupTests(unittest.TestCase):
                 )
                 statuses["FAILING_BUILDS"] = ""
                 statuses["FAILING_PULLS"] = ""
+                statuses["UPSTREAM_HELD"] = ""
                 statuses.update(overrides)
                 with tempfile.TemporaryDirectory() as snapshots:
                     # Work tree as the pull left it: one new nested file, one
@@ -1023,8 +1027,10 @@ class HealthCleanupTests(unittest.TestCase):
                 definitions_failed = statuses["DEFINITIONS_STATUS"] != "0"
                 build_held = statuses["FAILING_BUILDS"].split()
                 pull_held = statuses["FAILING_PULLS"].split() if exhausted else []
-                held = pull_held + build_held
-                failed = failed_before_pull or deploy_failed or bool(held) or definitions_failed
+                upstream_held = statuses["UPSTREAM_HELD"].split()
+                failed = (failed_before_pull or deploy_failed or bool(pull_held + build_held)
+                          or definitions_failed)
+                held = pull_held + build_held + upstream_held
                 self.assertEqual(result.returncode, int(failed), result.stderr)
                 if statuses["LOCK_STATUS"] != "0":
                     self.assertNotIn("GIT:", result.stdout)
@@ -1102,6 +1108,11 @@ class HealthCleanupTests(unittest.TestCase):
                         self.assertIn("failed to pull: " + " ".join(pull_held), result.stderr)
                     if build_held and not deploy_failed:
                         self.assertIn("failed to build: " + " ".join(build_held), result.stderr)
+                    if upstream_held and not deploy_failed:
+                        self.assertIn(
+                            "while their upstream is unavailable: " + " ".join(upstream_held),
+                            result.stderr,
+                        )
                 else:
                     self.assertIn("DOCKER:compose up -d --remove-orphans", lines)
                 self.assertLess(
