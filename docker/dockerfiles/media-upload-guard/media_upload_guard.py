@@ -22,6 +22,10 @@ LOG = logging.getLogger("media-upload-guard")
 API_ERRORS = (OSError, ValueError, RuntimeError, ET.ParseError)
 POLL_SECONDS = 5
 STARTUP_SECONDS = 180
+GRACE_SECONDS = 120
+# Playback levels: remote video needs strict caps; remote music needs ~1 Mbps
+# (original FLAC) and only gentle caps.
+IDLE, MUSIC, VIDEO = 0, 1, 2
 # Plex's request log labels some LAN clients as WAN; its bandwidth accounting
 # honours the LAN networks setting, so only "WAN bandwidth" sessions count.
 VIDEO_REQUEST = re.compile(
@@ -38,26 +42,32 @@ def request(url, *, method="GET", headers=None, data=None):
         return response.read()
 
 
-def remote_video_active(xml):
+def remote_playback_level(xml):
     root = ET.fromstring(xml)
     if root.tag != "MediaContainer" or root.get("size") is None:
         raise ValueError("Invalid Plex sessions response")
     if int(root.get("size")) != len(root):
         raise ValueError("Incomplete Plex sessions response")
+    level = IDLE
     for item in root:
         if item.tag not in {"Video", "Track", "Photo"}:
             raise ValueError("Unexpected Plex session type")
-        if item.tag != "Video":
+        if item.tag == "Photo":
             continue
         player, session = item.find("Player"), item.find("Session")
+        if item.tag == "Track":
+            # Without a location, assume remote: music caps are mild.
+            if session is None or session.get("location") != "lan":
+                level = max(level, MUSIC)
+            continue
         if player is None or session is None:
             raise ValueError("Plex video session has no player or location")
         location = session.get("location")
         if location not in {"lan", "wan"}:
             raise ValueError("Unknown Plex session location")
         if location == "wan":
-            return True
-    return False
+            return VIDEO
+    return level
 
 
 class Plex:
@@ -66,7 +76,7 @@ class Plex:
         token = prefs.getroot().get("PlexOnlineToken")
         if not token:
             raise ValueError("Plex server token is missing")
-        return remote_video_active(request(
+        return remote_playback_level(request(
             os.environ.get("PLEX_URL", "http://plex:32400") + "/status/sessions",
             headers={"X-Plex-Token": token},
         ))
@@ -166,10 +176,11 @@ def watch_plex_log(path, signal):
             time.sleep(5)
 
 
-def jellyfin_remote_video_active(sessions):
+def jellyfin_remote_playback_level(sessions):
     if not isinstance(sessions, list):
         raise ValueError("Invalid Jellyfin sessions response")
     lan = ipaddress.ip_network("192.168.50.0/24")
+    level = IDLE
     for session in sessions:
         if not isinstance(session, dict):
             raise ValueError("Invalid Jellyfin session")
@@ -178,14 +189,14 @@ def jellyfin_remote_video_active(sessions):
             continue
         if not isinstance(item, dict) or item.get("MediaType") not in {"Video", "Audio"}:
             raise ValueError("Unknown Jellyfin media type")
-        if item["MediaType"] != "Video":
-            continue
         address = ipaddress.ip_address(session.get("RemoteEndPoint", ""))
         if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
             address = address.ipv4_mapped
         if not address.is_loopback and address not in lan:
-            return True
-    return False
+            if item["MediaType"] == "Video":
+                return VIDEO
+            level = MUSIC
+    return level
 
 
 class Jellyfin:
@@ -195,7 +206,7 @@ class Jellyfin:
             raise ValueError("Jellyfin API key is missing")
         data = request(os.environ.get("JELLYFIN_URL", "http://jellyfin:8096") + "/Sessions",
                        headers={"Authorization": f'MediaBrowser Token="{key}"'})
-        return jellyfin_remote_video_active(json.loads(data))
+        return jellyfin_remote_playback_level(json.loads(data))
 
 
 def activity(sources):
@@ -208,14 +219,17 @@ def activity(sources):
             LOG.error("%s playback check failed: %s", type(source).__name__, error)
             results.append(None)
             healthy = False
-    if True in results:
-        return True, healthy
-    return (None if None in results else False), healthy
+    if VIDEO in results:
+        return VIDEO, healthy
+    if None in results:
+        return None, healthy
+    return max(results, default=IDLE), healthy
 
 
 class Qbit:
     name = "qbittorrent"
     cap = 128 * 1024  # qBittorrent uses bytes/s; zero means unlimited.
+    music_cap = 2 * 1024 * 1024
 
     def __init__(self):
         self.url = os.environ.get("QBIT_URL", "http://127.0.0.1:8080") + "/api/v2"
@@ -236,6 +250,7 @@ class Qbit:
 class Slskd:
     name = "slskd"
     cap = 128  # slskd's options API uses KiB/s, not bytes/s.
+    music_cap = 512
 
     def __init__(self):
         self.url = os.environ.get("SLSKD_URL", "http://slskd:5030") + "/api/v0/options"
@@ -319,12 +334,15 @@ class Guard:
         if self.path.exists():
             self.state = json.loads(self.path.read_text())
         self.validate_state()
+        self.state.setdefault("last_music", 0)
 
     def validate_state(self):
         if (not isinstance(self.state, dict)
-                or set(self.state) != {"last_active", "targets"}
-                or type(self.state["last_active"]) not in (int, float)
-                or not 0 <= self.state["last_active"] < float("inf")
+                or not {"last_active", "targets"} <= set(self.state)
+                <= {"last_active", "last_music", "targets"}
+                or any(type(self.state.get(key, 0)) not in (int, float)
+                       or not 0 <= self.state.get(key, 0) < float("inf")
+                       for key in ("last_active", "last_music"))
                 or not isinstance(self.state["targets"], dict)):
             raise ValueError("Invalid guard state; refusing to discard saved limits")
         keys = {"qbittorrent": {"up_limit", "alt_up_limit"}, "slskd": {"speedLimit"}}
@@ -342,7 +360,9 @@ class Guard:
         if not self.dry_run:
             write_json(self.path, self.state)
 
-    def update(self, target, protect):
+    def update(self, target, cap):
+        """Apply cap (None restores saved limits) without losing originals."""
+        protect = cap is not None
         current = target.get()
         if not current or not all(valid_limit(v) for v in current.values()):
             raise ValueError("Invalid upload limits from " + target.name)
@@ -356,9 +376,14 @@ class Guard:
                                 target.name, key)
                     del records[key]
                     record = None
-                limit = min(value, target.cap) if value else target.cap
+                original = record["original"] if record else value
+                limit = min(original, cap) if original else cap
+                if limit != original:
+                    records[key] = {"original": original, "applied": limit}
+                elif record:
+                    # Switching to a looser cap that no longer limits this key.
+                    del records[key]
                 if value != limit:
-                    records[key] = {"original": value, "applied": limit}
                     changes[key] = limit
             elif record:
                 if value == record["applied"]:
@@ -383,17 +408,28 @@ class Guard:
                     del records[key]
                 self.save()
 
-    def step(self, active, now):
-        if active is not False:
+    def step(self, level, now):
+        """level is IDLE, MUSIC, VIDEO, or None when playback is unknown."""
+        if level is None or level == VIDEO:
             self.state["last_active"] = now
             self.save()
-        protect = active is not False or now - self.state["last_active"] < 120
+        elif level == MUSIC:
+            self.state["last_music"] = now
+            self.save()
+        if now - self.state["last_active"] < GRACE_SECONDS:
+            mode = VIDEO
+        elif now - self.state["last_music"] < GRACE_SECONDS:
+            mode = MUSIC
+        else:
+            mode = IDLE
+        # Offsite backups are already modest; only video holds them back.
         if self.status_path and not self.dry_run:
-            write_json(self.status_path, {"updated_at": now, "protect": protect})
+            write_json(self.status_path, {"updated_at": now, "protect": mode == VIDEO})
         success = True
         for target in self.targets:
+            cap = {VIDEO: target.cap, MUSIC: target.music_cap, IDLE: None}[mode]
             try:
-                self.update(target, protect)
+                self.update(target, cap)
             except API_ERRORS as error:
                 LOG.error("%s: %s", target.name, error)
                 success = False
@@ -402,7 +438,7 @@ class Guard:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Reserve upload bandwidth for remote Plex and Jellyfin video")
+        description="Reserve upload bandwidth for remote Plex and Jellyfin playback")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--restore", action="store_true",
@@ -422,13 +458,13 @@ def main():
     while True:
         try:
             if args.restore:
-                guard.state["last_active"] = 0
-                success = guard.step(False, time.time())
+                guard.state["last_active"] = guard.state["last_music"] = 0
+                success = guard.step(IDLE, time.time())
             else:
                 active, healthy = activity(sources)
                 now = time.time()
                 if startup.active(now):
-                    active = True
+                    active = VIDEO
                 success = guard.step(active, now) and healthy
         except API_ERRORS as error:
             LOG.error("State update failed; retaining saved limits: %s", error)

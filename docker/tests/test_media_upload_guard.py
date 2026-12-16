@@ -24,53 +24,67 @@ def video(location="wan", state="playing"):
             f'<Session location="{location}"/></Video>')
 
 
+TRACK = '<Track><Player state="playing"/><Session location="wan"/></Track>'
+
+
 class SessionTests(unittest.TestCase):
     def test_remote_video_including_buffering_and_pause_is_protected(self):
         for state in ("playing", "buffering", "paused"):
-            self.assertTrue(app.remote_video_active(sessions(video(state=state))))
-        self.assertTrue(app.remote_video_active(sessions(video("lan"), video())))
+            self.assertEqual(app.remote_playback_level(sessions(video(state=state))), app.VIDEO)
+        self.assertEqual(app.remote_playback_level(sessions(video("lan"), video())), app.VIDEO)
+        self.assertEqual(app.remote_playback_level(sessions(TRACK, video())), app.VIDEO)
 
-    def test_lan_video_and_remote_music_do_not_trigger_caps(self):
+    def test_remote_music_is_music_level_and_lan_is_idle(self):
         for xml in (sessions(), sessions(video("lan")),
-                    sessions('<Track><Session location="wan"/></Track>')):
-            self.assertFalse(app.remote_video_active(xml))
+                    sessions('<Track><Session location="lan"/></Track>')):
+            self.assertEqual(app.remote_playback_level(xml), app.IDLE)
+        for xml in (sessions(TRACK), sessions("<Track/>"), sessions(video("lan"), TRACK)):
+            self.assertEqual(app.remote_playback_level(xml), app.MUSIC)
 
     def test_malformed_or_incomplete_sessions_are_not_treated_as_idle(self):
         for xml in ('<html/>', '<MediaContainer/>',
                     '<MediaContainer size="1"/>', sessions('<Video/>'),
                     sessions(video("unknown"))):
             with self.assertRaises(ValueError):
-                app.remote_video_active(xml)
+                app.remote_playback_level(xml)
 
     def test_jellyfin_video_on_remote_ipv4_ipv6_and_mapped_ipv4(self):
         for endpoint in ("70.123.34.69", "2001:db8::1", "::ffff:70.123.34.69"):
-            self.assertTrue(app.jellyfin_remote_video_active([{
+            self.assertEqual(app.VIDEO, app.jellyfin_remote_playback_level([{
                 "RemoteEndPoint": endpoint, "NowPlayingItem": {"MediaType": "Video"},
                 "PlayState": {"IsPaused": True},
             }]))
 
-    def test_jellyfin_lan_idle_and_music_are_not_remote_video(self):
-        for session in ({}, {"NowPlayingItem": {"MediaType": "Audio"}},
+    def test_jellyfin_remote_audio_is_music_level(self):
+        self.assertEqual(app.jellyfin_remote_playback_level([{
+            "RemoteEndPoint": "70.123.34.69", "NowPlayingItem": {"MediaType": "Audio"}}]),
+            app.MUSIC)
+
+    def test_jellyfin_lan_and_idle_are_not_remote(self):
+        for session in ({}, {"RemoteEndPoint": "192.168.50.21",
+                             "NowPlayingItem": {"MediaType": "Audio"}},
                         {"RemoteEndPoint": "192.168.50.21",
                          "NowPlayingItem": {"MediaType": "Video"}},
                         {"RemoteEndPoint": "::ffff:192.168.50.21",
                          "NowPlayingItem": {"MediaType": "Video"}}):
-            self.assertFalse(app.jellyfin_remote_video_active([session]))
+            self.assertEqual(app.jellyfin_remote_playback_level([session]), app.IDLE)
 
     def test_jellyfin_missing_endpoint_or_bad_shape_is_not_idle(self):
         for data in ({}, [None], [{"NowPlayingItem": {"MediaType": "Video"}}]):
             with self.assertRaises(ValueError):
-                app.jellyfin_remote_video_active(data)
+                app.jellyfin_remote_playback_level(data)
 
     def test_either_server_can_trigger_protection_and_outages_are_unknown(self):
         plex, jellyfin = Mock(), Mock()
-        plex.active.return_value = False
-        jellyfin.active.return_value = True
-        self.assertEqual(app.activity([plex, jellyfin]), (True, True))
+        plex.active.return_value = app.MUSIC
+        jellyfin.active.return_value = app.VIDEO
+        self.assertEqual(app.activity([plex, jellyfin]), (app.VIDEO, True))
+        jellyfin.active.return_value = app.IDLE
+        self.assertEqual(app.activity([plex, jellyfin]), (app.MUSIC, True))
         plex.active.side_effect = urllib.error.URLError("offline")
-        self.assertEqual(app.activity([plex, jellyfin]), (True, False))
-        jellyfin.active.return_value = False
         self.assertEqual(app.activity([plex, jellyfin]), (None, False))
+        jellyfin.active.return_value = app.VIDEO
+        self.assertEqual(app.activity([plex, jellyfin]), (app.VIDEO, False))
 
 
 PREFIX = "Dec 08, 2026 20:20:57.400 [140406792325944] DEBUG - "
@@ -135,6 +149,7 @@ class PlexStartDetectorTests(unittest.TestCase):
 class FakeTarget:
     name = "qbittorrent"
     cap = 131072
+    music_cap = 2097152
 
     def __init__(self, **limits):
         self.limits = limits
@@ -156,44 +171,63 @@ class GuardTests(unittest.TestCase):
         self.guard = app.Guard(self.path, [self.qbit])
 
     def test_caps_both_modes_and_restores_exact_limits_after_grace(self):
-        self.assertTrue(self.guard.step(True, 1000))
+        self.assertTrue(self.guard.step(app.VIDEO, 1000))
         self.assertEqual(self.qbit.limits, {"up_limit": 131072, "alt_up_limit": 131072})
-        self.guard.step(False, 1119)
+        self.guard.step(app.IDLE, 1119)
         self.assertEqual(self.qbit.set.call_count, 1)
-        self.guard.step(False, 1120)
+        self.guard.step(app.IDLE, 1120)
         self.assertEqual(self.qbit.limits, {"up_limit": 6291456, "alt_up_limit": 1572864})
-        self.guard.step(False, 1121)
+        self.guard.step(app.IDLE, 1121)
         self.assertEqual(self.qbit.set.call_count, 2)
+
+    def test_music_caps_gently_and_switches_with_video_keeping_originals(self):
+        self.guard.step(app.MUSIC, 1000)
+        self.assertEqual(self.qbit.limits, {"up_limit": 2097152, "alt_up_limit": 1572864})
+        self.guard.step(app.VIDEO, 1010)
+        self.assertEqual(self.qbit.limits, {"up_limit": 131072, "alt_up_limit": 131072})
+        self.guard.step(app.MUSIC, 1100)
+        self.assertEqual(self.qbit.limits["up_limit"], 131072)  # video grace
+        self.guard.step(app.MUSIC, 1130)
+        self.assertEqual(self.qbit.limits, {"up_limit": 2097152, "alt_up_limit": 1572864})
+        self.guard.step(app.IDLE, 1249)
+        self.assertEqual(self.qbit.limits, {"up_limit": 2097152, "alt_up_limit": 1572864})
+        self.guard.step(app.IDLE, 1250)
+        self.assertEqual(self.qbit.limits, {"up_limit": 6291456, "alt_up_limit": 1572864})
+        self.assertEqual(self.guard.state["targets"]["qbittorrent"], {})
+
+    def test_old_state_without_music_timestamp_still_loads(self):
+        self.path.write_text('{"last_active": 0, "targets": {}}')
+        self.assertEqual(app.Guard(self.path, [self.qbit]).state["last_music"], 0)
 
     def test_zero_is_unlimited_and_lower_existing_limit_is_preserved(self):
         self.qbit.limits = {"up_limit": 0, "alt_up_limit": 4096}
-        self.guard.step(True, 1000)
+        self.guard.step(app.VIDEO, 1000)
         self.assertEqual(self.qbit.limits, {"up_limit": 131072, "alt_up_limit": 4096})
-        self.guard.step(False, 1120)
+        self.guard.step(app.IDLE, 1120)
         self.assertEqual(self.qbit.limits, {"up_limit": 0, "alt_up_limit": 4096})
 
     def test_restart_preserves_originals_and_cooldown(self):
-        self.guard.step(True, 1000)
+        self.guard.step(app.VIDEO, 1000)
         restarted = app.Guard(self.path, [self.qbit])
-        restarted.step(True, 1010)
+        restarted.step(app.VIDEO, 1010)
         restarted = app.Guard(self.path, [self.qbit])
-        restarted.step(False, 1129)
+        restarted.step(app.IDLE, 1129)
         self.assertEqual(self.qbit.limits["up_limit"], 131072)
-        restarted.step(False, 1130)
+        restarted.step(app.IDLE, 1130)
         self.assertEqual(self.qbit.limits["up_limit"], 6291456)
 
     def test_manual_changes_while_capped_become_new_restore_values(self):
-        self.guard.step(True, 1000)
+        self.guard.step(app.VIDEO, 1000)
         self.qbit.limits = {"up_limit": 524288, "alt_up_limit": 8192}
-        self.guard.step(True, 1010)
+        self.guard.step(app.VIDEO, 1010)
         self.assertEqual(self.qbit.limits, {"up_limit": 131072, "alt_up_limit": 8192})
-        self.guard.step(False, 1130)
+        self.guard.step(app.IDLE, 1130)
         self.assertEqual(self.qbit.limits, {"up_limit": 524288, "alt_up_limit": 8192})
 
     def test_manual_change_before_restore_is_not_overwritten(self):
-        self.guard.step(True, 1000)
+        self.guard.step(app.VIDEO, 1000)
         self.qbit.limits["up_limit"] = 999999
-        self.guard.step(False, 1120)
+        self.guard.step(app.IDLE, 1120)
         self.assertEqual(self.qbit.limits, {"up_limit": 999999, "alt_up_limit": 1572864})
 
     def test_failed_cap_is_journaled_and_other_target_still_protected(self):
@@ -201,37 +235,37 @@ class GuardTests(unittest.TestCase):
         other.name, other.cap = "slskd", 128
         self.guard.targets.append(other)
         self.qbit.set.side_effect = urllib.error.URLError("unavailable")
-        self.assertFalse(self.guard.step(True, 1000))
+        self.assertFalse(self.guard.step(app.VIDEO, 1000))
         saved = json.loads(self.path.read_text())
         self.assertEqual(saved["targets"]["qbittorrent"]["up_limit"]["original"], 6291456)
         self.assertEqual(other.limits["speedLimit"], 128)
         self.qbit.set.side_effect = self.qbit.apply
-        self.guard.step(True, 1015)
-        self.guard.step(False, 1135)
+        self.guard.step(app.VIDEO, 1015)
+        self.guard.step(app.IDLE, 1135)
         self.assertEqual(self.qbit.limits["up_limit"], 6291456)
         self.assertEqual(other.limits["speedLimit"], 2147483647)
 
     def test_unconfirmed_api_write_does_not_discard_restore_state(self):
-        self.guard.step(True, 1000)
+        self.guard.step(app.VIDEO, 1000)
         self.qbit.set.side_effect = None
-        self.assertFalse(self.guard.step(False, 1120))
+        self.assertFalse(self.guard.step(app.IDLE, 1120))
         self.assertIn("up_limit", json.loads(self.path.read_text())["targets"]["qbittorrent"])
         self.qbit.set.side_effect = self.qbit.apply
-        self.guard.step(False, 1135)
+        self.guard.step(app.IDLE, 1135)
         self.assertEqual(self.qbit.limits["up_limit"], 6291456)
 
     def test_crash_after_restore_write_is_recovered_idempotently(self):
-        self.guard.step(True, 1000)
+        self.guard.step(app.VIDEO, 1000)
         self.qbit.limits = {"up_limit": 6291456, "alt_up_limit": 1572864}
         restarted = app.Guard(self.path, [self.qbit])
-        restarted.step(False, 1120)
+        restarted.step(app.IDLE, 1120)
         self.assertEqual(self.qbit.set.call_count, 1)
         self.assertEqual(restarted.state["targets"]["qbittorrent"], {})
 
     def test_dry_run_changes_neither_api_nor_state_file(self):
         status = self.path.parent / "streaming.json"
         guard = app.Guard(self.path, [self.qbit], dry_run=True, status_path=status)
-        self.assertTrue(guard.step(True, 1000))
+        self.assertTrue(guard.step(app.VIDEO, 1000))
         self.qbit.set.assert_not_called()
         self.assertFalse(self.path.exists())
         self.assertFalse(status.exists())
@@ -239,8 +273,9 @@ class GuardTests(unittest.TestCase):
     def test_backup_status_covers_cooldown_and_unknown_playback(self):
         status = self.path.parent / "streaming.json"
         guard = app.Guard(self.path, [self.qbit], status_path=status)
-        for active, now, protected in ((True, 1000, True), (False, 1119, True),
-                                       (False, 1120, False), (None, 1200, True)):
+        for active, now, protected in ((app.VIDEO, 1000, True), (app.IDLE, 1119, True),
+                                       (app.IDLE, 1120, False), (None, 1200, True),
+                                       (app.MUSIC, 1400, False)):
             guard.step(active, now)
             self.assertEqual(json.loads(status.read_text()),
                              {"updated_at": now, "protect": protected})
@@ -344,7 +379,7 @@ class ApiTests(unittest.TestCase):
     def test_jellyfin_uses_current_authorization_not_disabled_legacy_headers(self):
         with patch.dict(app.os.environ, {"JELLYFIN_API_KEY": "test-key"}), \
                 patch.object(app, "request", return_value=b'[]') as request:
-            self.assertFalse(app.Jellyfin().active())
+            self.assertEqual(app.Jellyfin().active(), app.IDLE)
         self.assertEqual(request.call_args.kwargs["headers"],
                          {"Authorization": 'MediaBrowser Token="test-key"'})
 
@@ -353,7 +388,7 @@ class ApiTests(unittest.TestCase):
                 patch.object(app, "Plex") as plex, patch.object(app, "Jellyfin") as jellyfin, \
                 patch("sys.argv", ["guard", "--once"]):
             plex.return_value.active.side_effect = urllib.error.URLError("offline")
-            jellyfin.return_value.active.return_value = False
+            jellyfin.return_value.active.return_value = app.IDLE
             self.assertEqual(app.main(), 1)
             self.assertIsNone(guard.return_value.step.call_args.args[0])
 

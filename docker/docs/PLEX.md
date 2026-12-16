@@ -29,11 +29,17 @@ not changed. Both normal and alternative qBittorrent upload limits are capped,
 so a scheduled speed-mode change cannot bypass protection. Existing lower caps
 are preserved. Syncthing and other services/devices are not controlled.
 
-Music-only playback through Plexamp, Navidrome, or Jellyfin does not trigger
-throttling; background uploads keep their normal limits. Idle Jellyfin clients
-do not trigger protection either. If a remote video is playing at the same time,
-background uploads are capped for that video, but music streams themselves are
-never capped by this tool. Jellyfin video is
+**Remote music** (a Plex `Track` session not marked `lan`, or remote Jellyfin
+audio) gets a much gentler cap: qBittorrent **2 MiB/s** (both normal and
+alternative limits, lower existing limits kept) and Soulseek **512 KiB/s**, about
+21 Mbps combined, with the same two-minute grace. Original FLAC needs only
+~1 Mbps, but on 2026-12-15 uncapped seeding (~40 Mbps from the VPN namespace)
+left Plexamp on cellular downloading a 1003 kbps FLAC at 0.94 Mbps, so it
+buffered. Music does not hold back offsite backups and has no log-based startup
+detection: the 5-second session check is quick enough for an audio buffer.
+Remote video always wins and moves between the two caps without losing the
+saved originals. Navidrome is not checked. Idle Jellyfin clients do not trigger
+protection. Jellyfin video is
 local for `192.168.50.0/24` and loopback addresses, including IPv4-mapped IPv6.
 Other addresses, including LAN IPv6 and proxy addresses without a trusted real
 client IP, conservatively trigger protection. Do not exempt Docker subnets:
