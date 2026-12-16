@@ -64,6 +64,7 @@ def check(path):
         provider = SimpleNamespace(
             encode_audio_stream=lambda *args: b"\0\0",
             ffmpeg_path="ffmpeg",
+            detect_seconds=30,
             pass_video_name=False,
             endpoint="http://127.0.0.1:9000",
             session=SimpleNamespace(post=post),
