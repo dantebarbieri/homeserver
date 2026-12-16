@@ -240,6 +240,40 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(json.loads((data / ".matcha-release.json").read_text()), self.new)
 
 
+class OfflineStartTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.data = Path(self.temp.name)
+        self.release = {"minecraft": "26.3", "projects": ["datapack:M:dp", "mod:v"], "held_back": []}
+        (self.data / ".matcha-release.json").write_text(json.dumps({**self.release, "held_back": ["x"]}))
+        (self.data / "mods").mkdir()
+        (self.data / "mods" / "mod.jar").write_bytes(b"jar")
+        (self.data / ".modrinth-manifest.json").write_text(json.dumps(
+            {"files": ["mods/mod.jar"], "projects": ["mod:v", "datapack:M:dp"]}))
+
+    def test_matching_complete_install_starts_offline(self):
+        update.installed_offline(self.data, self.release)
+
+    def test_missing_file_or_other_release_holds(self):
+        with self.assertRaises(update.UpstreamHold):
+            update.installed_offline(self.data, {**self.release, "minecraft": "26.4"})
+        (self.data / "mods" / "mod.jar").unlink()
+        with self.assertRaises(update.UpstreamHold):
+            update.installed_offline(self.data, self.release)
+
+    def test_only_a_404_counts_as_unlisted(self):
+        def raising(error):
+            def get(url):
+                raise error
+            return get
+        not_found = urllib.error.HTTPError("u", 404, "Not Found", {}, None)
+        self.assertFalse(update.matcha_listed(raising(not_found)))
+        self.assertTrue(update.matcha_listed(raising(OSError("down"))))
+        self.assertTrue(update.matcha_listed(raising(urllib.error.HTTPError("u", 503, "x", {}, None))))
+        self.assertTrue(update.matcha_listed(lambda url: {}))
+
+
 class PublishTests(unittest.TestCase):
     def test_publishes_the_release_only_into_a_mounted_feed(self):
         release = {"minecraft": "26.3", "artifacts": []}

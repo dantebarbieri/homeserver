@@ -242,6 +242,35 @@ def atomic_json(path, value):
     temporary.replace(path)
 
 
+def matcha_listed(get_json=read_json):
+    """False only when Modrinth says the Matcha project does not exist."""
+    try:
+        get_json(f"{API}project/{MATCHA}")
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return False
+    except (OSError, ValueError):
+        pass
+    return True
+
+
+def installed_offline(data, release):
+    """While Matcha is unlisted, start from the files already installed instead of Modrinth."""
+    marker = data / ".matcha-release.json"
+    manifest = data / ".modrinth-manifest.json"
+    if not marker.exists() or not manifest.exists():
+        raise UpstreamHold("Matcha is not listed on Modrinth and nothing is installed yet")
+    installed = json.loads(marker.read_text())
+    if {k: v for k, v in installed.items() if k not in NOTES} != {
+            k: v for k, v in release.items() if k not in NOTES}:
+        raise UpstreamHold("Matcha is not listed on Modrinth and the installed release differs")
+    tracked = json.loads(manifest.read_text())
+    missing = [f for f in tracked["files"] if not (data / f).is_file()]
+    if missing or sorted(tracked["projects"]) != sorted(release["projects"]):
+        raise UpstreamHold("Matcha is not listed on Modrinth and installed files are incomplete")
+    log("Matcha is not listed on Modrinth; starting from the installed release without Modrinth")
+
+
 def prepare(data, release):
     marker = data / ".matcha-release.json"
     previous = json.loads(marker.read_text()) if marker.exists() else None
@@ -334,10 +363,17 @@ def main():
         write_release(Path("/opt/matcha"))
     elif sys.argv[1:] == ["start"]:
         release = json.loads(Path("/opt/matcha/release.json").read_text())
-        prepare(Path("/data"), release)
+        offline = not matcha_listed()
+        if offline:
+            installed_offline(Path("/data"), release)
+        else:
+            prepare(Path("/data"), release)
         publish(Path("/portal"), release)
         tune_distant_horizons(Path("/data"))
         os.environ.update(release_environment(release))
+        if offline:
+            # mc-image-helper fails on an unlisted project; skipping it keeps the installed files.
+            os.environ.pop("MODRINTH_PROJECTS")
         os.execv("/start", ["/start"])
     else:
         raise ValueError("Expected resolve or start")

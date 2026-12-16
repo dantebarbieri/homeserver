@@ -214,9 +214,14 @@ in
   # DefaultDependencies=no is mandatory: this unit is ordered Before= a
   # local-fs mount, and the implicit After=basic.target would otherwise form a
   # dependency cycle (basic → sysinit → local-fs → data.mount → this unit).
+  #
+  # restartIfChanged = false: data.mount requires this unit, so a switch that
+  # restarted it (e.g. after an lvm2 bump) stopped and never remounted /data
+  # while Docker kept running (2026-12-16). It only matters at boot.
   systemd.services.activate-vg-redundant = {
     description = "Activate vg_redundant (RAID6 + lvmcache) for /data";
 
+    restartIfChanged = false;
     unitConfig.DefaultDependencies = false;
     conflicts  = [ "shutdown.target" ];
     after      = [ "dev-md0.device" ];
