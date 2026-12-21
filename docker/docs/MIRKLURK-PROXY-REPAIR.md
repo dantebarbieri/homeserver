@@ -10,9 +10,9 @@ is permitted; never export its resolved model or container environment.
 Every other environment setting and the wiki image are unchanged.
 
 The reviewed values are NPM's independently observed exact current
-`compose_proxy` hosts `192.168.128.36/32` and `fd2b:92df:1a5b:1::24/128`.
+`compose_proxy` hosts `192.168.128.67/32` and `fd2b:92df:1a5b:1::43/128`.
 The map's two existing `set_real_ip_from` directives use the same hosts.
-The prior hosts `.48` and `::30` were observed to belong to `stratego`;
+The prior hosts `.36` and `::24` were observed to belong to `jellyfin`;
 the cause of NPM's changed allocation is not established. These literals are
 not permanent ownership guarantees: recheck exclusive daemon/network ownership
 immediately before loading either application's configuration.

@@ -103,7 +103,7 @@ services:
     environment:
       MW_SERVER_URL: ${MIRKLURK_SERVER_URL:-https://wiki.mirklurk.danteb.com}
       # Tracked nonsecret authority; reverify exclusive NPM ownership before rollout.
-      MW_TRUSTED_PROXY_CIDRS: 192.168.128.36/32,fd2b:92df:1a5b:1::24/128
+      MW_TRUSTED_PROXY_CIDRS: 192.168.128.67/32,fd2b:92df:1a5b:1::43/128
       MW_LOGO_URL: ${MIRKLURK_LOGO_URL:-}
       MW_LOGO_ICON_URL: ${MIRKLURK_LOGO_ICON_URL:-}
       MW_FAVICON_URL: ${MIRKLURK_FAVICON_URL:-}
