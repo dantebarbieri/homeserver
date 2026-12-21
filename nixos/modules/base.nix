@@ -64,6 +64,9 @@
   security = {
     sudo-rs = {
       enable = true;
+      extraConfig = ''
+        @includedir /etc/sudoers.d
+      '';
       extraRules = [{
         groups = [ "wheel" ];
         commands = [{
@@ -73,5 +76,13 @@
       }];
     };
     sudo.enable = false;
+  };
+
+  environment.etc."sudoers.d/mirklurk-snapshot" = {
+    # Exact-command unattended trigger only; no other units/verbs are allowed.
+    text = "danteb ALL=(root) NOPASSWD: /run/current-system/sw/bin/systemctl start mirklurk-snapshot.service\n";
+    mode = "0440";
+    user = "root";
+    group = "root";
   };
 }

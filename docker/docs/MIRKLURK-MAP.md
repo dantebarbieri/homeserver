@@ -1037,10 +1037,12 @@ actual-client identity and spoof-resistance lifecycle, and final no-collateral
 guards. Never restore the stale CouchDB peers on rollback.
 The separate two-new-File artwork import remains held: the documented operator
 workflow requires immediate validated paired snapshots before and after writes.
-The existing snapshot-start permission query required interactive authentication;
-the successful scheduled backup is not a substitute. Report that missing
-capability without retrying authentication, choosing another trigger, changing
-permissions or weakening backup/freeze safeguards.
+Use only the reviewed narrow trigger permission:
+`sudo -n /run/current-system/sw/bin/systemctl start mirklurk-snapshot.service`.
+No other sudo command, unit or verb is authorized; the successful scheduled
+backup is not a substitute for an immediate pre/post pair. Report trigger
+failures without retrying broader authentication, choosing another trigger or
+weakening backup/freeze safeguards.
 Web nginx always overwrites `X-Upload-IP` with its validated client IP.
 Backend `TRUST_UPLOAD_PROXY=true` is safe only on the two-service private network.
 Verify distinct real external IPs form distinct quota buckets and spoofed

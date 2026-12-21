@@ -344,10 +344,19 @@ and must not run inside another holder of the Compose lock:
 
 ```bash
 z /srv/homeserver
+sudo -n /run/current-system/sw/bin/systemctl start mirklurk-snapshot.service
 sudo nix shell nixpkgs#python3 --command python3 docker/scripts/mirklurk-release.py snapshot
 nix shell nixpkgs#python3 --command python3 docker/scripts/mirklurk-release.py check-backups
 systemctl list-timers mirklurk-snapshot.timer mirklurk-backup-check.timer --no-pager
 journalctl -u mirklurk-snapshot.service -u mirklurk-backup-check.service -n 40 --no-pager
+```
+
+If the sudoers drop-in has not been installed yet, an authorized operator can
+install exactly that one command permission with one reviewed step that
+validates syntax before install:
+
+```bash
+printf '%s\n' 'danteb ALL=(root) NOPASSWD: /run/current-system/sw/bin/systemctl start mirklurk-snapshot.service' | sudo tee /tmp/mirklurk-snapshot.sudoers >/dev/null && sudo chown root:root /tmp/mirklurk-snapshot.sudoers && sudo chmod 0440 /tmp/mirklurk-snapshot.sudoers && sudo visudo -cf /tmp/mirklurk-snapshot.sudoers && sudo install -o root -g root -m 0440 /tmp/mirklurk-snapshot.sudoers /etc/sudoers.d/mirklurk-snapshot && sudo visudo -cf /etc/sudoers
 ```
 
 After an interrupted backup, first establish why the frontend stopped and
