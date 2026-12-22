@@ -351,12 +351,12 @@ systemctl list-timers mirklurk-snapshot.timer mirklurk-backup-check.timer --no-p
 journalctl -u mirklurk-snapshot.service -u mirklurk-backup-check.service -n 40 --no-pager
 ```
 
-If the sudoers drop-in has not been installed yet, an authorized operator can
-install exactly that one command permission with one reviewed step that
-validates syntax before install:
+If the narrowed noninteractive trigger rule is not active yet, apply the
+reviewed declarative NixOS config once:
 
 ```bash
-printf '%s\n' 'danteb ALL=(root) NOPASSWD: /run/current-system/sw/bin/systemctl start mirklurk-snapshot.service' | sudo tee /tmp/mirklurk-snapshot.sudoers >/dev/null && sudo chown root:root /tmp/mirklurk-snapshot.sudoers && sudo chmod 0440 /tmp/mirklurk-snapshot.sudoers && sudo visudo -cf /tmp/mirklurk-snapshot.sudoers && sudo install -o root -g root -m 0440 /tmp/mirklurk-snapshot.sudoers /etc/sudoers.d/mirklurk-snapshot && sudo visudo -cf /etc/sudoers
+z /srv/homeserver/nixos
+sudo nixos-rebuild switch
 ```
 
 After an interrupted backup, first establish why the frontend stopped and
