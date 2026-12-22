@@ -345,11 +345,20 @@ and must not run inside another holder of the Compose lock:
 ```bash
 z /srv/homeserver
 sudo -n /run/current-system/sw/bin/systemctl start mirklurk-snapshot.service
-sudo nix shell nixpkgs#python3 --command python3 docker/scripts/mirklurk-release.py snapshot
 nix shell nixpkgs#python3 --command python3 docker/scripts/mirklurk-release.py check-backups
 systemctl list-timers mirklurk-snapshot.timer mirklurk-backup-check.timer --no-pager
 journalctl -u mirklurk-snapshot.service -u mirklurk-backup-check.service -n 40 --no-pager
 ```
+
+The supported immediate snapshot trigger is the unit start above. Do not run
+`mirklurk-release.py snapshot` directly with a separate privileged shell path.
+
+`mirklurk-snapshot.service` has
+`ConditionPathExists=!/var/lib/mirklurk-upload-deployment/hold`. If that hold
+exists, `systemctl start` can still return success while systemd skips the job.
+After each immediate trigger, confirm a **new** snapshot artifact was created
+(fresh timestamp and hash) and the journal shows the snapshot job actually ran
+(not "condition failed"), then run `check-backups`.
 
 If the narrowed noninteractive trigger rule is not active yet, apply the
 reviewed declarative NixOS config once:
