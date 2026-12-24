@@ -63,6 +63,8 @@ def check(path):
 
         provider = SimpleNamespace(
             encode_audio_stream=lambda *args: b"\0\0",
+            # Newer Bazarr caches detections by file signature; None skips the cache.
+            _file_signature=lambda path: None,
             ffmpeg_path="ffmpeg",
             detect_seconds=30,
             pass_video_name=False,
