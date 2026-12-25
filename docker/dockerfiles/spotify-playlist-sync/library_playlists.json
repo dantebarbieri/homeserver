@@ -26,6 +26,10 @@
       {"artist": "Paul McCartney", "album": "Wonderful Christmastime", "title": "Wonderful Christmastime"},
       {"artist": "Band Aid", "album": "Do They Know It’s Christmas?", "title": "Do They Know It's Christmas"},
       {"artist": "The Pogues", "album": "Fairytale of New York", "title": "Fairytale of New York"}
+    ],
+    "exclude_match": "\\b(silent night|holy night|adeste|o come,? all ye faithful|o come,? o come|emmanuel|joy to the world|little drummer boy|hark|herald angels|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|we three kings|mary'?s boy child|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord'?s prayer|christ\\b|jesus|savior|saviour|messiah|hymn|noel|christmas must be something more)",
+    "exclude": [
+      {"artist": "Dean Martin", "title": "Baby, It's Cold Outside"}
     ]
   },
   "Christmas Silly": {
@@ -42,9 +46,42 @@
       {"artist": "Bob Rivers", "album": "Twisted Christmas"}
     ]
   },
+  "Christmas Pop": {
+    "albums": [
+      {"artist": "The Ronettes", "album": "A Christmas Gift for You From Philles Records", "title": "Sleigh Ride"},
+      {"artist": "Darlene Love", "album": "A Christmas Gift for You From Philles Records", "title": "Christmas (Baby Please Come Home)"},
+      {"artist": "Zooey Deschanel", "album": "Elf", "title": "Baby, It's Cold Outside"},
+      {"artist": "Idina Menzel", "album": "Holiday Wishes", "title": "Baby It's Cold Outside"},
+      {"artist": "Ariana Grande", "album": "Christmas & Chill"},
+      {"artist": "Ariana Grande", "album": "Santa Tell Me", "title": "Santa Tell Me"},
+      {"artist": "Taylor Swift", "album": "The Taylor Swift Holiday Collection"},
+      {"artist": "Taylor Swift", "album": "Christmas Tree Farm", "title": "Christmas Tree Farm"},
+      {"artist": "Katy Perry", "album": "Cozy Little Christmas", "title": "Cozy Little Christmas"},
+      {"artist": "Kelly Clarkson", "album": "Wrapped in Red", "title": "Underneath the Tree"},
+      {"artist": "Sabrina Carpenter", "album": "fruitcake"},
+      {"artist": "Justin Bieber", "album": "Mistletoe", "title": "Mistletoe"},
+      {"artist": "Ed Sheeran", "album": "Merry Christmas", "title": "Merry Christmas"},
+      {"artist": "Gwen Stefani", "album": "You Make It Feel Like Christmas", "title": "You Make It Feel Like Christmas"},
+      {"artist": "Sia", "album": "Everyday Is Christmas"},
+      {"artist": "Run-DMC", "album": "Christmas in Hollis", "title": "Christmas in Hollis"},
+      {"artist": "Eagles", "album": "Please Come Home for Christmas", "title": "Please Come Home for Christmas"},
+      {"artist": "Bruce Springsteen", "album": "Santa Claus Is Comin’ to Town", "title": "Santa Claus"},
+      {"artist": "Shakin’ Stevens", "album": "Merry Christmas Everyone", "title": "Merry Christmas Everyone"},
+      {"artist": "Slade", "album": "Merry Xmas Everybody", "title": "Merry Xmas Everybody"},
+      {"artist": "Wizzard", "album": "I Wish It Could Be Christmas Everyday", "title": "I Wish It Could Be Christmas Everyday"}
+    ],
+    "exclude_match": "\\b(silent night|holy night|adeste|o come,? all ye faithful|o come,? o come|emmanuel|joy to the world|little drummer boy|hark|herald angels|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|we three kings|mary'?s boy child|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord'?s prayer|christ\\b|jesus|savior|saviour|messiah|hymn|noel|christmas must be something more)",
+    "exclude": [
+      {"artist": "Dean Martin", "title": "Baby, It's Cold Outside"}
+    ]
+  },
   "Christmas": {
-    "include": ["Christmas Classics", "Christmas Silly"],
+    "include": ["Christmas Classics", "Christmas Pop", "Christmas Silly"],
     "exclude_titles": ["Christmas in June"],
-    "match": "\\b(christmas|xmas|x-mas|santa( claus|’s|'s| baby)|reindeer|rudolph|jingle bells?|jingle bell rock|sleigh ride|mistletoe|navidad|silent night|holy night|frosty the snow ?man|holly jolly|let it snow|winter wonderland|deck the halls?|o come all ye faithful|joy to the world|little drummer boy)\\b"
+    "match": "\\b(christmas|xmas|x-mas|santa( claus|’s|'s| baby)|reindeer|rudolph|jingle bells?|jingle bell rock|sleigh ride|mistletoe|navidad|frosty the snow ?man|holly jolly|let it snow|winter wonderland|deck the halls?)\\b",
+    "exclude_match": "\\b(silent night|holy night|adeste|o come,? all ye faithful|o come,? o come|emmanuel|joy to the world|little drummer boy|hark|herald angels|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|we three kings|mary'?s boy child|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord'?s prayer|christ\\b|jesus|savior|saviour|messiah|hymn|noel|christmas must be something more)",
+    "exclude": [
+      {"artist": "Dean Martin", "title": "Baby, It's Cold Outside"}
+    ]
   }
 }

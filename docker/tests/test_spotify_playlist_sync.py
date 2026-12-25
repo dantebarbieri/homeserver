@@ -558,6 +558,27 @@ class LibraryPlaylistTests(unittest.TestCase):
         self.assertEqual(keys("Classics"), ["3", "1"])
         self.assertEqual(keys("All"), ["3", "1", "4"])
 
+    def test_excludes_drop_songs_but_keep_albums_listed(self):
+        lib = {
+            "/data/media/music/D/WR/01.flac": L("Baby, It’s Cold Outside", "Dean Martin", "A Winter Romance", key="1"),
+            "/data/media/music/D/WR/02.flac": L("Let It Snow!", "Dean Martin", "A Winter Romance", key="2"),
+            "/data/media/music/E/C/01.flac": L("O Holy Night", "Elvis Presley", "Christmas", key="3"),
+            "/data/media/music/E/C/02.flac": L("Blue Christmas", "Elvis Presley", "Christmas", key="4"),
+            "/data/media/music/E/W/01.flac": L("Baby, It's Cold Outside", "Ella Fitzgerald", "W", key="5"),
+        }
+        specs = {"All": {"albums": [{"artist": "Dean Martin", "album": "A Winter Romance"},
+                                    {"artist": "Elvis", "album": "Christmas"},
+                                    {"artist": "Ella", "album": "W"}],
+                         "exclude_match": r"\b(holy night|christ\b)",
+                         "exclude": [{"artist": "Dean Martin", "title": "Baby, It's Cold Outside"}]}}
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+            import json
+            json.dump(specs, f)
+            f.flush()
+            with patch.object(sync, "LIBRARY_PLAYLISTS", f.name):
+                loaded = sync.load_library_playlists()
+        self.assertEqual([lib[p]["key"] for p in sync.library_playlist_paths(loaded, "All", lib)], ["2", "4", "5"])
+
 
 if __name__ == "__main__":
     unittest.main()

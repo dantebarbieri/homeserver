@@ -805,12 +805,16 @@ hand edits are overwritten; change the JSON instead.
 | Plex playlist | Songs |
 |---------------|-------|
 | Christmas Classics | The listed classic albums and singles, in list order |
+| Christmas Pop | Newer and pop favorites (the Ronettes' Sleigh Ride, Ariana Grande, Taylor Swift, Katy Perry, Sabrina Carpenter, …) |
 | Christmas Silly | The listed novelty songs (Hippopotamus, Grandma, the 1966 Grinch, …) |
-| Christmas | Both of the above, then every library song whose title matches the Christmas pattern, plus whole albums (5+ songs) whose title matches |
+| Christmas | All three, then every library song whose title matches the Christmas pattern, plus whole albums (5+ songs) whose title matches |
 
 An entry with `title` takes only the matching songs of that album, which keeps
-single B-sides out. `exclude_titles` drops false matches (AJR's "Christmas in
-June"). Playlists fill in as Lidarr imports the albums (added by
+single B-sides out. `exclude_titles` drops exact false matches (AJR's "Christmas in
+June"); `exclude_match` drops titles matching a pattern (the playlists leave out
+hymns and nativity songs) and `exclude` drops an artist's song (Dean Martin's
+"Baby, It's Cold Outside"). Excluded songs stay in the library, since whole
+albums are kept. Playlists fill in as Lidarr imports the albums (added by
 hand in December 2026), and `plex-navidrome-sync` copies them to Navidrome.
 
 ## Shared artwork fallback (`music-cover-fallback`)
