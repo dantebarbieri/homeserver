@@ -809,12 +809,15 @@ hand edits are overwritten; change the JSON instead.
 | Christmas Classics | The listed older albums and singles, in list order |
 | Christmas Silly | The listed novelty songs (Hippopotamus, Grandma, the 1966 Grinch, …) |
 | Christmas | Pop, Classics, then Silly, then every other library song whose title matches the Christmas pattern |
+| Baby, It's Cold Outside | Every version in the library except Dean Martin's, to compare them |
 
 An entry with `title` takes only the matching songs of that album, which keeps
 single B-sides out. `match` also takes whole albums (5+ songs) whose title
 matches, unless `match_albums` is false. `exclude_titles` drops exact false
 matches (AJR's "Christmas in June"); `exclude_match` drops titles matching a
 pattern (hymns, nativity and gospel songs, plus alternate takes and remixes);
+`keep` exempts an artist's song from that pattern (Andy Williams' and Michael
+Bublé's "Silent Night");
 `exclude` drops one artist's song (Dean Martin's "Baby, It's Cold Outside").
 Excluded songs stay in the library, since whole albums are kept.
 

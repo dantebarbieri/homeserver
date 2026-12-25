@@ -1124,6 +1124,10 @@ def load_library_playlists():
     return specs
 
 
+def listed_song(t, wants):
+    return any(norm(w.get("artist", "")) in norm(t["artist"]) and norm(w["title"]) in norm(t["title"]) for w in wants)
+
+
 def library_playlist_paths(specs, name, library, seen=()):
     """Library songs of a rule playlist: its listed albums in order (whole, or only the songs whose
     title holds "title"), then its included playlists, then every song whose title or album matches."""
@@ -1151,10 +1155,9 @@ def library_playlist_paths(specs, name, library, seen=()):
     skip = {norm(t) for t in spec.get("exclude_titles", [])}
     paths = [p for p in paths if norm(library[p]["title"]) not in skip]
     if spec.get("exclude_re"):
-        paths = [p for p in paths if not spec["exclude_re"].search(library[p]["title"])]
-    drop = [(norm(x.get("artist", "")), norm(x["title"])) for x in spec.get("exclude", [])]
-    paths = [p for p in paths if not any(a in norm(library[p]["artist"]) and t in norm(library[p]["title"])
-                                         for a, t in drop)]
+        paths = [p for p in paths if not spec["exclude_re"].search(library[p]["title"])
+                 or listed_song(library[p], spec.get("keep", []))]
+    paths = [p for p in paths if not listed_song(library[p], spec.get("exclude", []))]
     return list(dict.fromkeys(paths))
 
 
