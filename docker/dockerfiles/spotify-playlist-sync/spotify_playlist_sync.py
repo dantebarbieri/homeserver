@@ -1144,7 +1144,7 @@ def library_playlist_paths(specs, name, library, seen=()):
     if spec.get("match_re"):
         rx = spec["match_re"]
         # A matching album counts only with 5+ songs, so a Christmas single's B-side stays out.
-        albums = {a: ps for a, ps in by_album.items() if len(ps) >= 5}
+        albums = {a: ps for a, ps in by_album.items() if len(ps) >= 5} if spec.get("match_albums", True) else {}
         paths += [p for p in sorted(library, key=lambda p: (library[p]["artist"].strip().casefold(), p))
                   if not is_clean_edit(p) and (rx.search(library[p]["title"]) or (
                       rx.search(library[p]["album"]) and p in albums.get(norm(library[p]["album"]), ())))]

@@ -805,17 +805,25 @@ hand edits are overwritten; change the JSON instead.
 | Plex playlist | Songs |
 |---------------|-------|
 | Christmas Classics | The listed classic albums and singles, in list order |
-| Christmas Pop | Newer and pop favorites (the Ronettes' Sleigh Ride, Ariana Grande, Taylor Swift, Katy Perry, Sabrina Carpenter, …) |
+| Christmas Pop | Modern and pop favorites, starting with the "Baby, It's Cold Outside" duets, then the Ronettes, Wham!, Mariah Carey, Ariana Grande, Taylor Swift, … |
+| Christmas Classics | The listed older albums and singles, in list order |
 | Christmas Silly | The listed novelty songs (Hippopotamus, Grandma, the 1966 Grinch, …) |
-| Christmas | All three, then every library song whose title matches the Christmas pattern, plus whole albums (5+ songs) whose title matches |
+| Christmas | Pop, Classics, then Silly, then every other library song whose title matches the Christmas pattern |
 
 An entry with `title` takes only the matching songs of that album, which keeps
-single B-sides out. `exclude_titles` drops exact false matches (AJR's "Christmas in
-June"); `exclude_match` drops titles matching a pattern (the playlists leave out
-hymns and nativity songs) and `exclude` drops an artist's song (Dean Martin's
-"Baby, It's Cold Outside"). Excluded songs stay in the library, since whole
-albums are kept. Playlists fill in as Lidarr imports the albums (added by
-hand in December 2026), and `plex-navidrome-sync` copies them to Navidrome.
+single B-sides out. `match` also takes whole albums (5+ songs) whose title
+matches, unless `match_albums` is false. `exclude_titles` drops exact false
+matches (AJR's "Christmas in June"); `exclude_match` drops titles matching a
+pattern (hymns, nativity and gospel songs, plus alternate takes and remixes);
+`exclude` drops one artist's song (Dean Martin's "Baby, It's Cold Outside").
+Excluded songs stay in the library, since whole albums are kept.
+
+`album` must equal the Plex album title, apart from case and punctuation; an
+entry that matches nothing is skipped silently. Playlists fill in as Lidarr
+imports the albums, which are added by hand. A new artist's first refresh can
+leave a hand-added album unmonitored, so check that both the artist and the
+album are monitored afterwards, or Lidarr never searches for it.
+`plex-navidrome-sync` copies the playlists to Navidrome.
 
 ## Shared artwork fallback (`music-cover-fallback`)
 

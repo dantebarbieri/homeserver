@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import re
 import tempfile
 import time
 import unittest
@@ -533,6 +534,29 @@ class RunTests(unittest.TestCase):
         self.assertEqual(plex.lists["9"], ("Candidates", ["1"]))       # Lover is already playing
 
 
+SHIPPED = [
+    ("Dean Martin", "A Winter Romance", "Baby It's Cold Outside", False),
+    ("Dean Martin", "A Winter Romance", "Winter Wonderland", True),
+    ("Seth MacFarlane", "Holiday for Swing!", "Baby, It’s Cold Outside", True),
+    ("The Ronettes Various Artists", "A Christmas Gift for You From Phil Spector", "Sleigh Ride", True),
+    ("Paul McCartney", "McCartney II", "Wonderful Christmastime", True),
+    ("Mariah Carey", "Merry Christmas", "Jesus Born on This Day", False),
+    ("Mariah Carey", "Merry Christmas", "Hark! The Herald Angels Sing/Gloria (In Excelsis Deo)", False),
+    ("Mariah Carey", "Merry Christmas", "All I Want for Christmas Is You", True),
+    ("Andy Williams", "The Andy Williams Christmas Album", "The First Noël", False),
+    ("Elvis Presley", "Elvis’ Christmas Album", "(There'll Be) Peace in the Valley (For Me)", False),
+    ("Elvis Presley", "Elvis’ Christmas Album", "Blue Christmas", True),
+    ("Band Aid", "Do They Know It’s Christmas?", 'Do They Know It’s Christmas? (12" mix)', False),
+    ("Band Aid", "Do They Know It’s Christmas?", "Do They Know It’s Christmas?", True),
+    ("Ella Fitzgerald", "Ella Wishes You a Swinging Christmas", "White Christmas (alternative take)", False),
+    ("Vince Guaraldi", "“A Charlie Brown Christmas” Featuring the Famous Peanuts Characters: Original Soundtrack",
+     "Skating (original stereo mix)", True),
+    ("Vince Guaraldi", "“A Charlie Brown Christmas” Featuring the Famous Peanuts Characters: Original Soundtrack",
+     "Skating (#3, takes 4-6 / September 17, 1965)", False),
+    ("Elvis Presley", "Elvis’ Christmas Album", "Blue Christmas [live 27 June 1968]", False),
+]
+
+
 class LibraryPlaylistTests(unittest.TestCase):
     def test_albums_includes_and_patterns(self):
         lib = {
@@ -578,6 +602,20 @@ class LibraryPlaylistTests(unittest.TestCase):
             with patch.object(sync, "LIBRARY_PLAYLISTS", f.name):
                 loaded = sync.load_library_playlists()
         self.assertEqual([lib[p]["key"] for p in sync.library_playlist_paths(loaded, "All", lib)], ["2", "4", "5"])
+
+    def test_match_albums_off_matches_titles_only(self):
+        lib = {f"/data/media/music/E/G/{i}.flac": L(title, "Elmo", "A Christmas Album", key=str(i))
+               for i, title in enumerate(["Jingle Bells", "Filler", "Filler 2", "Filler 3", "Filler 4"])}
+        for flag, want in ((True, 5), (False, 1)):
+            specs = {"All": {"match_re": re.compile("christmas|jingle", re.I), "match_albums": flag}}
+            self.assertEqual(len(sync.library_playlist_paths(specs, "All", lib)), want)
+
+    def test_shipped_christmas_playlist_rules(self):
+        specs = sync.load_library_playlists()
+        lib = {f"/data/media/music/x/{i}.flac": L(title, artist, album, key=str(i)) for i, (artist, album, title, _) in enumerate(SHIPPED)}
+        got = {lib[p]["key"] for p in sync.library_playlist_paths(specs, "Christmas", lib)}
+        for i, (artist, _, title, keep) in enumerate(SHIPPED):
+            self.assertEqual(str(i) in got, keep, f"{artist} - {title}")
 
 
 if __name__ == "__main__":
