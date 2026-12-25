@@ -1116,6 +1116,8 @@ def load_library_playlists():
     for name, spec in specs.items():
         if spec.get("match"):
             spec["match_re"] = re.compile(spec["match"], re.I)
+        if spec.get("exclude_match"):
+            spec["exclude_re"] = re.compile(spec["exclude_match"], re.I)
         for inc in spec.get("include", []):
             if inc not in specs:
                 raise ValueError(f"{LIBRARY_PLAYLISTS}: '{name}' includes unknown playlist '{inc}'")
@@ -1142,12 +1144,17 @@ def library_playlist_paths(specs, name, library, seen=()):
     if spec.get("match_re"):
         rx = spec["match_re"]
         # A matching album counts only with 5+ songs, so a Christmas single's B-side stays out.
-        albums = {a: ps for a, ps in by_album.items() if len(ps) >= 5}
+        albums = {a: ps for a, ps in by_album.items() if len(ps) >= 5} if spec.get("match_albums", True) else {}
         paths += [p for p in sorted(library, key=lambda p: (library[p]["artist"].strip().casefold(), p))
                   if not is_clean_edit(p) and (rx.search(library[p]["title"]) or (
                       rx.search(library[p]["album"]) and p in albums.get(norm(library[p]["album"]), ())))]
     skip = {norm(t) for t in spec.get("exclude_titles", [])}
     paths = [p for p in paths if norm(library[p]["title"]) not in skip]
+    if spec.get("exclude_re"):
+        paths = [p for p in paths if not spec["exclude_re"].search(library[p]["title"])]
+    drop = [(norm(x.get("artist", "")), norm(x["title"])) for x in spec.get("exclude", [])]
+    paths = [p for p in paths if not any(a in norm(library[p]["artist"]) and t in norm(library[p]["title"])
+                                         for a, t in drop)]
     return list(dict.fromkeys(paths))
 
 
