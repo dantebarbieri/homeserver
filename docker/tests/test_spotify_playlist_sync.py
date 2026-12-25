@@ -544,6 +544,10 @@ SHIPPED = [
     ("Mariah Carey", "Merry Christmas", "Hark! The Herald Angels Sing/Gloria (In Excelsis Deo)", False),
     ("Mariah Carey", "Merry Christmas", "All I Want for Christmas Is You", True),
     ("Andy Williams", "The Andy Williams Christmas Album", "The First Noël", False),
+    ("Andy Williams", "The Andy Williams Christmas Album", "Silent Night, Holy Night", True),
+    ("Michael Bublé", "Christmas", "Silent Night", True),
+    ("Michael Bublé", "Christmas", "Ave Maria", False),
+    ("Mariah Carey", "Merry Christmas", "Silent Night", False),
     ("Elvis Presley", "Elvis’ Christmas Album", "(There'll Be) Peace in the Valley (For Me)", False),
     ("Elvis Presley", "Elvis’ Christmas Album", "Blue Christmas", True),
     ("Band Aid", "Do They Know It’s Christmas?", 'Do They Know It’s Christmas? (12" mix)', False),
@@ -616,6 +620,8 @@ class LibraryPlaylistTests(unittest.TestCase):
         got = {lib[p]["key"] for p in sync.library_playlist_paths(specs, "Christmas", lib)}
         for i, (artist, _, title, keep) in enumerate(SHIPPED):
             self.assertEqual(str(i) in got, keep, f"{artist} - {title}")
+        duets = sync.library_playlist_paths(specs, "Baby, It's Cold Outside", lib)
+        self.assertEqual([lib[p]["artist"] for p in duets], ["Seth MacFarlane"])
 
 
 if __name__ == "__main__":

@@ -41,10 +41,15 @@
       {"artist": "Slade", "album": "Merry Xmas Everybody", "title": "Merry Xmas Everybody"},
       {"artist": "Wizzard", "album": "I Wish It Could Be Christmas Every Day", "title": "I Wish It Could Be Christmas"}
     ],
-    "exclude_match": "\\b(silent night|holy night|adeste|come,? all ye faithful|o come,? o come|emmanuel|joy to the world|drummer boy|hark!?,? the herald|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|(we )?three kings|mary['’]?s boy child|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord['’]?s prayer|christ|jesus|savior|saviour|i heard the bells|christmas is a birthday|christmas child|christmas must|three ships|mama liked the roses|faith of our fathers|precious lord|peace in the valley|it is no secret|i believe)\\b|\\b(alternat(e|ive)|takes? \\d+|rehearsal|unnumbered|undubbed|2022 stereo mix|house party mix|dub mix|recorded live|live \\d+|mono|instrumental|karaoke|slowed|sped up|remix|12[\\\"”″] mix)\\b"
+    "keep": [
+      {"artist": "Michael Bublé", "title": "Silent Night"}
+    ],
+    "exclude_match": "\\b(silent night|holy night|adeste|come,? all ye faithful|o come,? o come|emmanuel|joy to the world|drummer boy|hark!?,? the herald|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|(we )?three kings|mary['’]?s (little )?boy child|some children see him|little altar boy|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord['’]?s prayer|christ|jesus|savior|saviour|i heard the bells|christmas is a birthday|christmas child|christmas must|three ships|mama liked the roses|faith of our fathers|precious lord|peace in the valley|it is no secret|i believe)\\b|\\b(alternat(e|ive)|takes? \\d+|rehearsal|unnumbered|undubbed|2022 stereo mix|house party mix|dub mix|hefner mix|recorded live|live \\d+|mono|instrumental|karaoke|slowed|sped up|remix|12[\\\"”″] mix)\\b"
   },
   "Christmas Classics": {
     "albums": [
+      {"artist": "Andy Williams", "album": "The Andy Williams Christmas Album"},
+      {"artist": "Andy Williams", "album": "Merry Christmas"},
       {"artist": "Ella Fitzgerald", "album": "Baby, It’s Cold Outside / Don’t Cry, Cry Baby", "title": "Baby, It's Cold Outside"},
       {"artist": "Ray Charles", "album": "Ray Charles and Betty Carter", "title": "Baby, It's Cold Outside"},
       {"artist": "Bing Crosby", "album": "Merry Christmas"},
@@ -62,7 +67,6 @@
       {"artist": "Dean Martin", "album": "A Winter Romance", "title": "Rudolph"},
       {"artist": "Dean Martin", "album": "A Winter Romance", "title": "The Christmas Blues"},
       {"artist": "Dean Martin", "album": "A Winter Romance", "title": "I've Got My Love to Keep Me Warm"},
-      {"artist": "Andy Williams", "album": "The Andy Williams Christmas Album"},
       {"artist": "Burl Ives", "album": "Have a Holly Jolly Christmas"},
       {"artist": "Johnny Mathis", "album": "Merry Christmas"},
       {"artist": "Ella Fitzgerald", "album": "Ella Wishes You a Swinging Christmas"},
@@ -74,7 +78,10 @@
       {"artist": "Gene Autry", "album": "Rudolph, the Red‐Nosed Reindeer / If It Doesn’t Snow on Christmas"},
       {"artist": "Eartha Kitt", "album": "Santa Baby", "title": "Santa Baby"}
     ],
-    "exclude_match": "\\b(silent night|holy night|adeste|come,? all ye faithful|o come,? o come|emmanuel|joy to the world|drummer boy|hark!?,? the herald|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|(we )?three kings|mary['’]?s boy child|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord['’]?s prayer|christ|jesus|savior|saviour|i heard the bells|christmas is a birthday|christmas child|christmas must|three ships|mama liked the roses|faith of our fathers|precious lord|peace in the valley|it is no secret|i believe)\\b|\\b(alternat(e|ive)|takes? \\d+|rehearsal|unnumbered|undubbed|2022 stereo mix|house party mix|dub mix|recorded live|live \\d+|mono|instrumental|karaoke|slowed|sped up|remix|12[\\\"”″] mix)\\b"
+    "keep": [
+      {"artist": "Andy Williams", "title": "Silent Night"}
+    ],
+    "exclude_match": "\\b(silent night|holy night|adeste|come,? all ye faithful|o come,? o come|emmanuel|joy to the world|drummer boy|hark!?,? the herald|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|(we )?three kings|mary['’]?s (little )?boy child|some children see him|little altar boy|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord['’]?s prayer|christ|jesus|savior|saviour|i heard the bells|christmas is a birthday|christmas child|christmas must|three ships|mama liked the roses|faith of our fathers|precious lord|peace in the valley|it is no secret|i believe)\\b|\\b(alternat(e|ive)|takes? \\d+|rehearsal|unnumbered|undubbed|2022 stereo mix|house party mix|dub mix|hefner mix|recorded live|live \\d+|mono|instrumental|karaoke|slowed|sped up|remix|12[\\\"”″] mix)\\b"
   },
   "Christmas Silly": {
     "albums": [
@@ -95,7 +102,19 @@
     "match_albums": false,
     "match": "\\b(christmas(time)?|xmas|x-mas|santa( claus|’s|'s| baby)|reindeer|rudolph|jingle bells?|jingle bell rock|sleigh ride|mistletoe|navidad|frosty,? the snow ?man|holly jolly|let it snow|winter wonderland|deck the halls?|baby,? it['’]?s cold outside)\\b",
     "exclude_titles": ["Christmas in June"],
-    "exclude_match": "\\b(silent night|holy night|adeste|come,? all ye faithful|o come,? o come|emmanuel|joy to the world|drummer boy|hark!?,? the herald|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|(we )?three kings|mary['’]?s boy child|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord['’]?s prayer|christ|jesus|savior|saviour|i heard the bells|christmas is a birthday|christmas child|christmas must|three ships|mama liked the roses|faith of our fathers|precious lord|peace in the valley|it is no secret|i believe)\\b|\\b(alternat(e|ive)|takes? \\d+|rehearsal|unnumbered|undubbed|2022 stereo mix|house party mix|dub mix|recorded live|live \\d+|mono|instrumental|karaoke|slowed|sped up|remix|12[\\\"”″] mix)\\b",
+    "keep": [
+      {"artist": "Andy Williams", "title": "Silent Night"},
+      {"artist": "Michael Bublé", "title": "Silent Night"}
+    ],
+    "exclude_match": "\\b(silent night|holy night|adeste|come,? all ye faithful|o come,? o come|emmanuel|joy to the world|drummer boy|hark!?,? the herald|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|(we )?three kings|mary['’]?s (little )?boy child|some children see him|little altar boy|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord['’]?s prayer|christ|jesus|savior|saviour|i heard the bells|christmas is a birthday|christmas child|christmas must|three ships|mama liked the roses|faith of our fathers|precious lord|peace in the valley|it is no secret|i believe)\\b|\\b(alternat(e|ive)|takes? \\d+|rehearsal|unnumbered|undubbed|2022 stereo mix|house party mix|dub mix|hefner mix|recorded live|live \\d+|mono|instrumental|karaoke|slowed|sped up|remix|12[\\\"”″] mix)\\b",
+    "exclude": [
+      {"artist": "Dean Martin", "title": "Baby, It's Cold Outside"}
+    ]
+  },
+  "Baby, It's Cold Outside": {
+    "match_albums": false,
+    "match": "\\bbaby,? it['’]?s cold outside\\b",
+    "exclude_match": "\\b(silent night|holy night|adeste|come,? all ye faithful|o come,? o come|emmanuel|joy to the world|drummer boy|hark!?,? the herald|first no[eë]l|bethlehem|away in a manger|what child is this|god rest ye|ave maria|midnight clear|angels we have heard|go tell it on the mountain|(we )?three kings|mary['’]?s (little )?boy child|some children see him|little altar boy|mary,? did you know|do you hear what i hear|hallelujah|gloria|lord['’]?s prayer|christ|jesus|savior|saviour|i heard the bells|christmas is a birthday|christmas child|christmas must|three ships|mama liked the roses|faith of our fathers|precious lord|peace in the valley|it is no secret|i believe)\\b|\\b(alternat(e|ive)|takes? \\d+|rehearsal|unnumbered|undubbed|2022 stereo mix|house party mix|dub mix|hefner mix|recorded live|live \\d+|mono|instrumental|karaoke|slowed|sped up|remix|12[\\\"”″] mix)\\b",
     "exclude": [
       {"artist": "Dean Martin", "title": "Baby, It's Cold Outside"}
     ]
