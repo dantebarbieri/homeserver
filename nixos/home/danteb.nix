@@ -1,5 +1,5 @@
-# Home Manager configuration for danteb: zsh (with Zim), git identity and SSH
-# client aliases.
+# Home Manager configuration for danteb: zsh (with Zim), git identity, SSH
+# client aliases and Ghostty colours for SSH sessions.
 #
 # Everything here is copied into the world-readable Nix store, so never put
 # secrets in this file. Keep them in ~/.zprofile.local (login shells) or
@@ -98,10 +98,20 @@
       if [[ -e ~/.iterm2_shell_integration.zsh ]]; then
         source ~/.iterm2_shell_integration.zsh
       fi
+
+      # Wraps ssh to recolour a Ghostty tab for the destination host.
+      source ${./ghostty/ssh-theme.zsh}
+
       if [[ -r ~/.zshrc.local ]]; then
         source ~/.zshrc.local
       fi
     '';
+  };
+
+  # Read by ghostty/ssh-theme.zsh; Ghostty itself is not installed here.
+  xdg.configFile."ghostty/themes" = {
+    source = ./ghostty/themes;
+    recursive = true;
   };
 
   home.file.".zimrc" = {

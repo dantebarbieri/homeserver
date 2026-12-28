@@ -42,6 +42,8 @@ class HealthCleanupTests(unittest.TestCase):
                     gitUser = hm.programs.git.settings.user;
                     gitSigning = { inherit (hm.programs.git.signing) key format; };
                     files = builtins.attrNames hm.home.file;
+                    ghosttyThemes = builtins.attrNames
+                      (builtins.readDir hm.xdg.configFile."ghostty/themes".source);
                   };
                   primary = c.systemd.network.networks."40-enp66s0f1".networkConfig;
                   modprobeConfig = c.environment.etc."modprobe.d/nixos.conf".text;
@@ -255,6 +257,14 @@ class HealthCleanupTests(unittest.TestCase):
         self.assertIn("~/.zprofile.local", home["profileExtra"])
         self.assertIn("~/.zshrc.local", home["initContent"])
         self.assertIn("zimfw.zsh init", home["initContent"])
+
+    def test_ssh_wrapper_has_a_theme_for_every_host(self):
+        home = self.config["home"]
+        self.assertRegex(home["initContent"], r"source /nix/store/\S+ssh-theme\.zsh")
+        wrapper = (ROOT / "nixos/home/ghostty/ssh-theme.zsh").read_text()
+        hosts = set(re.findall(r"\) print (\S+); return", wrapper))
+        self.assertIn("calcifer", hosts)
+        self.assertEqual(hosts, set(home["ghosttyThemes"]))
 
     def test_mail_calendar_retired(self):
         self.assertFalse(self.config["mailSyncService"])

@@ -1,0 +1,24 @@
+# No-Face theme (matches fastfetch: blacks, bone white, mauve/purple)
+background = #0e0d12
+foreground = #e8e1d8
+cursor-color = #b896bc
+cursor-text = #0e0d12
+selection-background = #3a2f45
+selection-foreground = #fcf3ea
+palette = 0=#1a1920
+palette = 1=#c46a7a
+palette = 2=#8fae8b
+palette = 3=#d8b46a
+palette = 4=#7d8fc4
+palette = 5=#b896bc
+palette = 6=#86b3b8
+palette = 7=#cfc8bf
+palette = 8=#5a5a64
+palette = 9=#d88896
+palette = 10=#a8c4a3
+palette = 11=#e8c987
+palette = 12=#9aa9d8
+palette = 13=#875fd7
+palette = 14=#a3cbd0
+palette = 15=#fcf3ea
+
