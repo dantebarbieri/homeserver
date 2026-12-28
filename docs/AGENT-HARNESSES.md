@@ -68,9 +68,13 @@ On No-Face, `~/.config/opencode/opencode.json` additionally contains:
 
 ```json
 {
-  "instructions": ["~/.copilot/portable/AGENTS.md"]
+  "instructions": ["~/.copilot/portable/AGENTS.md", "~/.memory/INDEX.md"]
 }
 ```
+
+`~/.memory/INDEX.md` is Dante's private, OpenCode-only
+[personal memory](../macos/DECISIONS.md#personal-memory). Never copy its
+contents into a repository.
 
 This is a fragment, **not a replacement config**. Preserve all other fields.
 The installed model remains `github-copilot/claude-opus-5.5`; Claude Agent keeps

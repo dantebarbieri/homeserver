@@ -510,8 +510,8 @@ Tdarr drops a node that disappears: `get-nodes` stops listing it and the server
 log records `Node Studio-Native deregistered`. With Linux at zero CPU transcode
 workers, TV encoding simply waits for the Studio, and the Studio's other
 services (Whisper for Bazarr, Ollama) fail safe. To resume encoding on Linux
-instead, follow the rollback below. FileVault is on, so after a power loss the
-Studio does not restart services until its disk is unlocked
+instead, follow the rollback below. FileVault is off, so after a power loss the
+Studio should restart its system services by itself; this is untested
 ([details](../../macos/DECISIONS.md#headless-and-back-on-its-own-after-power-loss)).
 
 ## Cutover and rollback
@@ -553,7 +553,7 @@ emptying, and the server's CPU load. New installations start paused. Dante
 selected automatic resume after the production cutover: install with
 `--auto-resume --start` once the acceptance jobs succeed. The worker-owned
 `tdarr-start-paused` file then contains `false`; ordinary installer updates
-preserve it. FileVault still requires unlocking after a full power loss.
+preserve it.
 
 **Rollback:**
 
@@ -622,7 +622,7 @@ Remaining operational checks, not claimed as tested by this rollout:
   The session launched at 19:19:54 mounted both shares once the tunnel was
   back and started the node at 19:20:26, with no manual step. Whether an
   encode was in flight, and what happened to it, was not recorded.
-- Cold boot and FileVault unlocking. Automatic resume was verified for a node
+- Cold boot after a power loss. Automatic resume was verified for a node
   restart, not a power loss.
 - Sustained thermal/noise tuning beyond the conservative one-worker,
   nine-thread-pool setting. No-Face reported no thermal/performance warning

@@ -33,9 +33,8 @@ copying only the model directory may leave dangling links. Ensure all copied
 files and directories are owned by `_studio` and private.
 
 The LaunchDaemon is a system service running as `_studio`, so it starts without
-a GUI login once the FileVault volume is unlocked. Install the plist from a
-trusted checkout as root (not as a user-writable symlink); create the working
-and log directories first as root:
+a GUI login. Install the plist from a trusted checkout as root (not as a
+user-writable symlink); create the working and log directories first as root:
 
 ```sh
 sudo install -d -o _studio -g staff -m 700 /var/lib/studio-worker/ollama/models /var/lib/studio-worker/logs
