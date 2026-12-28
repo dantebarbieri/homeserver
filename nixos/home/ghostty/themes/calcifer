@@ -1,0 +1,23 @@
+# Calcifer theme (from the Calcifer Embers scheme in Windows Terminal on Totoro)
+background = #1b100e
+foreground = #ffe6c8
+cursor-color = #fec41a
+cursor-text = #1b100e
+selection-background = #78402a
+selection-foreground = #fff3e1
+palette = 0=#312222
+palette = 1=#ff6545
+palette = 2=#a6b978
+palette = 3=#fda514
+palette = 4=#86a8c4
+palette = 5=#c88db0
+palette = 6=#86bdb0
+palette = 7=#e6c6a7
+palette = 8=#a08678
+palette = 9=#ff925d
+palette = 10=#c4d596
+palette = 11=#fec41a
+palette = 12=#adcde8
+palette = 13=#ebb3d2
+palette = 14=#a9dfca
+palette = 15=#fff3e1

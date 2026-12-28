@@ -1,0 +1,23 @@
+# Totoro theme (matches fastfetch: blue-grey keys, cream text)
+background = #14171f
+foreground = #ece6cc
+cursor-color = #8d9dc8
+cursor-text = #14171f
+selection-background = #3b4560
+selection-foreground = #f8f4e2
+palette = 0=#262b36
+palette = 1=#cf8580
+palette = 2=#9db388
+palette = 3=#d6c08a
+palette = 4=#8d9dc8
+palette = 5=#b39cc4
+palette = 6=#8ab8bd
+palette = 7=#cdc8b4
+palette = 8=#7a7f8c
+palette = 9=#eaa8a2
+palette = 10=#bdd0a8
+palette = 11=#ecdba9
+palette = 12=#b0bfe6
+palette = 13=#d0bbdf
+palette = 14=#aed6da
+palette = 15=#f8f4e2

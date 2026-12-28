@@ -1,0 +1,23 @@
+# Jiji theme (from the Jiji scheme in Windows Terminal on Totoro)
+background = #101a22
+foreground = #dae7dc
+cursor-color = #e8a2ae
+cursor-text = #101a22
+selection-background = #4e465e
+selection-foreground = #f4f7ef
+palette = 0=#27333e
+palette = 1=#df8999
+palette = 2=#a7c6a7
+palette = 3=#d4b989
+palette = 4=#8db4d5
+palette = 5=#b29bc5
+palette = 6=#85bec3
+palette = 7=#c3d4c8
+palette = 8=#788997
+palette = 9=#f4a8b4
+palette = 10=#d2e7d5
+palette = 11=#efdbae
+palette = 12=#b3d5f1
+palette = 13=#d8c1e8
+palette = 14=#aedfe0
+palette = 15=#f4f7ef
