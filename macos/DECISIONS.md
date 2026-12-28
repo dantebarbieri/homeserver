@@ -511,6 +511,35 @@ No voice provider, relay, key or model was installed. The unchanged
 `POST /asr` on `127.0.0.1:9000`: `/status` returned 200 and an empty
 `POST /v1/audio/transcriptions` returned 404. Keep it on loopback.
 
+### Personal memory
+
+**Intent** (*Dante*, 2026-12-28): OpenCode should remember him between sessions,
+in home chats and repository work alike. Keep the memories on No-Face, out of
+any public repository, and backed up through the homeserver.
+
+**Current:** Markdown files in the private folder `~/.memory/`. The global
+OpenCode `instructions` array loads only `INDEX.md`, which holds the rules for
+saving, sources and privacy; agents read topic files when needed. There is no
+plugin or MCP server. **Never copy memory contents into this repository.**
+
+The folder is a local Git repository with one remote,
+`calcifer:/data/backups/no-face-memory.git` (bare, mode 0700).
+`com.danteb.memory-backup` runs `~/.local/bin/memory-backup` at login and
+hourly to commit and push. Calcifer's `rclone-offsite-weekly` job already
+covers `/data/backups`, so NixOS needed no change. Failures go only to
+`~/.local/state/memory-backup.log`; there is no ntfy alert.
+
+On 2026-12-28 a home session loaded the index, a repository session read a
+topic file, and a fresh clone from Calcifer matched the folder.
+
+**Restore:** `git clone calcifer:/data/backups/no-face-memory.git ~/.memory`,
+rename the remote from `origin` to `calcifer`, set the folder's local Git
+identity and run `chmod 700 ~/.memory`.
+
+**Remove:** `launchctl bootout gui/$(id -u)/com.danteb.memory-backup`, delete its
+plist and script, and drop `~/.memory/INDEX.md` from `instructions`. Delete the
+folder and Calcifer's copy only if the memories are no longer wanted.
+
 ## Tailnet: LAN admin routes and wake
 
 **Intent** (*Dante*, 2026-11-21): "get it onto hosted tailscale and lets get a
@@ -1096,6 +1125,7 @@ keeping storage, databases, *arr apps, DNS, NPM and auth on the server.
 |---|---|---|
 | Admin setup | `/etc/ssh/sshd_config.d/000-studio-hardening.conf`, `/etc/resolver/home.arpa`, dotfiles, `~/.ssh` | Keep unless replacing |
 | Shared OpenCode server | `dantebarbieri`'s `~/Library/LaunchAgents/com.danteb.opencode.plist`, `~/.opencode/bin/`, private OpenCode config, state and session DB | [Pairing, maintenance and removal](#shared-opencode-sessions) |
+| Personal memory | `~/.memory/`, `~/.local/bin/memory-backup`, `~/Library/LaunchAgents/com.danteb.memory-backup.plist`, `~/.local/state/memory-backup.log` | [Removal](#personal-memory) |
 | Whisper, Ollama | `com.danteb.studio-whisper`, `com.danteb.studio-ollama`; models in the worker home | `sudo launchctl bootout system/<label>`, delete the plist and worker data |
 | Bazarr forwarding account | `_bazarr`, `/etc/ssh/sshd_config.d/002-bazarr-forwarding.conf`, `/etc/ssh/bazarr-forwarding-keys`, membership in `com.apple.access_ssh` | [Transport removal](ai/README.md#bazarr-transport-and-cutover) |
 | Clean-edit API | `com.danteb.studio-clean-edit`, `/var/lib/studio-worker/clean-edit/`, `logs/clean-edit*.log`, HTDemucs weights in the worker's Hugging Face cache | [Removal](clean-edit/README.md#removal) |
@@ -1140,6 +1170,7 @@ is not a leftover model download.
 | Bazarr migration rollback/evidence | `/srv/docker/data/bazarr/config/studio-migration-20261113/`: pre-cutover config and SQLite backup, aggregate `smoke-result.json`; original image tagged `bazarr-before-studio:20261113` | Backups contain secrets; keep private. Endpoint rollback normally needs only the settings change, not database restoration |
 | Tdarr | Active `Studio-Native` node and `homeserver-hevc-offload-v2` on the three TV libraries; disabled canary libraries; versioned worker modules in `Custom/`, dedicated API key, snapshots in `/srv/docker/data/tdarr/server/Tdarr/Custom/backups/` (mode 0600; may hold credentials) | Follow the guarded rollback runbook, stop the auto-resuming Mac daemon, then delete the node, canary libraries and flows in the UI and revoke the key |
 | AdGuard | Two `home.arpa` rewrites | AdGuard UI, DNS rewrites |
+| No-Face memory backup | `/data/backups/no-face-memory.git` (private) | [Removal](#personal-memory) |
 
 ## Open items
 
