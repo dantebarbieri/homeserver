@@ -110,8 +110,7 @@ HTTP.
   startup details. It advertises three single-host subnet routes, each
   approved on the Tailscale Machines page: `192.168.50.50/32` (the BMC),
   `192.168.50.1/32` (the ASUS router) and `192.168.100.1/32` (the ARRIS
-  SURFboard S33 cable modem). No other LAN address is routed. FileVault
-  must be unlocked after a cold boot before any macOS daemon can run.
+  SURFboard S33 cable modem). No other LAN address is routed.
 - **Windows:** install the official `Tailscale.Tailscale` WinGet package,
   sign in, then run `tailscale set --unattended=true`. The automatic
   Tailscale service must stay running when the Windows user signs out so

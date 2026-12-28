@@ -127,7 +127,7 @@ Dante bought this Mac Studio as a compute companion for the homeserver.
 | | |
 |---|---|
 | Hardware | Mac Studio (`Mac17,14`, MHL64LL/A): Apple M5 Max, 18-core CPU, 36 GB unified memory, 512 GB SSD |
-| OS | macOS 27.2.1, FileVault on |
+| OS | macOS 27.2.1, FileVault off (*Dante*, so it can restart unattended) |
 | Names | `ComputerName` and `LocalHostName` `No-Face` (Apple's mixed-case style, *Dante*); `HostName` left unset as on a fresh install. Part of Dante's Ghibli naming theme |
 | Network | Ethernet `BC:89:C1:E2:01:2B`; router DHCP reservation `192.168.50.80` (*Dante*); DNS name `no-face.home.arpa`, with `ai-studio.home.arpa` kept as a transitional CNAME to it |
 | Admin account | `dantebarbieri`. Membership in macOS's `admin` group is what grants sudo; macOS does not use `wheel` for that |
@@ -150,8 +150,9 @@ Dante bought this Mac Studio as a compute companion for the homeserver.
 - Only the validated production flow may replace original media.
 - Tdarr reports, node configs and backups can contain credentials. Never print
   or commit them.
-- With FileVault on, nothing starts after a power loss (not even
-  LaunchDaemons) until the disk is unlocked.
+- FileVault is off, so LaunchDaemons should start after a power loss without
+  anyone unlocking the disk. LaunchAgents still wait for `dantebarbieri` to log
+  in; automatic login is not set up.
 - Assume any router setting change reboots the router.
 - On the server, never run `docker compose -f compose.<category>.yml up`.
 
@@ -172,19 +173,20 @@ address.
   whenever power is reconnected after a deliberate shutdown
   ([Apple](https://support.apple.com/125517)); it is not needed.
   `sleep 0` and `womp 1` keep it awake and wakeable.
-- FileVault: after a cold boot macOS waits at the pre-boot unlock. With Remote
-  Login on, Apple supports unlocking it over SSH with the account **password**
-  (`man apple_ssh_and_filevault`). The connection then drops, and normal
-  key-only SSH works once macOS has started. This pre-boot step is separate from
-  the sshd hardening below. **Not yet tested here.**
+- FileVault is **off** (*Dante*, confirmed 2026-12-28; `fdesetup status`
+  agrees): this is a headless server at home, and with it on a cold boot would
+  wait for someone to unlock the disk. Don't turn it back on without asking him.
+  Automatic login is not configured, so user LaunchAgents such as the shared
+  OpenCode server start only after `dantebarbieri` logs in, for example over
+  Screen Sharing. **A full power loss has not been tested in this state.**
 - 2026-11-14: a loose power cable cut the Studio's power (a hard power loss, not
   a shutdown) while the Tdarr offload was being prepared. After the cable was
   re-seated it stayed off the network (no ping, SSH or Screen Sharing) for
   hours; after a forced shutdown the status light pulsed white, Apple's sleep
-  indicator. Whether it was waiting at the FileVault unlock is not confirmed
-  yet. Secure the power connection (a UPS would also ride out an outage): an
-  unplanned power loss needs someone at the machine, and how the offload behaves
-  while the Studio is gone is an open check (see
+  indicator. Whether it was waiting at a FileVault unlock was never
+  confirmed. Secure the power connection (a UPS would also ride out an outage):
+  an unplanned power loss may still need someone at the machine, and how the
+  offload behaves while the Studio is gone is an open check (see
   [Offload](#offload-video-encoding-tdarr)).
 
 ## SSH should be secure
@@ -367,8 +369,8 @@ for [letting two helpers ask questions](#helper-questions).
   invokes `serve --service`, which registers the same managed server the CLI
   discovers. `KeepAlive` restarts it after an exit; no second standalone or
   SSH-installed server is needed. A supervised restart kept the Copilot
-  account. After power loss it is unavailable until **FileVault is unlocked
-  and `dantebarbieri` logs in**.
+  account. After power loss it is unavailable until **`dantebarbieri` logs
+  in**.
 - The IPv4 wildcard `0.0.0.0:49374` is **deliberate**: a single server accepts
   LAN and Tailscale connections without waiting for Tailscale at login. It does
   not listen on IPv6. There is no Tailscale Serve/Funnel route for OpenCode,
@@ -574,9 +576,8 @@ through Steam's own sleep handler, not `sudo systemctl suspend`.
 - Open-source `tailscaled` from Homebrew, installed as the boot-time
   LaunchDaemon `com.tailscale.tailscaled` by `tailscaled install-system-daemon`
   ([installer](install/install-tailscale.sh)). Tailscale's GUI variants only
-  run after a user logs in; this one starts at boot with no login, though like
-  everything else only after FileVault is unlocked. It copies the binary to
-  `/usr/local/bin/tailscaled`, which `brew upgrade` does not update: rerun
+  run after a user logs in; this one starts at boot with no login. It
+  copies the binary to `/usr/local/bin/tailscaled`, which `brew upgrade` does not update: rerun
   `sudo tailscaled install-system-daemon` after upgrading.
 - Logged in as machine `no-face` (`100.94.21.37`) with
   `--accept-routes=false --accept-dns=false` so local routing and DNS stay on
@@ -1174,10 +1175,10 @@ is not a leftover model download.
 
 ## Open items
 
-1. Cold-boot test, including the FileVault pre-boot SSH unlock, then check
-   Ollama, Whisper and `tailscaled` come back on their own. The unplanned
-   2026-11-14 power loss was the first real one; record the unlock procedure
-   (see [Headless](#headless-and-back-on-its-own-after-power-loss)).
+1. Cold-boot test, with FileVault off: check that Ollama, Whisper and
+   `tailscaled` come back on their own, and decide whether to set up automatic
+   login for the LaunchAgents. The unplanned 2026-11-14 power loss was the first
+   real one (see [Headless](#headless-and-back-on-its-own-after-power-loss)).
 2. Retired `WorkPC` and `DESKTOP-DD5K2PO` SSH keys: gone from the Studio and
    removed from `users.nix` in `effca18`. After it merges and the server
    rebuilds, check the server's `~/.ssh/authorized_keys` holds no copies.
@@ -1192,8 +1193,8 @@ is not a leftover model download.
 6. Tdarr: the TV cutover is done (2026-11-22). Finish the
    [remaining operational checks](../docker/docs/TDARR-STUDIO.md#open-checks-before-cutover)
    and settle the Studio's worker count and x265 `pools`. Decide
-   whether to secure the Studio's power (a UPS) or keep FileVault, since an
-   unplanned power loss now stops the offload until someone unlocks the disk.
+   whether to secure the Studio's power (a UPS); an unplanned power loss stops
+   the offload until the Studio is back.
    Homebrew upgrades of `ffmpeg`, `ollama` or `uv` create new Cellar
    directories without the worker's ACLs. Upgrade them in a planned window,
    then rerun `allow-worker-tools.sh` and restart the services

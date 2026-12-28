@@ -218,8 +218,8 @@ Whether the server's stored limits or pause state win over the start script's
 values after a re-registration is still one of the
 [open checks](../docker/docs/TDARR-STUDIO.md#open-checks-before-cutover), so
 confirm the real and effective UID and the live settings after every start. The
-headless system-daemon remount has been exercised; a cold boot with FileVault
-is covered only by the note in
+headless system-daemon remount has been exercised; a cold boot is
+covered only by the note in
 [DECISIONS.md](DECISIONS.md#headless-and-back-on-its-own-after-power-loss).
 
 The installer and watchdog have 41 regression tests passing on No-Face against
