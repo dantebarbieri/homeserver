@@ -8,9 +8,11 @@ on a free account. ABRP's own Hyundai connection and CarPlay need Premium.
 ## Behaviour
 
 - Reads the state the car last reported to Hyundai: every 15 minutes while
-  parked, every 5 while driving or charging. It never wakes the car, so it does
-  not drain the 12 V battery, but readings are only as fresh as the car's last
-  report.
+  parked, every 5 while driving or charging. This never wakes the car, so it
+  does not drain the 12 V battery, but readings are only as fresh as the car's
+  last report.
+- When [CarPlay connects](#carplay-events), it asks the car for one fresh reading,
+  at most 4 a day and 30 minutes apart. The car is already on by then.
 - Sends each new reading once, with the time the car reported it. Sends battery
   level, charging, parked, range and odometer. Never requests or sends location.
 - Bluelink access is unofficial and can break. Failures back off from 15 minutes
@@ -46,6 +48,36 @@ install -d -m 2770 -o danteb -g docker /srv/docker/data/abrp-bridge
 
 With several cars on the Bluelink account, also pass `BLUELINK_VIN` through in
 `compose.utilities.yml`.
+
+## CarPlay events
+
+iPhone automations announce when CarPlay connects (`depart`) and disconnects
+(`arrive`) by publishing to the private ntfy topic `abrp-bridge`. The bridge
+subscribes, so it needs no inbound port. It saves the times in `events.jsonl`,
+polls every 5 minutes for the drive (6 hours at most) and checks 2 minutes after
+arrival. Readings it asked the car for are marked `asked` in `readings.jsonl`.
+
+The topic reveals when the car is away, and this ntfy server lets anyone read
+other topics, so it must stay denied to `everyone`. The phone's token can only
+publish to it and the bridge's can only read it:
+
+```bash
+docker exec ntfy ntfy access everyone abrp-bridge deny
+docker exec ntfy ntfy access abrp-phone abrp-bridge write-only
+docker exec ntfy ntfy access abrp-bridge abrp-bridge read-only
+```
+
+Tokens are in `/srv/docker/data/abrp-bridge/`: `ntfy-token` for the bridge and
+`phone-token` for the iPhone. To revoke one, use `ntfy token remove`.
+
+On the iPhone, in Shortcuts > Automation, add a CarPlay automation for
+**Connects**, set to **Run Immediately**, with one **Get Contents of URL** action:
+
+- URL: `https://ntfy.danteb.com/abrp-bridge/publish?message=depart`
+- Method: GET
+- Header: `Authorization` = `Bearer <phone-token>`
+
+Add a second one for **Disconnects** with `message=arrive`.
 
 ## Tests
 

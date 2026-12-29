@@ -118,6 +118,43 @@ class PollTests(unittest.TestCase):
             self.assertEqual(bridge.healthcheck(), 0)
 
 
+    def test_polls_faster_after_departure_until_arrival(self):
+        now = int(time.time())
+        self.assertEqual(bridge.poll(self.bluelink, {"departed": now - 60}), bridge.ACTIVE_INTERVAL)
+        self.assertEqual(bridge.poll(self.bluelink, {"departed": 0}), bridge.PARKED_INTERVAL)
+        old = {"departed": now - bridge.MAX_DRIVE - 1}
+        self.assertEqual(bridge.poll(self.bluelink, old), bridge.PARKED_INTERVAL)
+
+    def event(self, message="depart", age=0, event_id="a"):
+        return {"id": event_id, "time": int(time.time()) - age, "message": message}
+
+    def test_departure_asks_the_car_and_arrival_waits_for_its_report(self):
+        state = {}
+        self.assertEqual(bridge.handle_event(self.event(), state), (0, True))
+        self.assertEqual(bridge.handle_event(self.event("arrive", event_id="b"), state), (bridge.ARRIVE_DELAY, False))
+        self.assertEqual(state["departed"], 0)
+        saved = [json.loads(line)["event"] for line in (self.state_dir / "events.jsonl").read_text().splitlines()]
+        self.assertEqual(saved, ["depart", "arrive"])
+
+    def test_replayed_and_unknown_events_are_ignored(self):
+        state = {}
+        bridge.handle_event(self.event(), state)
+        self.assertIsNone(bridge.handle_event(self.event(), state))
+        self.assertIsNone(bridge.handle_event(self.event(age=60, event_id="old"), state))
+        self.assertIsNone(bridge.handle_event(self.event("hello", event_id="c"), state))
+
+    def test_late_departure_is_recorded_without_asking_the_car(self):
+        self.assertEqual(bridge.handle_event(self.event(age=bridge.MAX_EVENT_AGE + 5), {}), (0, False))
+
+    def test_asking_the_car_is_limited(self):
+        now = int(time.time())
+        self.assertEqual(bridge.handle_event(self.event(), {"forced": [now - 60]}), (0, False))
+        busy = {"forced": [now - 7200 * n for n in range(1, bridge.MAX_FORCED_PER_DAY + 1)]}
+        self.assertEqual(bridge.handle_event(self.event(), busy), (0, False))
+        stale = {"forced": [now - 90000] * bridge.MAX_FORCED_PER_DAY}
+        self.assertEqual(bridge.handle_event(self.event(), stale), (0, True))
+
+
 class LibraryTests(unittest.TestCase):
     def test_reads_saved_state_without_waking_the_car(self):
         bluelink = bridge.Bluelink()
@@ -141,6 +178,23 @@ class LibraryTests(unittest.TestCase):
         for call in calls:
             self.assertNotIn("REFRESH", call.kwargs["headers"])
         self.assertFalse([c for c in session.get.call_args_list if "findMyCar" in c.args[0]])
+
+
+    def test_failed_fresh_reading_falls_back_to_the_saved_one(self):
+        bluelink = bridge.Bluelink()
+        manager = bluelink.manager = Mock()
+        manager.vehicles = {"id": Mock(enabled=True, VIN="VIN")}
+        manager.api._get_vehicle_status.side_effect = [RuntimeError("busy"), status()]
+        with patch.object(bridge, "log"):
+            self.assertEqual(bluelink.status(force=True), status())
+        self.assertEqual([c.args[2] for c in manager.api._get_vehicle_status.call_args_list], [True, False])
+
+    def test_requests_time_out(self):
+        session = bridge.Bluelink().manager.api.session
+        with patch.object(bridge.requests.Session, "send", side_effect=RuntimeError) as sent:
+            with self.assertRaises(RuntimeError):
+                session.get("https://example.com")
+        self.assertEqual(sent.call_args.kwargs["timeout"], 90)
 
 
 class SafetyTests(unittest.TestCase):
