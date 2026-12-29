@@ -83,6 +83,18 @@ def telemetry(status):
     return result
 
 
+def context(status):
+    """Local-only details that may explain why the car reported."""
+    plug = (status.get("evStatus") or {}).get("batteryPlugin")
+    doors = status.get("doorOpen")
+    result = {
+        "plug": plug,  # 0 is unplugged; other codes are plug types
+        "locked": status.get("doorLock"),
+        "door_open": any(doors.values()) if doors else None,
+    }
+    return {key: value for key, value in result.items() if value is not None}
+
+
 class Bluelink:
     def __init__(self):
         # No PIN: it is only needed for commands, which this never sends.
@@ -129,15 +141,17 @@ def save_state(state):
 
 def poll(bluelink, state):
     """Handle one reading and return the seconds until the next."""
-    tlm = telemetry(bluelink.status())
+    status = bluelink.status()
+    tlm = telemetry(status)
     if tlm is None:
         raise RuntimeError("Bluelink returned no battery level or timestamp")
     now = int(time.time())
-    if tlm != state.get("recorded"):
+    reading = {**tlm, **context(status)}
+    if reading != state.get("recorded"):
         with (STATE / "readings.jsonl").open("a") as history:
-            history.write(json.dumps({"polled": now, **tlm}) + "\n")
-        state["recorded"] = tlm
-        log(f"new reading, {max(0, now - tlm['utc']) // 60} min old: {json.dumps(tlm)}")
+            history.write(json.dumps({"polled": now, **reading}) + "\n")
+        state["recorded"] = reading
+        log(f"new reading, {max(0, now - tlm['utc']) // 60} min old: {json.dumps(reading)}")
     if ABRP_API_KEY and ABRP_TOKEN and tlm != state.get("sent"):
         send(tlm)
         state["sent"] = tlm
