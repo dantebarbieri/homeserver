@@ -6,10 +6,10 @@ x-mirklurk-mariadb: &mirklurk-mariadb
   image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 
 x-accounts-build: &accounts-build
-  context: "https://github.com/dantebarbieri/game-accounts.git#da4c59586a9b8147be47d1cd88fd8a12f10099cf"
+  context: "https://github.com/dantebarbieri/game-accounts.git#b22d14b53e17cb26864514128a4e7a9ab483b3a9"
   labels:
     org.opencontainers.image.source: https://github.com/dantebarbieri/game-accounts
-    org.opencontainers.image.revision: da4c59586a9b8147be47d1cd88fd8a12f10099cf
+    org.opencontainers.image.revision: b22d14b53e17cb26864514128a4e7a9ab483b3a9
 
 # The web games (Skyjo, Sorry, Pandemic, Stratego, Five Crowns, Flip 7) never build or pull
 # through Compose. scripts/deploy-games.sh builds the commits pinned in
@@ -733,7 +733,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: game-accounts:da4c5958
+    image: game-accounts:b22d14b5
     build:
       <<: *accounts-build
       args:
@@ -796,7 +796,7 @@ services:
       ACCOUNTS_RULES_VERSION_FLIP7: "1"
       ACCOUNTS_ENGINE_BUILD_STRATEGO: 9e5494ffd77ca412b4c2ccceaf5090706a92e39c
       ACCOUNTS_RULES_VERSION_STRATEGO: "2"
-      ACCOUNTS_ENGINE_BUILD_SKYJO: 0a178c918c997813bcd85967749964ebd2952365
+      ACCOUNTS_ENGINE_BUILD_SKYJO: 5d2ab34adca21065af56f59e30459e676d35d2b6
       ACCOUNTS_RULES_VERSION_SKYJO: "2"
       RUST_LOG: info
     volumes:
