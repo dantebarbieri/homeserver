@@ -249,6 +249,9 @@ services:
       BLUELINK_PASSWORD: ${BLUELINK_PASSWORD:-}
       ABRP_API_KEY: ${ABRP_API_KEY:-}
       ABRP_TOKEN: ${ABRP_TOKEN:-}
+      # CarPlay events from an iPhone automation; needs ${DATA}/abrp-bridge/ntfy-token.
+      NTFY_URL: https://ntfy.danteb.com
+      NTFY_TOPIC: abrp-bridge
     volumes:
       - ${DATA}/abrp-bridge:/state
 
