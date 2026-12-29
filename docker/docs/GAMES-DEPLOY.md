@@ -1,6 +1,6 @@
 # Web game deploys
 
-Pandemic, Stratego, Sorry and Skyjo are deployed by
+Pandemic, Stratego, Sorry, Skyjo, Five Crowns and Flip 7 are deployed by
 `scripts/deploy-games.sh`, never by Compose: their services use
 `image: <name>:live` with `pull_policy: never`, so the nightly
 `pull`/`build`/`up` leaves them alone. Each game's source commit is pinned in
@@ -12,6 +12,8 @@ code changes.
 | Pandemic | `pandemic-game` | `pandemic-server`, `pandemic-frontend` (+ `pandemic-replay-check`) | volume `pandemic-state` at `/data` (uid 65534) |
 | Stratego | `field-tactics-game` | `field-tactics-server`, `field-tactics-frontend` | volume `stratego-state` at `/var/lib/field-tactics` (uid 65532) |
 | Sorry | `sorry-game` | `sorry-server`, `sorry-frontend` | volume `sorry-state` at `/data` |
+| Five Crowns | `five-crowns-game` | `five-crowns-server`, `five-crowns-frontend` | volume `fivecrowns-state` at `/data` (uid 65534) |
+| Flip 7 | `flip7-game` | `flip7-server`, `flip7-frontend` | volume `flip7-state` at `/data` (uid 65534) |
 | Skyjo | `skyjo` | `skyjo-server` (root `Dockerfile`), `skyjo-frontend` (`dockerfiles/skyjo-frontend`) | Postgres `skyjo_postgres` + volume `skyjo-data` |
 
 Skyjo's server image is its root `Dockerfile`, which ships `game-admin`,
@@ -33,7 +35,7 @@ lock. For each game (design §13.1):
    state (read-only); Pandemic also runs the replay bundle through its
    frontend `replay-check` target. Skyjo's run on the `skyjo` network with
    the live `DATABASE_URL` in a 0600 env file that is never printed.
-5. Quiesce: Pandemic `quiesce 120`, Sorry/Skyjo `quiesce --ttl 120`,
+5. Quiesce: Pandemic `quiesce 120`, Sorry/Skyjo/Five Crowns/Flip 7 `quiesce --ttl 120`,
    Stratego `quiesce --ttl 60`; then `check-compat` again.
 6. `:live` becomes `:prev`, `:candidate` becomes `:live` for **both** images,
    the backend is recreated and must turn healthy, then the frontend
@@ -55,7 +57,7 @@ only quiesces.
 ```sh
 z /srv/homeserver/docker
 bash scripts/deploy-games.sh sorry            # one game; takes the compose lock
-bash scripts/deploy-games.sh                  # all four, stops at the first failure
+bash scripts/deploy-games.sh                  # all of them, stops at the first failure
 ```
 
 To ship a new game release: bump its `*_REF` in `games.lock.env` to a full
