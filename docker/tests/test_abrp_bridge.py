@@ -197,6 +197,22 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(sent.call_args.kwargs["timeout"], 90)
 
 
+class ListenTests(unittest.TestCase):
+    def test_queues_each_event_once_and_survives_errors(self):
+        class Stopped(Exception):
+            pass
+
+        first, second = ({"id": i, "time": t, "message": "depart"} for i, t in (("a", 100), ("b", 200)))
+        events = bridge.queue.Queue()
+        with patch.object(bridge, "fetch_events", side_effect=[[first], RuntimeError, [first, second], [second]]) as fetch, \
+                patch.object(bridge, "log"), \
+                patch.object(bridge.time, "sleep", side_effect=[None, None, None, Stopped]):
+            with self.assertRaises(Stopped):
+                bridge.listen(events, 50)
+        self.assertEqual([events.get_nowait()["id"] for _ in range(events.qsize())], ["a", "b"])
+        self.assertEqual([c.args[0] for c in fetch.call_args_list], [50, 100, 100, 200])
+
+
 class SafetyTests(unittest.TestCase):
     def test_abrp_errors_with_http_200_are_failures(self):
         with patch.object(bridge.requests, "post", return_value=response({"status": "error"})):

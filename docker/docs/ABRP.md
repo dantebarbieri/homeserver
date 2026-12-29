@@ -53,7 +53,7 @@ With several cars on the Bluelink account, also pass `BLUELINK_VIN` through in
 
 iPhone automations announce when CarPlay connects (`depart`) and disconnects
 (`arrive`) by publishing to the private ntfy topic `abrp-bridge`. The bridge
-subscribes, so it needs no inbound port. It saves the times in `events.jsonl`,
+checks the topic every 30 seconds, so it needs no inbound port. It saves the times in `events.jsonl`,
 polls every 5 minutes for the drive (6 hours at most) and checks 2 minutes after
 arrival. Readings it asked the car for are marked `asked` in `readings.jsonl`.
 

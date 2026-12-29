@@ -41,6 +41,7 @@ NTFY_TOKEN_FILE = Path(os.environ.get("NTFY_TOKEN_FILE", STATE / "ntfy-token"))
 MAX_FORCED_PER_DAY = 4
 MIN_FORCED_GAP = 1800
 MAX_EVENT_AGE = 600
+EVENT_INTERVAL = 30
 MAX_DRIVE = 6 * 3600
 # The car reports when it is switched off; give that time to reach Hyundai.
 ARRIVE_DELAY = 120
@@ -171,38 +172,43 @@ def append(name, entry):
         history.write(json.dumps(entry) + "\n")
 
 
+def fetch_events(since):
+    # Not a stream: Nginx Proxy Manager buffers ntfy's streams over HTTP/1.1.
+    response = requests.get(
+        f"{NTFY_URL}/{NTFY_TOPIC}/json",
+        headers={"Authorization": f"Bearer {NTFY_TOKEN_FILE.read_text().strip()}"},
+        params={"poll": 1, "since": since},
+        timeout=30,
+    )
+    response.raise_for_status()
+    events = [json.loads(line) for line in response.text.splitlines() if line]
+    return [event for event in events if event.get("event") == "message"]
+
+
 def listen(events, since):
     """Queue drive announcements from ntfy, including any missed while disconnected."""
-    failing = False
+    working, last = None, None
     while True:
         try:
-            token = NTFY_TOKEN_FILE.read_text().strip()
-            with requests.get(
-                f"{NTFY_URL}/{NTFY_TOPIC}/json",
-                headers={"Authorization": f"Bearer {token}"},
-                params={"since": since},
-                stream=True,
-                timeout=(10, 120),
-            ) as response:
-                response.raise_for_status()
+            for event in fetch_events(since):
+                # "since" includes messages from that same second.
+                if event["id"] != last:
+                    since, last = event["time"], event["id"]
+                    events.put(event)
+            if not working:
                 log("listening for CarPlay events")
-                failing = False
-                for line in response.iter_lines():
-                    event = json.loads(line) if line else {}
-                    if event.get("event") == "message":
-                        since = event["time"]
-                        events.put(event)
+            working = True
         except Exception as error:
-            if not failing:
+            if working is not False:
                 log(f"CarPlay events unavailable, retrying: {type(error).__name__}")
-            failing = True
-        time.sleep(15)
+            working = False
+        time.sleep(EVENT_INTERVAL)
 
 
 def handle_event(event, state):
     """Record a drive event. Return (seconds until the next poll, ask the car), or None to ignore it."""
     kind, when, now = event.get("message"), event["time"], int(time.time())
-    # Reconnecting replays messages from the same second as the last one.
+    # A restart replays messages from the same second as the last one.
     if kind not in ("depart", "arrive") or event["id"] == state.get("event_id") or when < state.get("event_time", 0):
         return None
     append("events.jsonl", {"event": kind, "time": when})
