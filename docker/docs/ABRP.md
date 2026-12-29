@@ -17,7 +17,10 @@ on a free account. ABRP's own Hyundai connection and CarPlay need Premium.
   to 6 hours. A rejected login stops it until a restart, to avoid locking the
   account. It never needs the Bluelink PIN.
 - Readings are kept in `/srv/docker/data/abrp-bridge/readings.jsonl`. `utc` is
-  when the car reported; `polled` is when the bridge saw it.
+  when the car reported; `polled` is when the bridge saw it. `plug` (0 is
+  unplugged), `locked` and `door_open` are kept only here, to learn what makes
+  the car report. Hyundai exposes only the latest report, so any others between
+  two polls are missed.
 
 ## Setup
 

@@ -85,6 +85,16 @@ class PollTests(unittest.TestCase):
         self.send.assert_called_once()
         self.assertEqual(len((self.state_dir / "readings.jsonl").read_text().splitlines()), 1)
 
+    def test_context_is_recorded_but_not_sent(self):
+        reading = status(doorLock=True, doorOpen={"frontLeft": 0, "backRight": 1})
+        reading["evStatus"]["batteryPlugin"] = 2
+        self.bluelink.status.return_value = reading
+        with self.keys():
+            bridge.poll(self.bluelink, {})
+        saved = json.loads((self.state_dir / "readings.jsonl").read_text())
+        self.assertEqual((saved["plug"], saved["locked"], saved["door_open"]), (2, True, True))
+        self.assertEqual(self.send.call_args.args[0], bridge.telemetry(reading))
+
     def test_failed_send_is_retried(self):
         state = {}
         with self.keys():
