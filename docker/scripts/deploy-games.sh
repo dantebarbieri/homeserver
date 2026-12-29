@@ -113,6 +113,7 @@ build_candidates() {
         flip7)
             docker build --pull -q "${LABELS[@]}" -f docker/backend.Dockerfile -t "$BACK_IMG:candidate" "$URL" >/dev/null || return 1
             docker build --pull -q "${LABELS[@]}" --build-arg VITE_ACCOUNTS_URL=https://accounts.danteb.com \
+                --build-arg PUBLIC_URL=https://flip7.danteb.com \
                 -f docker/frontend.Dockerfile -t "$FRONT_IMG:candidate" "$URL" >/dev/null || return 1 ;;
         skyjo)
             local accounts_url=""
