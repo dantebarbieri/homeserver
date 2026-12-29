@@ -3,14 +3,19 @@
 set -eu
 
 die() { echo "$*" >&2; exit 1; }
-[ "$#" = 3 ] || die "Usage: $0 pandemic|stratego FRONTEND_PORT --check|--apply"
+[ "$#" = 3 ] || die "Usage: $0 pandemic|stratego|fivecrowns|flip7 FRONTEND_PORT --check|--apply"
 game=$1 port=$2 mode=$3
-case "$game" in pandemic|stratego) ;; *) die "Unknown game: $game" ;; esac
+alias=
+case "$game" in
+  pandemic|flip7) ;;
+  stratego) alias=field-tactics.danteb.com ;;
+  fivecrowns) alias=five-crowns.danteb.com ;;
+  *) die "Unknown game: $game" ;;
+esac
 case "$port" in ''|0*|*[!0-9]*) die "Expected a numeric frontend port" ;; esac
 [ "$port" -le 65535 ] || die "Invalid frontend port"
 case "$mode" in --check|--apply) ;; *) die "Choose --check or --apply" ;; esac
 domain=$game.danteb.com
-alias=field-tactics.danteb.com
 
 if [ "${GAME_PROXY_INNER:-}" != 1 ]; then
   if [ "$mode" = --apply ]; then
@@ -48,7 +53,7 @@ common=$(jq -cn --argjson cert "$certificate" '{
   certificate_id:$cert,ssl_forced:true,hsts_enabled:true,hsts_subdomains:false,
   http2_support:true,block_exploits:true,advanced_config:""
 }')
-# Both games include a seat token in the WebSocket URL; never write it to NPM logs.
+# Pandemic and Stratego put a seat token in the WebSocket URL; never log it in NPM.
 api_config='location ^~ /api/ {
     access_log off;
     error_log /dev/null;
@@ -108,13 +113,13 @@ create_route() {
 # Detect conflicts on BOTH names before writing either one. Never PUT or DELETE.
 proxy_state=$(check_route "$domain" "$hosts" "$redirects" "$proxy")
 echo "$domain proxy: $proxy_state"
-if [ "$game" = stratego ]; then
+if [ -n "$alias" ]; then
   alias_state=$(check_route "$alias" "$redirects" "$hosts" "$redirect")
   echo "$alias redirect: $alias_state"
 fi
 if [ "$mode" = --apply ]; then
   if [ "$proxy_state" = absent ]; then create_route proxy-hosts "$domain" "$proxy"; fi
-  if [ "$game" = stratego ] && [ "$alias_state" = absent ]; then
+  if [ -n "$alias" ] && [ "$alias_state" = absent ]; then
     create_route redirection-hosts "$alias" "$redirect"
   fi
 fi

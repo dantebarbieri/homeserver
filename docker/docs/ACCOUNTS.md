@@ -7,19 +7,19 @@ setting and admin command.
 
 | Piece | Where |
 |---|---|
-| `accounts` | public API/site on `:8080` (network `accounts_proxy`, alias `accounts`); internal game API on `10.253.240.106:8081` (network `accounts_internal`, alias `accounts-internal`) |
+| `accounts` | public API/site on `:8080` (network `accounts_proxy`, alias `accounts`); internal game API on `10.253.240.130:8081` (network `accounts_games`, alias `accounts-internal`) |
 | `accounts_postgres` | Postgres 17, network `accounts_db`, volume `accounts-pgdata`; dumped nightly by `postgres-backup` |
 | Game registry | [`docker/accounts/games.json`](../accounts/games.json) |
 | Secrets | `${DATA}/accounts/secrets/` (created by `scripts/accounts-secrets.sh`) |
 
 Only NPM joins `accounts_proxy` (fixed `10.253.240.122`, the single
-`ACCOUNTS_TRUSTED_PROXIES` entry). Game backends join `accounts_internal`,
+`ACCOUNTS_TRUSTED_PROXIES` entry). Game backends join `accounts_games`,
 which is `internal: true`; the internal API binds only to that address, so it
 is unreachable from NPM or the internet. Accounts has its own owner/passkey
 checks, so the NPM host has no Authelia.
 
-Accounts are enabled for Pandemic, Stratego and Sorry. Skyjo is deployed with
-accounts **off**; see [Enabling Skyjo](#enabling-skyjo).
+Accounts are enabled for every web game. Skyjo needed extra steps; see
+[Enabling Skyjo](#enabling-skyjo).
 
 ## Secrets
 

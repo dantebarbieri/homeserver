@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# deploy-games.sh: gated builds and promotions for the four web games
-# (Pandemic, Stratego, Sorry, Skyjo). docs/GAMES-DEPLOY.md.
+# deploy-games.sh: gated builds and promotions for the web games
+# (Pandemic, Stratego, Sorry, Skyjo, Five Crowns, Flip 7). docs/GAMES-DEPLOY.md.
 #
 #   scripts/deploy-games.sh [--nightly] [game...]     games: pandemic stratego sorry skyjo
+#                                                        fivecrowns flip7
 #
 # For each game it builds the commit pinned in games.lock.env as :candidate
 # images. If they differ from :live it runs the design §13.1 sequence:
@@ -23,15 +24,15 @@ cd "$(dirname "$0")/.."
 . ./games.lock.env
 
 HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-180}
-ALL_GAMES=(pandemic stratego sorry skyjo)
+ALL_GAMES=(pandemic stratego sorry skyjo fivecrowns flip7)
 
 nightly=no
 games=()
 for arg in "$@"; do
     case "$arg" in
         --nightly) nightly=yes ;;
-        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
-        pandemic|stratego|sorry|skyjo) games+=("$arg") ;;
+        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+        pandemic|stratego|sorry|skyjo|fivecrowns|flip7) games+=("$arg") ;;
         *) echo "unknown argument: $arg" >&2; exit 64 ;;
     esac
 done
@@ -75,6 +76,18 @@ setup_game() {
             BACK_IMG=sorry-server FRONT_IMG=sorry-frontend
             VOLUME=sorry-state STATE=/data VOLUME_UID=""
             QUIESCE=(quiesce --ttl 120) STATE_ARGS=(--state-dir /data) ;;
+        fivecrowns)
+            REPO=five-crowns-game REF=$FIVECROWNS_REF
+            BACK_SVC=fivecrowns_server FRONT_SVC=fivecrowns
+            BACK_IMG=five-crowns-server FRONT_IMG=five-crowns-frontend
+            VOLUME=fivecrowns-state STATE=/data VOLUME_UID=65534
+            QUIESCE=(quiesce --ttl 120) STATE_ARGS=(--state-dir /data) ;;
+        flip7)
+            REPO=flip7-game REF=$FLIP7_REF
+            BACK_SVC=flip7_server FRONT_SVC=flip7
+            BACK_IMG=flip7-server FRONT_IMG=flip7-frontend
+            VOLUME=flip7-state STATE=/data VOLUME_UID=65534
+            QUIESCE=(quiesce --ttl 120) STATE_ARGS=(--state-dir /data) ;;
         skyjo)
             REPO=skyjo REF=$SKYJO_REF
             BACK_SVC=skyjo_server FRONT_SVC=skyjo
@@ -90,13 +103,18 @@ setup_game() {
 build_candidates() {
     log "$GAME: building $REPO@$REF"
     case "$GAME" in
-        pandemic|sorry)
+        pandemic|sorry|fivecrowns)
             docker build --pull -q "${LABELS[@]}" -f docker/backend.Dockerfile -t "$BACK_IMG:candidate" "$URL" >/dev/null || return 1
             docker build --pull -q "${LABELS[@]}" -f docker/frontend.Dockerfile -t "$FRONT_IMG:candidate" "$URL" >/dev/null || return 1 ;;
         stratego)
             docker build --pull -q "${LABELS[@]}" --build-arg "ENGINE_BUILD=$REF" \
                 -f docker/backend.Dockerfile -t "$BACK_IMG:candidate" "$URL" >/dev/null || return 1
             docker build --pull -q "${LABELS[@]}" -f docker/frontend.Dockerfile -t "$FRONT_IMG:candidate" "$URL" >/dev/null || return 1 ;;
+        flip7)
+            docker build --pull -q "${LABELS[@]}" -f docker/backend.Dockerfile -t "$BACK_IMG:candidate" "$URL" >/dev/null || return 1
+            docker build --pull -q "${LABELS[@]}" --build-arg VITE_ACCOUNTS_URL=https://accounts.danteb.com \
+                --build-arg PUBLIC_URL=https://flip7.danteb.com \
+                -f docker/frontend.Dockerfile -t "$FRONT_IMG:candidate" "$URL" >/dev/null || return 1 ;;
         skyjo)
             local accounts_url=""
             [ "${SKYJO_ACCOUNTS:-0}" = 1 ] && accounts_url=https://accounts.danteb.com

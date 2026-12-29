@@ -777,6 +777,26 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/sorry
+    - Five Crowns:
+        icon: mdi-crown
+        href: https://fivecrowns.danteb.com
+        description: Rummy Card Game, with Aunt Janet's Rules
+        siteMonitor: https://fivecrowns.danteb.com
+        server: my-docker
+        container: fivecrowns
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/fivecrowns
+    - Flip 7:
+        icon: mdi-numeric-7-box-multiple
+        href: https://flip7.danteb.com
+        description: Press-Your-Luck Card Game
+        siteMonitor: https://flip7.danteb.com
+        server: my-docker
+        container: flip7
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/flip7
     - Game Accounts:
         icon: mdi-account-group
         href: https://accounts.danteb.com
@@ -1124,6 +1144,22 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/sorry_server
+    - Five Crowns Server:
+        icon: docker.svg
+        description: Powers Five Crowns - game API & multiplayer
+        server: my-docker
+        container: fivecrowns_server
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/fivecrowns_server
+    - Flip 7 Server:
+        icon: docker.svg
+        description: Powers Flip 7 - game API & multiplayer
+        server: my-docker
+        container: flip7_server
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/flip7_server
     - MirkLurk Wiki Backup:
         icon: https://mirklurk.wiki/branding/2026-09/icon184x184.png
         description: Protects MirkLurk Wiki - scheduled database backups

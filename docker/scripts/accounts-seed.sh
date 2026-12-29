@@ -3,7 +3,7 @@
 # pool into the shared accounts service (docs/ACCOUNTS.md). Files come from the
 # commits pinned in games.lock.env. Idempotent; re-run after a game changes them.
 #
-#   scripts/accounts-seed.sh [game...]      default: pandemic stratego sorry skyjo
+#   scripts/accounts-seed.sh [game...]      default: pandemic stratego sorry skyjo fivecrowns flip7
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 . ./games.lock.env
 
 games=("$@")
-[ "${#games[@]}" -eq 0 ] && games=(pandemic stratego sorry skyjo)
+[ "${#games[@]}" -eq 0 ] && games=(pandemic stratego sorry skyjo fivecrowns flip7)
 
 raw() { curl -fsSL "https://raw.githubusercontent.com/dantebarbieri/$1/$2/$3"; }
 # accounts runs read-only with a tmpfs /tmp, so files are streamed in by exec.
@@ -28,6 +28,8 @@ for game in "${games[@]}"; do
         pandemic) repo=pandemic-game ref=$PANDEMIC_REF cal=calibration/pandemic-coop.json ;;
         stratego) repo=field-tactics-game ref=$STRATEGO_REF cal="calibration/stratego-1v1.json calibration/fieldtactics-1v1.json" ;;
         sorry) repo=sorry-game ref=$SORRY_REF cal=calibration.json ;;
+        fivecrowns) repo=five-crowns-game ref=$FIVECROWNS_REF cal="calibration/standard.json calibration/aunt_janet.json" ;;
+        flip7) repo=flip7-game ref=$FLIP7_REF cal=calibration.json ;;
         skyjo) repo=skyjo ref=$SKYJO_REF cal=skyjo ;;
         *) echo "unknown game: $game" >&2; exit 64 ;;
     esac

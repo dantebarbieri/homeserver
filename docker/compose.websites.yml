@@ -6,12 +6,12 @@ x-mirklurk-mariadb: &mirklurk-mariadb
   image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 
 x-accounts-build: &accounts-build
-  context: "https://github.com/dantebarbieri/game-accounts.git#b476350b289518011e54afa4ba3f8cf28a8cd1a7"
+  context: "https://github.com/dantebarbieri/game-accounts.git#53fc456061df1834c50d4c33a311ffbe890d41ff"
   labels:
     org.opencontainers.image.source: https://github.com/dantebarbieri/game-accounts
-    org.opencontainers.image.revision: b476350b289518011e54afa4ba3f8cf28a8cd1a7
+    org.opencontainers.image.revision: 53fc456061df1834c50d4c33a311ffbe890d41ff
 
-# The four web games (Skyjo, Sorry, Pandemic, Stratego) never build or pull
+# The web games (Skyjo, Sorry, Pandemic, Stratego, Five Crowns, Flip 7) never build or pull
 # through Compose. scripts/deploy-games.sh builds the commits pinned in
 # games.lock.env as :candidate images, runs their deploy gates and promotes the
 # backend and frontend together to :live (the previous pair stays as :prev).
@@ -394,8 +394,8 @@ services:
         aliases:
           - backend
       # Joined ahead of enablement so turning accounts on is an env-only change.
-      accounts_internal:
-        ipv4_address: 10.253.240.110
+      accounts_games:
+        ipv4_address: 10.253.240.134
     environment:
       DATABASE_URL: postgres://skyjo:${SKYJO_DB_PASSWORD:?SKYJO_DB_PASSWORD is required}@db:5432/skyjo
       SKYJO_JWT_SECRET: ${SKYJO_JWT_SECRET}
@@ -483,8 +483,8 @@ services:
       sorry:
         aliases:
           - backend
-      accounts_internal:
-        ipv4_address: 10.253.240.109
+      accounts_games:
+        ipv4_address: 10.253.240.133
     environment:
       <<: *game-accounts-env
       SORRY_PORT: 8080
@@ -555,8 +555,8 @@ services:
     networks:
       pandemic:
         aliases: [backend]
-      accounts_internal:
-        ipv4_address: 10.253.240.108
+      accounts_games:
+        ipv4_address: 10.253.240.132
 
   # DS Field Tactics and Classic Stratego share one in-memory room server.
   # Both Dockerfiles provide their own IPv4 health checks (docs/WEB-GAMES.md).
@@ -609,8 +609,115 @@ services:
     networks:
       stratego:
         aliases: [backend]
-      accounts_internal:
-        ipv4_address: 10.253.240.107
+      accounts_games:
+        ipv4_address: 10.253.240.131
+
+  # fivecrowns.danteb.com: online Five Crowns (and Aunt Janet's Rules) with bots and a simulator.
+  # `fivecrowns` (nginx) serves the app and proxies /api/* to `backend`; only it
+  # joins `proxy`. Both images bring their own health checks.
+  fivecrowns:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    <<: *game-image
+    image: five-crowns-frontend:live
+    container_name: fivecrowns
+    init: true
+    mem_limit: 96m
+    cpus: 0.5
+    networks:
+      - proxy
+      - fivecrowns
+    depends_on:
+      fivecrowns_server:
+        condition: service_healthy
+
+  fivecrowns_server:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    <<: *game-image
+    image: five-crowns-server:live
+    container_name: fivecrowns_server
+    init: true
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+    environment:
+      <<: *game-accounts-env
+      FIVE_CROWNS_PORT: "8080"
+      FIVE_CROWNS_CORS_ORIGIN: ""
+      RUST_LOG: five_crowns_server=info,tower_http=info
+      STATE_DIR: /data
+      ACCOUNTS_GAME_ID: fivecrowns
+      ACCOUNTS_CREDENTIAL_FILE: /run/secrets/fivecrowns_accounts_credential
+    volumes:
+      - fivecrowns-state:/data
+      - ${DATA}/accounts/secrets/fivecrowns_accounts_credential:/run/secrets/fivecrowns_accounts_credential:ro
+    mem_limit: 256m
+    cpus: 1
+    networks:
+      fivecrowns:
+        aliases: [backend]
+      accounts_games:
+        ipv4_address: 10.253.240.135
+
+  # flip7.danteb.com: online Flip 7 with bots and a simulator.
+  # `flip7` (nginx) serves the app and proxies /api/* to `backend`; only it
+  # joins `proxy`. Both images bring their own health checks.
+  flip7:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    <<: *game-image
+    image: flip7-frontend:live
+    container_name: flip7
+    init: true
+    mem_limit: 96m
+    cpus: 0.5
+    networks:
+      - proxy
+      - flip7
+    depends_on:
+      flip7_server:
+        condition: service_healthy
+
+  flip7_server:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    <<: *game-image
+    image: flip7-server:live
+    container_name: flip7_server
+    init: true
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+    environment:
+      <<: *game-accounts-env
+      FLIP7_PORT: "8080"
+      FLIP7_CORS_ORIGIN: ""
+      FLIP7_BEHIND_PROXY: "true"
+      RUST_LOG: flip7_server=info,tower_http=info
+      STATE_DIR: /data
+      ACCOUNTS_GAME_ID: flip7
+      ACCOUNTS_CREDENTIAL_FILE: /run/secrets/flip7_accounts_credential
+    volumes:
+      - flip7-state:/data
+      - ${DATA}/accounts/secrets/flip7_accounts_credential:/run/secrets/flip7_accounts_credential:ro
+    mem_limit: 256m
+    cpus: 1
+    networks:
+      flip7:
+        aliases: [backend]
+      accounts_games:
+        ipv4_address: 10.253.240.136
 
   # accounts.danteb.com: shared accounts, ratings and matchmaking for the games
   # above (github.com/dantebarbieri/game-accounts). docs/ACCOUNTS.md.
@@ -618,7 +725,7 @@ services:
     extends:
       file: compose.common.yml
       service: common-service
-    image: game-accounts:b476350b
+    image: game-accounts:53fc4560
     build:
       <<: *accounts-build
       args:
@@ -657,8 +764,8 @@ services:
       DATABASE_URL: postgres://accounts:${ACCOUNTS_DB_PASSWORD:?ACCOUNTS_DB_PASSWORD is required}@accounts_postgres:5432/accounts
       ACCOUNTS_PUBLIC_URL: https://accounts.danteb.com
       ACCOUNTS_PUBLIC_BIND: 0.0.0.0:8080
-      # Internal API: only on accounts_internal, which only game backends join.
-      ACCOUNTS_INTERNAL_BIND: 10.253.240.106:8081
+      # Internal API: only on accounts_games, which only game backends join.
+      ACCOUNTS_INTERNAL_BIND: 10.253.240.130:8081
       ACCOUNTS_GAMES_FILE: /etc/accounts/games.json
       ACCOUNTS_SIGNING_KEY_FILE: /run/secrets/signing_key.pem
       ACCOUNTS_SIGNING_KID: ${ACCOUNTS_SIGNING_KID:-k1}
@@ -667,14 +774,18 @@ services:
       ACCOUNTS_VAPID_SUBJECT: https://accounts.danteb.com
       # NPM's fixed address on accounts_proxy, the only network it reaches us on.
       ACCOUNTS_TRUSTED_PROXIES: 10.253.240.122
-      # Deployed engine builds/rules for calibration imports. Pandemic and Sorry
-      # use their calibration's engine_build (Stratego's is a git tree hash of
-      # field-tactics-core, not a commit); Skyjo's is its commit, so keep it
+      # Deployed engine builds/rules for calibration imports. Pandemic, Sorry,
+      # Five Crowns and Flip 7 use their calibration's engine_build (Stratego's
+      # is a git tree hash of field-tactics-core, not a commit); Skyjo's is its commit, so keep it
       # equal to SKYJO_REF in games.lock.env.
       ACCOUNTS_ENGINE_BUILD_PANDEMIC: pandemic-core-src:857762cd17d2a4e145657e1ebd885dda300cad33
       ACCOUNTS_RULES_VERSION_PANDEMIC: "2"
       ACCOUNTS_ENGINE_BUILD_SORRY: sorry-server/0.1.0
       ACCOUNTS_RULES_VERSION_SORRY: "2"
+      ACCOUNTS_ENGINE_BUILD_FIVECROWNS: five-crowns-server/0.1.0
+      ACCOUNTS_RULES_VERSION_FIVECROWNS: "1"
+      ACCOUNTS_ENGINE_BUILD_FLIP7: flip7-server/0.1.0
+      ACCOUNTS_RULES_VERSION_FLIP7: "1"
       ACCOUNTS_ENGINE_BUILD_STRATEGO: 9e5494ffd77ca412b4c2ccceaf5090706a92e39c
       ACCOUNTS_RULES_VERSION_STRATEGO: "2"
       ACCOUNTS_ENGINE_BUILD_SKYJO: 0a178c918c997813bcd85967749964ebd2952365
@@ -702,8 +813,8 @@ services:
         aliases: [accounts]
         # Fixed so it never takes NPM's reserved .122.
         ipv4_address: 10.253.240.123
-      accounts_internal:
-        ipv4_address: 10.253.240.106
+      accounts_games:
+        ipv4_address: 10.253.240.130
         aliases: [accounts-internal]
       accounts_db:
     depends_on:
@@ -779,14 +890,24 @@ networks:
     ipam:
       config:
         - subnet: 10.253.240.96/29
-  # accounts' internal API (8081) binds .106 here; only game backends join.
-  # Every member is pinned: a dynamic game address took .106 after a daemon
-  # restart and accounts could not start (2026-12-16). The /29 is full.
-  accounts_internal:
+  fivecrowns:
     internal: true
     ipam:
       config:
-        - subnet: 10.253.240.104/29
+        - subnet: 10.253.240.160/29
+  flip7:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.168/29
+  # accounts' internal API (8081) binds .130 here; only game backends join.
+  # Every member is pinned: a dynamic game address once took accounts' own after
+  # a daemon restart and accounts could not start (2026-12-16). Use .137 next.
+  accounts_games:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.128/27
   accounts_db:
     internal: true
     ipam:
@@ -808,4 +929,6 @@ volumes:
   sorry-state:
   pandemic-state:
   stratego-state:
+  fivecrowns-state:
+  flip7-state:
   accounts-pgdata:

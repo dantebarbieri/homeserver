@@ -124,6 +124,8 @@ in
         pandemic_server:/data
         stratego_server:/var/lib/field-tactics
         sorry_server:/data
+        fivecrowns_server:/data
+        flip7_server:/data
         skyjo_server:/var/lib/skyjo
       "
       for entry in $GAME_STATE; do

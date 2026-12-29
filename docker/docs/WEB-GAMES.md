@@ -1,4 +1,4 @@
-# Pandemic and Stratego hosting
+# Web game hosting
 
 These are independent releases, not one cutover. An available DNS record or a
 valid wildcard certificate does not mean either game is deployed.
@@ -7,13 +7,15 @@ valid wildcard certificate does not mean either game is deployed.
 |---|---|---|
 | `https://pandemic.danteb.com` | `dantebarbieri/pandemic-game` | Proxy to `pandemic` at `/` |
 | `https://stratego.danteb.com` | `dantebarbieri/field-tactics-game`: **DS Field Tactics** and **Classic Stratego** | Proxy to `stratego` at `/` |
+| `https://fivecrowns.danteb.com` | `dantebarbieri/five-crowns-game` (alias `five-crowns.danteb.com`) | Proxy to `fivecrowns` at `/` |
+| `https://flip7.danteb.com` | `dantebarbieri/flip7-game` | Proxy to `flip7` at `/` |
 | `https://field-tactics.danteb.com` | Alias, not a second application or service worker | 301 to the Stratego HTTPS origin, preserving path and query |
 
 Like Sorry and Skyjo, the frontend belongs on `proxy` and its own game
 network; only the frontend reaches the single room backend. Publish no host
 ports. These are public friend-room games without Authelia. Optional sign-in,
 matchmaking and ratings come from the shared accounts service
-([ACCOUNTS.md](ACCOUNTS.md)); each backend joins `accounts_internal` and keeps
+([ACCOUNTS.md](ACCOUNTS.md)); each backend joins `accounts_games` and keeps
 its rooms in a named state volume, so a gated deploy (quiesce, then restart)
 does not lose them. An ordinary player disconnect must still allow
 reconnection to the retained seat.
@@ -41,6 +43,11 @@ Its access-log format strips queries, but nginx errors can still include
 WebSocket URLs, so frontend Docker log retention is disabled here too.
 DS Field Tactics and Classic Stratego remain distinct game choices; the
 `field-tactics.danteb.com` alias redirects to the canonical Stratego origin.
+
+Five Crowns and Flip 7 build both Dockerfiles from one pinned commit and
+listen on port 80. Seat credentials travel inside the socket, never in its
+URL, so their frontend logs are kept. Hands in Five Crowns are secret: when
+testing, check that neither a second player nor a spectator can see them.
 
 ## Release and routing
 

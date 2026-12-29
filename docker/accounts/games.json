@@ -22,5 +22,17 @@
     "display_name": "Skyjo",
     "origin": "https://skyjo.danteb.com",
     "credential_file": "/run/secrets/skyjo_accounts_credential"
+  },
+  {
+    "id": "fivecrowns",
+    "display_name": "Five Crowns",
+    "origin": "https://fivecrowns.danteb.com",
+    "credential_file": "/run/secrets/fivecrowns_accounts_credential"
+  },
+  {
+    "id": "flip7",
+    "display_name": "Flip 7",
+    "origin": "https://flip7.danteb.com",
+    "credential_file": "/run/secrets/flip7_accounts_credential"
   }
 ]

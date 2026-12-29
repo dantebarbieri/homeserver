@@ -73,6 +73,17 @@ class RoutingTest(unittest.TestCase):
         self.assertNotEqual(self.route("stratego", check=False).returncode, 0)
         self.assertFalse(redirect["preserve_path"])
 
+    def test_card_games(self):
+        self.route("fivecrowns")
+        self.route("flip7")
+        self.route("flip7")
+        _, fivecrowns, flip7 = self.routes["proxy-hosts"]
+        self.assertEqual(fivecrowns["domain_names"], ["fivecrowns.danteb.com"])
+        self.assertEqual(flip7["forward_host"], "flip7")
+        redirect, = self.routes["redirection-hosts"]
+        self.assertEqual(redirect["domain_names"], ["five-crowns.danteb.com"])
+        self.assertEqual(redirect["forward_domain_name"], "fivecrowns.danteb.com")
+
     def test_alias_collision_aborts_before_creating_canonical_host(self):
         self.routes["dead-hosts"].append({"domain_names": ["field-tactics.danteb.com"]})
         result = self.route("stratego", check=False)
