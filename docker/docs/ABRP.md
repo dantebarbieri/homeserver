@@ -1,0 +1,51 @@
+# ABRP bridge (`abrp-bridge`)
+
+Sends the IONIQ 5's battery level from Hyundai Bluelink (US) to
+[A Better Routeplanner](https://abetterrouteplanner.com), so trips are planned
+from the real charge. It uses ABRP's Generic live data connection, which works
+on a free account. ABRP's own Hyundai connection and CarPlay need Premium.
+
+## Behaviour
+
+- Reads the state the car last reported to Hyundai: every 15 minutes while
+  parked, every 5 while driving or charging. It never wakes the car, so it does
+  not drain the 12 V battery, but readings are only as fresh as the car's last
+  report.
+- Sends each new reading once, with the time the car reported it. Sends battery
+  level, charging, parked, range and odometer. Never requests or sends location.
+- Bluelink access is unofficial and can break. Failures back off from 15 minutes
+  to 6 hours. A rejected login stops it until a restart, to avoid locking the
+  account. It never needs the Bluelink PIN.
+- Readings are kept in `/srv/docker/data/abrp-bridge/readings.jsonl`. `utc` is
+  when the car reported; `polled` is when the bridge saw it.
+
+## Setup
+
+Create the state directory before the first start, or Docker creates it as root:
+
+```bash
+install -d -m 2770 -o danteb -g docker /srv/docker/data/abrp-bridge
+```
+
+1. Set `BLUELINK_USERNAME` and `BLUELINK_PASSWORD` in `.env`
+   ([workflow](ENVIRONMENT.md)), then `docker compose up -d abrp-bridge`. With no
+   ABRP keys it only records readings.
+2. Create a free telemetry key from
+   [ABRP's API page](https://abetterrouteplanner.com/resources/api) and set
+   `ABRP_API_KEY`.
+3. In the ABRP phone app, save the car, open its live data settings, choose the
+   Generic (custom) connection and copy the token into `ABRP_TOKEN`. A free
+   account holds one car.
+4. Run `docker compose up -d abrp-bridge` again and check
+   `docker logs abrp-bridge` for `sent to ABRP`.
+
+With several cars on the Bluelink account, also pass `BLUELINK_VIN` through in
+`compose.utilities.yml`.
+
+## Tests
+
+```bash
+uv run --no-project --python 3.13 \
+  --with-requirements docker/dockerfiles/abrp-bridge/requirements.txt \
+  python -m unittest docker/tests/test_abrp_bridge.py
+```

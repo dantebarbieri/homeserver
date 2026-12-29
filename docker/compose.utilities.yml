@@ -1,7 +1,7 @@
 # Utility services
 # vaultwarden, syncthing, couchdb, ntfy, adguardhome, it-tools,
 # code-server, convertx, snapotter, stirling-pdf, changedetection-io,
-# sockpuppetbrowser
+# sockpuppetbrowser, abrp-bridge
 
 services:
   vaultwarden:
@@ -230,6 +230,27 @@ services:
     cap_add: [SYS_ADMIN]
     networks:
       - changedetection
+
+  # Sends the car's Bluelink battery level to A Better Routeplanner. Outbound-only,
+  # idle until configured, log-only until the ABRP keys are set. See docs/ABRP.md.
+  abrp-bridge:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: abrp-bridge
+    build:
+      context: dockerfiles/abrp-bridge
+    container_name: abrp-bridge
+    init: true
+    user: "${HOST_UID}:${HOST_GID}"
+    environment:
+      TZ: ${TZ}
+      BLUELINK_USERNAME: ${BLUELINK_USERNAME:-}
+      BLUELINK_PASSWORD: ${BLUELINK_PASSWORD:-}
+      ABRP_API_KEY: ${ABRP_API_KEY:-}
+      ABRP_TOKEN: ${ABRP_TOKEN:-}
+    volumes:
+      - ${DATA}/abrp-bridge:/state
 
 volumes:
   vw-data:
