@@ -1,0 +1,2 @@
+# Pinned: abrp_bridge.py calls the private _get_vehicle_status. Rerun the tests when bumping.
+hyundai_kia_connect_api==5.12.1
