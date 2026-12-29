@@ -649,6 +649,10 @@ services:
     environment:
       <<: *game-accounts-env
       FIVE_CROWNS_PORT: "8080"
+      # The CPU limit would leave one worker thread. A save blocks its thread while
+      # the accounts client, on the same database, may need it to finish a write:
+      # both then wait out SQLite's 5 s timeout ("database is locked").
+      TOKIO_WORKER_THREADS: "8"
       FIVE_CROWNS_CORS_ORIGIN: ""
       RUST_LOG: five_crowns_server=info,tower_http=info
       STATE_DIR: /data
@@ -658,7 +662,7 @@ services:
       - fivecrowns-state:/data
       - ${DATA}/accounts/secrets/fivecrowns_accounts_credential:/run/secrets/fivecrowns_accounts_credential:ro
     mem_limit: 256m
-    cpus: 1
+    cpus: 2
     networks:
       fivecrowns:
         aliases: [backend]
@@ -702,6 +706,10 @@ services:
     environment:
       <<: *game-accounts-env
       FLIP7_PORT: "8080"
+      # The CPU limit would leave one worker thread. A save blocks its thread while
+      # the accounts client, on the same database, may need it to finish a write:
+      # both then wait out SQLite's 5 s timeout ("database is locked").
+      TOKIO_WORKER_THREADS: "8"
       FLIP7_CORS_ORIGIN: ""
       FLIP7_BEHIND_PROXY: "true"
       RUST_LOG: flip7_server=info,tower_http=info
@@ -712,7 +720,7 @@ services:
       - flip7-state:/data
       - ${DATA}/accounts/secrets/flip7_accounts_credential:/run/secrets/flip7_accounts_credential:ro
     mem_limit: 256m
-    cpus: 1
+    cpus: 2
     networks:
       flip7:
         aliases: [backend]
