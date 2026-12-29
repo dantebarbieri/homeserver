@@ -21,6 +21,14 @@ checks, so the NPM host has no Authelia.
 Accounts are enabled for every web game. Skyjo needed extra steps; see
 [Enabling Skyjo](#enabling-skyjo).
 
+## Games portal
+
+`https://accounts.danteb.com/` is the games portal: a tile for every game in
+`games.json`, games in progress and recent history. `games.danteb.com` is the
+address to give people; it is an NPM 301 redirect here, created by
+`scripts/setup-games-portal-redirect.sh --check|--apply`. It is not a second
+proxy host because the session cookie and passkeys belong to the accounts host.
+
 ## Secrets
 
 `scripts/accounts-secrets.sh init` (re-runnable; never overwrites) creates, in
