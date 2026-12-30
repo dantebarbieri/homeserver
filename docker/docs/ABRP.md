@@ -27,8 +27,9 @@ on a free account. ABRP's own Hyundai connection and CarPlay need Premium.
   unplugged), `locked` and `door_open` are kept only here, to learn what makes
   the car report. Hyundai exposes only the latest report, so any others between
   two polls are missed.
-- Known `plug` codes: `4` is Hyundai's portable charger on Level 1 AC through the
-  NACS port (observed 2026-12-29). Add others here as they are seen.
+- `plug` does not identify the charger. The same portable Level 1 charger reported
+  `2` while charging and `4` while plugged in with a full battery, at different
+  outlets (2026-12-30). `4` may mean plugged in but not charging; unconfirmed.
 
 ## Setup
 
