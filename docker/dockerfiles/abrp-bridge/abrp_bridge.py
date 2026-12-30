@@ -1,9 +1,8 @@
 """Send a US Hyundai's Bluelink battery state to A Better Routeplanner (ABRP).
 
-Normally reads the state the car last reported to Hyundai, which doesn't wake it.
-An iPhone automation announces drives through ntfy; only then is the car, which is
-already on, asked for a fresh reading. Without ABRP keys it just records readings.
-See docs/ABRP.md.
+Only reads the state the car last reported to Hyundai, so it never wakes the car.
+An iPhone automation announces drives through ntfy, so polling can speed up at once.
+Without ABRP keys it just records readings. See docs/ABRP.md.
 """
 
 from datetime import datetime, timezone
@@ -19,7 +18,6 @@ import time
 from hyundai_kia_connect_api import VehicleManager
 from hyundai_kia_connect_api.exceptions import (
     AuthenticationBlockedError,
-    AuthenticationError,
     AuthenticationInvalidCredentialsError,
 )
 from hyundai_kia_connect_api.utils import parse_datetime
@@ -31,16 +29,13 @@ VIN = os.environ.get("BLUELINK_VIN", "")
 ABRP_API_KEY = os.environ.get("ABRP_API_KEY", "")
 ABRP_TOKEN = os.environ.get("ABRP_TOKEN", "")
 PARKED_INTERVAL = int(os.environ.get("PARKED_INTERVAL", "900"))
-ACTIVE_INTERVAL = int(os.environ.get("ACTIVE_INTERVAL", "300"))
+CHARGING_INTERVAL = int(os.environ.get("CHARGING_INTERVAL", "300"))
+DRIVING_INTERVAL = int(os.environ.get("DRIVING_INTERVAL", "120"))
 MAX_BACKOFF = 6 * 3600
 STATE = Path(os.environ.get("STATE_DIR", "/state"))
 NTFY_URL = os.environ.get("NTFY_URL", "")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
 NTFY_TOKEN_FILE = Path(os.environ.get("NTFY_TOKEN_FILE", STATE / "ntfy-token"))
-# Fresh readings count against Hyundai's daily limits.
-MAX_FORCED_PER_DAY = 4
-MIN_FORCED_GAP = 1800
-MAX_EVENT_AGE = 600
 EVENT_INTERVAL = 30
 MAX_DRIVE = 6 * 3600
 # The car reports when it is switched off; give that time to reach Hyundai.
@@ -122,22 +117,14 @@ class Bluelink:
         session = self.manager.api.session
         session.request = partial(session.request, timeout=90)
 
-    def status(self, force=False):
+    def status(self):
         self.manager.check_and_refresh_token()
         vehicles = [v for v in self.manager.vehicles.values() if v.enabled and VIN in ("", v.VIN)]
         if len(vehicles) != 1:
             raise RuntimeError(f"{len(vehicles)} matching vehicles on the account; set BLUELINK_VIN")
         # The public update also requests trips and location, which count against
         # Hyundai's daily limits. False reads the saved state without waking the car.
-        read = partial(self.manager.api._get_vehicle_status, self.manager.token, vehicles[0])
-        if force:
-            try:
-                return read(True)
-            except AuthenticationError:
-                raise
-            except Exception as error:
-                log(f"fresh reading failed, using the saved one: {describe(error)}")
-        return read(False)
+        return self.manager.api._get_vehicle_status(self.manager.token, vehicles[0], False)
 
 
 def send(tlm):
@@ -208,8 +195,8 @@ def listen(events, since):
 
 
 def handle_event(event, state):
-    """Record a drive event. Return (seconds until the next poll, ask the car), or None to ignore it."""
-    kind, when, now = event.get("message"), event["time"], int(time.time())
+    """Record a drive event. Return the seconds until the next poll, or None to ignore it."""
+    kind, when = event.get("message"), event["time"]
     # A restart replays messages from the same second as the last one.
     handled = state.get("event_ids", [])
     if kind not in ("depart", "arrive") or event["id"] in handled or when < state.get("event_time", 0):
@@ -217,28 +204,20 @@ def handle_event(event, state):
     append("events.jsonl", {"event": kind, "time": when})
     log(f"{kind} at {datetime.fromtimestamp(when).astimezone():%H:%M:%S}")
     state.update(event_ids=[*handled, event["id"]][-20:], event_time=when, departed=when if kind == "depart" else 0)
-    forced = [t for t in state.get("forced", []) if t > now - 86400]
-    force = (
-        kind == "depart"
-        and now - when < MAX_EVENT_AGE
-        and len(forced) < MAX_FORCED_PER_DAY
-        and now - max(forced, default=0) > MIN_FORCED_GAP
-    )
-    state["forced"] = forced + [now] * force
     save_state(state)
-    return (0 if kind == "depart" else ARRIVE_DELAY), force
+    return 0 if kind == "depart" else ARRIVE_DELAY
 
 
-def poll(bluelink, state, force=False):
+def poll(bluelink, state):
     """Handle one reading and return the seconds until the next."""
-    status = bluelink.status(force)
+    status = bluelink.status()
     tlm = telemetry(status)
     if tlm is None:
         raise RuntimeError("Bluelink returned no battery level or timestamp")
     now = int(time.time())
     reading = {**tlm, **context(status)}
     if reading != state.get("recorded"):
-        append("readings.jsonl", {"polled": now, **reading, **({"asked": True} if force else {})})
+        append("readings.jsonl", {"polled": now, **reading})
         state["recorded"] = reading
         log(f"new reading, {max(0, now - tlm['utc']) // 60} min old: {json.dumps(reading)}")
     if ABRP_API_KEY and ABRP_TOKEN and tlm != state.get("sent"):
@@ -247,9 +226,9 @@ def poll(bluelink, state, force=False):
         log("sent to ABRP")
     state["success"] = now
     save_state(state)
-    driving = now - state.get("departed", 0) < MAX_DRIVE
-    active = driving or tlm.get("is_charging") or tlm.get("is_parked") == 0
-    return ACTIVE_INTERVAL if active else PARKED_INTERVAL
+    if tlm.get("is_parked") == 0 or now - state.get("departed", 0) < MAX_DRIVE:
+        return DRIVING_INTERVAL
+    return CHARGING_INTERVAL if tlm.get("is_charging") else PARKED_INTERVAL
 
 
 def healthcheck():
@@ -273,19 +252,19 @@ def main():
     if NTFY_URL and NTFY_TOPIC and NTFY_TOKEN_FILE.exists():
         since = state.get("event_time", int(time.time()))
         threading.Thread(target=listen, args=(events, since), daemon=True).start()
-    next_poll, force = time.monotonic(), False
+    next_poll = time.monotonic()
     while True:
         try:
             event = events.get(timeout=max(0, next_poll - time.monotonic()))
         except queue.Empty:
             pass
         else:
-            if result := handle_event(event, state):
-                delay, force = result
+            delay = handle_event(event, state)
+            if delay is not None:
                 next_poll = time.monotonic() + delay
             continue
         try:
-            delay = poll(bluelink, state, force)
+            delay = poll(bluelink, state)
             failures = 0
         except (AuthenticationInvalidCredentialsError, AuthenticationBlockedError) as error:
             # Retrying a rejected login could lock the Bluelink account.
@@ -294,7 +273,7 @@ def main():
             delay = min(PARKED_INTERVAL * 2**failures, MAX_BACKOFF)
             failures += 1
             log(f"failed, retrying in {delay // 60} min: {describe(error)}")
-        next_poll, force = time.monotonic() + delay, False
+        next_poll = time.monotonic() + delay
 
 
 if __name__ == "__main__":
