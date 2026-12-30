@@ -187,13 +187,15 @@ def fetch_events(since):
 
 def listen(events, since):
     """Queue drive announcements from ntfy, including any missed while disconnected."""
-    working, last = None, None
+    working, seen = None, set()
     while True:
         try:
             for event in fetch_events(since):
-                # "since" includes messages from that same second.
-                if event["id"] != last:
-                    since, last = event["time"], event["id"]
+                # "since" includes messages from that same second, and CarPlay can
+                # drop and reconnect within one.
+                if event["id"] not in seen:
+                    since = event["time"]
+                    seen.add(event["id"])
                     events.put(event)
             if not working:
                 log("listening for CarPlay events")
@@ -209,11 +211,12 @@ def handle_event(event, state):
     """Record a drive event. Return (seconds until the next poll, ask the car), or None to ignore it."""
     kind, when, now = event.get("message"), event["time"], int(time.time())
     # A restart replays messages from the same second as the last one.
-    if kind not in ("depart", "arrive") or event["id"] == state.get("event_id") or when < state.get("event_time", 0):
+    handled = state.get("event_ids", [])
+    if kind not in ("depart", "arrive") or event["id"] in handled or when < state.get("event_time", 0):
         return None
     append("events.jsonl", {"event": kind, "time": when})
     log(f"{kind} at {datetime.fromtimestamp(when).astimezone():%H:%M:%S}")
-    state.update(event_id=event["id"], event_time=when, departed=when if kind == "depart" else 0)
+    state.update(event_ids=[*handled, event["id"]][-20:], event_time=when, departed=when if kind == "depart" else 0)
     forced = [t for t in state.get("forced", []) if t > now - 86400]
     force = (
         kind == "depart"

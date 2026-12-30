@@ -143,6 +143,11 @@ class PollTests(unittest.TestCase):
         self.assertIsNone(bridge.handle_event(self.event(age=60, event_id="old"), state))
         self.assertIsNone(bridge.handle_event(self.event("hello", event_id="c"), state))
 
+    def test_events_in_the_same_second_are_handled_once_each(self):
+        state, blip = {}, [self.event("arrive", event_id="a"), self.event("depart", event_id="b")]
+        self.assertEqual([bridge.handle_event(e, state) is None for e in blip * 2], [False, False, True, True])
+        self.assertTrue(state["departed"])
+
     def test_late_departure_is_recorded_without_asking_the_car(self):
         self.assertEqual(bridge.handle_event(self.event(age=bridge.MAX_EVENT_AGE + 5), {}), (0, False))
 
@@ -211,6 +216,19 @@ class ListenTests(unittest.TestCase):
                 bridge.listen(events, 50)
         self.assertEqual([events.get_nowait()["id"] for _ in range(events.qsize())], ["a", "b"])
         self.assertEqual([c.args[0] for c in fetch.call_args_list], [50, 100, 100, 200])
+
+
+    def test_events_in_the_same_second_are_queued_once_each(self):
+        class Stopped(Exception):
+            pass
+
+        blip = [{"id": i, "time": 100, "message": m} for i, m in (("a", "arrive"), ("b", "depart"))]
+        events = bridge.queue.Queue()
+        with patch.object(bridge, "fetch_events", return_value=blip), patch.object(bridge, "log"), \
+                patch.object(bridge.time, "sleep", side_effect=[None, None, Stopped]):
+            with self.assertRaises(Stopped):
+                bridge.listen(events, 50)
+        self.assertEqual([events.get_nowait()["id"] for _ in range(events.qsize())], ["a", "b"])
 
 
 class SafetyTests(unittest.TestCase):
