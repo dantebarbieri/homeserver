@@ -77,9 +77,12 @@ class RoutingTest(unittest.TestCase):
         self.route("fivecrowns")
         self.route("flip7")
         self.route("flip7")
-        _, fivecrowns, flip7 = self.routes["proxy-hosts"]
+        self.route("rage")
+        _, fivecrowns, flip7, rage = self.routes["proxy-hosts"]
         self.assertEqual(fivecrowns["domain_names"], ["fivecrowns.danteb.com"])
         self.assertEqual(flip7["forward_host"], "flip7")
+        self.assertEqual(rage["domain_names"], ["rage.danteb.com"])
+        self.assertEqual(rage["forward_host"], "rage")
         redirect, = self.routes["redirection-hosts"]
         self.assertEqual(redirect["domain_names"], ["five-crowns.danteb.com"])
         self.assertEqual(redirect["forward_domain_name"], "fivecrowns.danteb.com")

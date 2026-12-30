@@ -807,6 +807,16 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/flip7
+    - Rage:
+        icon: mdi-weather-lightning
+        href: https://rage.danteb.com
+        description: Trick-Taking Card Game
+        siteMonitor: https://rage.danteb.com
+        server: my-docker
+        container: rage
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/rage
 
 - Media Helpers:
     - Recyclarr:
@@ -1160,6 +1170,14 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/flip7_server
+    - Rage Server:
+        icon: docker.svg
+        description: Powers Rage - game API & multiplayer
+        server: my-docker
+        container: rage_server
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/rage_server
     - MirkLurk Wiki Backup:
         icon: https://mirklurk.wiki/branding/2026-09/icon184x184.png
         description: Protects MirkLurk Wiki - scheduled database backups

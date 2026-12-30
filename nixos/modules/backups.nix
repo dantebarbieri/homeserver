@@ -126,6 +126,7 @@ in
         sorry_server:/data
         fivecrowns_server:/data
         flip7_server:/data
+        rage_server:/data
         skyjo_server:/var/lib/skyjo
       "
       for entry in $GAME_STATE; do

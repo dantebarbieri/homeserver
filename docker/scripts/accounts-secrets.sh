@@ -64,7 +64,7 @@ if [ "$MODE" = init ]; then
             | tail -c 65 | base64 | tr -d '\n=' | tr '/+' '_-' > /s/vapid_public
         echo "created vapid_public"
     fi
-    for g in pandemic stratego sorry skyjo fivecrowns flip7; do
+    for g in pandemic stratego sorry skyjo fivecrowns flip7 rage; do
         new "${g}_accounts_credential" && openssl rand -hex 32 > "/s/${g}_accounts_credential" \
             && echo "created ${g}_accounts_credential"
     done
@@ -76,7 +76,7 @@ for f in signing_key.pem rotate_key vapid_private.pem; do
     [ -e "/s/$f" ] && chown 10001:10001 "/s/$f" && chmod 0400 "/s/$f"
 done
 [ -e /s/vapid_public ] && chown 10001:10001 /s/vapid_public && chmod 0444 /s/vapid_public
-for pair in pandemic:65534 stratego:65532 sorry:0 skyjo:0 fivecrowns:65534 flip7:65534; do
+for pair in pandemic:65534 stratego:65532 sorry:0 skyjo:0 fivecrowns:65534 flip7:65534 rage:65534; do
     g=${pair%%:*} uid=${pair#*:}
     f="/s/${g}_accounts_credential"
     [ -e "$f" ] && chown "$uid:10001" "$f" && chmod 0440 "$f"

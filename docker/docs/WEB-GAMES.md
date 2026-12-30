@@ -9,6 +9,7 @@ valid wildcard certificate does not mean either game is deployed.
 | `https://stratego.danteb.com` | `dantebarbieri/field-tactics-game`: **DS Field Tactics** and **Classic Stratego** | Proxy to `stratego` at `/` |
 | `https://fivecrowns.danteb.com` | `dantebarbieri/five-crowns-game` (alias `five-crowns.danteb.com`) | Proxy to `fivecrowns` at `/` |
 | `https://flip7.danteb.com` | `dantebarbieri/flip7-game` | Proxy to `flip7` at `/` |
+| `https://rage.danteb.com` | `dantebarbieri/rage-game` | Proxy to `rage` at `/` |
 | `https://field-tactics.danteb.com` | Alias, not a second application or service worker | 301 to the Stratego HTTPS origin, preserving path and query |
 
 Like Sorry and Skyjo, the frontend belongs on `proxy` and its own game
@@ -44,9 +45,9 @@ WebSocket URLs, so frontend Docker log retention is disabled here too.
 DS Field Tactics and Classic Stratego remain distinct game choices; the
 `field-tactics.danteb.com` alias redirects to the canonical Stratego origin.
 
-Five Crowns and Flip 7 build both Dockerfiles from one pinned commit and
+Five Crowns, Flip 7 and Rage build both Dockerfiles from one pinned commit and
 listen on port 80. Seat credentials travel inside the socket, never in its
-URL, so their frontend logs are kept. Hands in Five Crowns are secret: when
+URL, so their frontend logs are kept. Hands in Five Crowns and Rage are secret: when
 testing, check that neither a second player nor a spectator can see them.
 
 ## Release and routing

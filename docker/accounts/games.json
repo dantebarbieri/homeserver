@@ -34,5 +34,11 @@
     "display_name": "Flip 7",
     "origin": "https://flip7.danteb.com",
     "credential_file": "/run/secrets/flip7_accounts_credential"
+  },
+  {
+    "id": "rage",
+    "display_name": "Rage",
+    "origin": "https://rage.danteb.com",
+    "credential_file": "/run/secrets/rage_accounts_credential"
   }
 ]
