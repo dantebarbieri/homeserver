@@ -6,12 +6,12 @@ x-mirklurk-mariadb: &mirklurk-mariadb
   image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
 
 x-accounts-build: &accounts-build
-  context: "https://github.com/dantebarbieri/game-accounts.git#3c20b68fe62743578e1a82d07a3d30cc11cc75ff"
+  context: "https://github.com/dantebarbieri/game-accounts.git#e216d0fd320ed1e6c9618d27788c99e82e8fa805"
   labels:
     org.opencontainers.image.source: https://github.com/dantebarbieri/game-accounts
-    org.opencontainers.image.revision: 3c20b68fe62743578e1a82d07a3d30cc11cc75ff
+    org.opencontainers.image.revision: e216d0fd320ed1e6c9618d27788c99e82e8fa805
 
-# The web games (Skyjo, Sorry, Pandemic, Stratego, Five Crowns, Flip 7) never build or pull
+# The web games (Skyjo, Sorry, Pandemic, Stratego, Five Crowns, Flip 7, Rage) never build or pull
 # through Compose. scripts/deploy-games.sh builds the commits pinned in
 # games.lock.env as :candidate images, runs their deploy gates and promotes the
 # backend and frontend together to :live (the previous pair stays as :prev).
@@ -727,13 +727,70 @@ services:
       accounts_games:
         ipv4_address: 10.253.240.136
 
+  # rage.danteb.com: online Rage with bots and a simulator.
+  # `rage` (nginx) serves the app and proxies /api/* to `backend`; only it
+  # joins `proxy`. Both images bring their own health checks.
+  rage:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    <<: *game-image
+    image: rage-frontend:live
+    container_name: rage
+    init: true
+    mem_limit: 96m
+    cpus: 0.5
+    networks:
+      - proxy
+      - rage
+    depends_on:
+      rage_server:
+        condition: service_healthy
+
+  rage_server:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    <<: *game-image
+    image: rage-server:live
+    container_name: rage_server
+    init: true
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+    environment:
+      <<: *game-accounts-env
+      RAGE_PORT: "8080"
+      # The CPU limit would leave one worker thread. A save blocks its thread while
+      # the accounts client, on the same database, may need it to finish a write:
+      # both then wait out SQLite's 5 s timeout ("database is locked").
+      TOKIO_WORKER_THREADS: "8"
+      RAGE_CORS_ORIGIN: ""
+      RUST_LOG: rage_server=info,tower_http=info
+      STATE_DIR: /data
+      ACCOUNTS_GAME_ID: rage
+      ACCOUNTS_CREDENTIAL_FILE: /run/secrets/rage_accounts_credential
+    volumes:
+      - rage-state:/data
+      - ${DATA}/accounts/secrets/rage_accounts_credential:/run/secrets/rage_accounts_credential:ro
+    mem_limit: 256m
+    cpus: 2
+    networks:
+      rage:
+        aliases: [backend]
+      accounts_games:
+        ipv4_address: 10.253.240.137
+
   # accounts.danteb.com: shared accounts, ratings and matchmaking for the games
   # above (github.com/dantebarbieri/game-accounts). docs/ACCOUNTS.md.
   accounts:
     extends:
       file: compose.common.yml
       service: common-service
-    image: game-accounts:3c20b68f
+    image: game-accounts:e216d0fd
     build:
       <<: *accounts-build
       args:
@@ -783,7 +840,7 @@ services:
       # NPM's fixed address on accounts_proxy, the only network it reaches us on.
       ACCOUNTS_TRUSTED_PROXIES: 10.253.240.122
       # Deployed engine builds/rules for calibration imports. Pandemic, Sorry,
-      # Five Crowns and Flip 7 use their calibration's engine_build (Stratego's
+      # Five Crowns, Flip 7 and Rage use their calibration's engine_build (Stratego's
       # is a git tree hash of field-tactics-core, not a commit); Skyjo's is its commit, so keep it
       # equal to SKYJO_REF in games.lock.env.
       ACCOUNTS_ENGINE_BUILD_PANDEMIC: pandemic-core-src:857762cd17d2a4e145657e1ebd885dda300cad33
@@ -794,6 +851,8 @@ services:
       ACCOUNTS_RULES_VERSION_FIVECROWNS: "1"
       ACCOUNTS_ENGINE_BUILD_FLIP7: flip7-server/0.1.0
       ACCOUNTS_RULES_VERSION_FLIP7: "1"
+      ACCOUNTS_ENGINE_BUILD_RAGE: rage-server/0.1.0
+      ACCOUNTS_RULES_VERSION_RAGE: "1"
       ACCOUNTS_ENGINE_BUILD_STRATEGO: 9e5494ffd77ca412b4c2ccceaf5090706a92e39c
       ACCOUNTS_RULES_VERSION_STRATEGO: "2"
       ACCOUNTS_ENGINE_BUILD_SKYJO: 5d2ab34adca21065af56f59e30459e676d35d2b6
@@ -908,9 +967,14 @@ networks:
     ipam:
       config:
         - subnet: 10.253.240.168/29
+  rage:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.176/29
   # accounts' internal API (8081) binds .130 here; only game backends join.
   # Every member is pinned: a dynamic game address once took accounts' own after
-  # a daemon restart and accounts could not start (2026-12-16). Use .137 next.
+  # a daemon restart and accounts could not start (2026-12-16). Use .138 next.
   accounts_games:
     internal: true
     ipam:
@@ -939,4 +1003,5 @@ volumes:
   stratego-state:
   fivecrowns-state:
   flip7-state:
+  rage-state:
   accounts-pgdata:

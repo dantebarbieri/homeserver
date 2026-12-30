@@ -3,11 +3,11 @@
 set -eu
 
 die() { echo "$*" >&2; exit 1; }
-[ "$#" = 3 ] || die "Usage: $0 pandemic|stratego|fivecrowns|flip7 FRONTEND_PORT --check|--apply"
+[ "$#" = 3 ] || die "Usage: $0 pandemic|stratego|fivecrowns|flip7|rage FRONTEND_PORT --check|--apply"
 game=$1 port=$2 mode=$3
 alias=
 case "$game" in
-  pandemic|flip7) ;;
+  pandemic|flip7|rage) ;;
   stratego) alias=field-tactics.danteb.com ;;
   fivecrowns) alias=five-crowns.danteb.com ;;
   *) die "Unknown game: $game" ;;

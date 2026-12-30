@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # deploy-games.sh: gated builds and promotions for the web games
-# (Pandemic, Stratego, Sorry, Skyjo, Five Crowns, Flip 7). docs/GAMES-DEPLOY.md.
+# (Pandemic, Stratego, Sorry, Skyjo, Five Crowns, Flip 7, Rage). docs/GAMES-DEPLOY.md.
 #
 #   scripts/deploy-games.sh [--nightly] [game...]     games: pandemic stratego sorry skyjo
-#                                                        fivecrowns flip7
+#                                                        fivecrowns flip7 rage
 #
 # For each game it builds the commit pinned in games.lock.env as :candidate
 # images. If they differ from :live it runs the design §13.1 sequence:
@@ -24,7 +24,7 @@ cd "$(dirname "$0")/.."
 . ./games.lock.env
 
 HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-180}
-ALL_GAMES=(pandemic stratego sorry skyjo fivecrowns flip7)
+ALL_GAMES=(pandemic stratego sorry skyjo fivecrowns flip7 rage)
 
 nightly=no
 games=()
@@ -32,7 +32,7 @@ for arg in "$@"; do
     case "$arg" in
         --nightly) nightly=yes ;;
         -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
-        pandemic|stratego|sorry|skyjo|fivecrowns|flip7) games+=("$arg") ;;
+        pandemic|stratego|sorry|skyjo|fivecrowns|flip7|rage) games+=("$arg") ;;
         *) echo "unknown argument: $arg" >&2; exit 64 ;;
     esac
 done
@@ -88,6 +88,12 @@ setup_game() {
             BACK_IMG=flip7-server FRONT_IMG=flip7-frontend
             VOLUME=flip7-state STATE=/data VOLUME_UID=65534
             QUIESCE=(quiesce --ttl 120) STATE_ARGS=(--state-dir /data) ;;
+        rage)
+            REPO=rage-game REF=$RAGE_REF
+            BACK_SVC=rage_server FRONT_SVC=rage
+            BACK_IMG=rage-server FRONT_IMG=rage-frontend
+            VOLUME=rage-state STATE=/data VOLUME_UID=65534
+            QUIESCE=(quiesce --ttl 120) STATE_ARGS=(--state-dir /data) ;;
         skyjo)
             REPO=skyjo REF=$SKYJO_REF
             BACK_SVC=skyjo_server FRONT_SVC=skyjo
@@ -103,7 +109,7 @@ setup_game() {
 build_candidates() {
     log "$GAME: building $REPO@$REF"
     case "$GAME" in
-        pandemic|sorry|fivecrowns)
+        pandemic|sorry|fivecrowns|rage)
             docker build --pull -q "${LABELS[@]}" -f docker/backend.Dockerfile -t "$BACK_IMG:candidate" "$URL" >/dev/null || return 1
             docker build --pull -q "${LABELS[@]}" -f docker/frontend.Dockerfile -t "$FRONT_IMG:candidate" "$URL" >/dev/null || return 1 ;;
         stratego)
