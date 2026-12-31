@@ -8,6 +8,10 @@
 # saves those settings to STATE_FILE (default ~/games-origin/npm-before.json)
 # before changing anything; later runs keep that file. --apply and --rollback
 # can both be repeated after a failure.
+#
+# The hosts log in a format without query strings (nginx/games-log.conf).
+# --apply installs it before any host uses it, and --rollback removes it once
+# none does. NPM cannot start if a host names a format that is missing.
 set -eu
 
 die() { echo "$*" >&2; exit 1; }
@@ -21,8 +25,26 @@ if [ "${GAMES_ORIGIN_INNER:-}" != 1 ]; then
   inner() {
     docker exec -i -e GAMES_ORIGIN_INNER=1 -e GAMES_ORIGIN_STATE bmc-ip-monitor sh -s -- "$1" < "$0"
   }
+  npm() { docker exec nginxproxymanager "$@"; }
+  log_source="$(dirname "$0")/../nginx/games-log.conf"
+  log_target=/data/nginx/custom/http_top.conf
+  log_marker=$(head -n 1 "$log_source")
+  # absent, installed, outdated (an older copy of ours) or other
+  log_format() {
+    npm test -e "$log_target" || { echo absent; return; }
+    current=$(npm cat "$log_target") || die "Cannot read $log_target in NPM"
+    if [ "$current" = "$(cat "$log_source")" ]; then echo installed
+    elif [ "$(printf '%s\n' "$current" | head -n 1)" = "$log_marker" ]; then echo outdated
+    else echo other; fi
+  }
   GAMES_ORIGIN_STATE=
   export GAMES_ORIGIN_STATE
+  format=$(log_format) || exit 1
+  [ "$format" != other ] || die "NPM already has another $log_target; add the formats by hand. Nothing was changed"
+  # A missing format can itself be what is broken; installing it tests again.
+  if [ "$mode" != --check ] && [ "$mode $format" != "--apply absent" ]; then
+    npm nginx -t || die "NPM's settings are already broken. Nothing was changed"
+  fi
   if [ "$mode" = --apply ]; then
     npm_get() { docker exec nginxproxymanager curl --max-time 5 -fsS -o /dev/null -H "Host: $1.danteb.com" "http://games-edge:8080$2"; }
     npm_get games /accounts/v1/ready || die "Accounts does not answer through games-edge"
@@ -44,8 +66,42 @@ if [ "${GAMES_ORIGIN_INNER:-}" != 1 ]; then
   elif [ "$mode" != --check ]; then
     die "No saved settings in $state_file"
   fi
+  if [ "$mode" = --check ]; then
+    echo "log format: $format"
+    result=0
+    report=$(inner --check) || result=1
+    printf '%s\n' "$report"
+    case "$report" in *": switched"*)
+      [ "$format" = installed ] || die "Hosts need the log format; repeat --apply before NPM restarts" ;;
+    esac
+    exit "$result"
+  fi
+
+  # Each step leaves settings that load: test them, or put the last ones back.
+  if [ "$mode" = --apply ] && [ "$format" != installed ]; then
+    docker exec -i nginxproxymanager sh -c "cat > $log_target.new" < "$log_source"
+    if [ "$format" = outdated ]; then npm cp -p "$log_target" "$log_target.old"; fi
+    npm mv "$log_target.new" "$log_target"
+    if ! npm nginx -t; then
+      if [ "$format" = outdated ]; then npm mv "$log_target.old" "$log_target"; else npm rm "$log_target"; fi
+      die "NPM's settings do not load with the log format. It was taken out again and no host was changed"
+    fi
+    npm rm -f "$log_target.old"
+    npm nginx -s reload
+    echo "log format: installed"
+  fi
   inner "$mode"
-  if [ "$mode" != --check ]; then docker exec nginxproxymanager nginx -t; fi
+  npm nginx -t
+  if [ "$mode" = --rollback ] && [ "$format" != absent ]; then
+    npm mv "$log_target" "$log_target.old"
+    if ! npm nginx -t; then
+      npm mv "$log_target.old" "$log_target"
+      die "Something still uses the log format, so it stays. The hosts are restored"
+    fi
+    npm rm "$log_target.old"
+    npm nginx -s reload
+    echo "log format: removed"
+  fi
   exit 0
 fi
 
@@ -61,11 +117,20 @@ request() { # request METHOD PATH [BODY]
       ${3:+--data-binary} ${3:+"$3"}
 }
 
-# Caddy writes the access log, without query strings: seat tokens and sign-in
-# codes travel in them. $realip_remote_addr is the real peer; NPM would
-# otherwise believe an X-Real-IP sent from the LAN.
+# NPM's own log line has the query string, where seat tokens and sign-in codes
+# travel, so it is off and each location writes games-origin_access.log in
+# NPM's format without it. NPM redirects http before choosing a location; the
+# error_page brings that redirect to one, so scans of port 80 are logged too.
+# $realip_remote_addr is the real peer; NPM would otherwise believe an
+# X-Real-IP sent from the LAN.
 edge_config='access_log off;
+error_page 301 @games_https;
+location @games_https {
+    access_log /data/logs/games-origin_access.log games_proxy if=$games_log_wanted;
+    return 301 https://$host$request_uri;
+}
 location / {
+    access_log /data/logs/games-origin_access.log games_proxy if=$games_log_wanted;
     error_log /dev/null;
     proxy_cache off;
     proxy_buffering off;
@@ -81,8 +146,14 @@ location / {
     proxy_pass $forward_scheme://$server:$port$request_uri;
 }'
 # no-store: browsers keep a plain 301 for good, which would outlive a rollback.
+# Both redirects end in the named location, so it handles http as well.
 alias_config='access_log off;
 add_header Cache-Control "no-store" always;
+error_page 301 @games_moved;
+location @games_moved {
+    access_log /data/logs/games-origin_access.log games_redirect if=$games_log_wanted;
+    return 301 https://games.danteb.com/GAME$request_uri;
+}
 location / {
     return 301 https://games.danteb.com/GAME$request_uri;
 }'
@@ -96,7 +167,7 @@ plan=$(jq -cn --arg edge "$edge_config" --arg alias "$alias_config" '
   def host($d; $app; $port): {domain:$d,was:{kind:"proxy-hosts",forward_host:$app,forward_port:$port}} + edge($d);
   def alias($d; $old; $game): {domain:$d,was:{kind:"redirection-hosts",forward_domain_name:$old},
     kind:"redirection-hosts",want:(common + {domain_names:[$d],forward_scheme:"https",
-    forward_domain_name:"games.danteb.com",forward_http_code:301,preserve_path:true,block_exploits:true,
+    forward_domain_name:"games.danteb.com",forward_http_code:301,preserve_path:true,block_exploits:false,
     advanced_config:($alias | sub("GAME"; $game))})};
   [ {domain:"games.danteb.com",was:{kind:"redirection-hosts",forward_domain_name:"accounts.danteb.com"}}
       + edge("games.danteb.com"),

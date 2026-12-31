@@ -5,11 +5,14 @@ on:
     branches: [main]
     paths: &paths
       - .github/workflows/games-edge-validate.yml
+      - attacks/events.py
+      - attacks/signatures.py
       - docker/accounts/games.json
       - docker/compose.core.yml
       - docker/compose.websites.yml
       - docker/games-edge/**
       - docker/games.lock.env
+      - docker/nginx/games-log.conf
       - docker/scripts/check-games-origin-pins.sh
       - docker/scripts/setup-games-origin-proxy.sh
       - docker/tests/games_edge.py
@@ -51,8 +54,11 @@ jobs:
 
   # Red until the cutover release: merging before then would break the games.
   release-pins:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - run: docker/scripts/check-games-origin-pins.sh
+        with:
+          fetch-depth: 0
+      - run: docker/scripts/check-games-origin-pins.sh origin/main

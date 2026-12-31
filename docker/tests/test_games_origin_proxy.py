@@ -13,11 +13,22 @@ OLD = {"skyjo": ("skyjo", 80), "sorry": ("sorry-game", 80), "pandemic": ("pandem
        "fivecrowns": ("fivecrowns", 80), "flip7": ("flip7", 80), "rage": ("rage", 80), "accounts": ("accounts", 8080)}
 ALIASES = {"games": "accounts", "field-tactics": "stratego", "five-crowns": "fivecrowns"}
 
-# Runs the inner half here, and pretends NPM reaches Caddy unless EDGE_DOWN is set.
+LOG_FORMAT = SCRIPT.parents[1] / "nginx" / "games-log.conf"
+
+# Runs the inner half here, and pretends NPM reaches Caddy unless EDGE_DOWN is
+# set. NPM's files are in $NPM_CUSTOM. As in nginx, hosts that name the log
+# format ($NPM_CUSTOM/in-use) are an error without it.
 FAKE_DOCKER = """#!/bin/sh
+broken() { [ -n "${NGINX_BROKEN:-}" ] || { [ -e "$NPM_CUSTOM/in-use" ] && [ ! -e "$NPM_CUSTOM/http_top.conf" ]; } ||
+  { [ -n "${FORMAT_REFUSED:-}" ] && [ -e "$NPM_CUSTOM/http_top.conf" ]; }; }
 case "$*" in
   *"nginxproxymanager curl"*) [ -z "${EDGE_DOWN:-}" ] ;;
-  *"nginxproxymanager nginx -t") ;;
+  *"nginxproxymanager nginx -t") ! broken ;;
+  *"nginxproxymanager nginx -s reload") ! broken && echo reload >> "$NPM_CUSTOM/reloads" ;;
+  *"nginxproxymanager "*)
+    while [ "$1" != nginxproxymanager ]; do shift; done; shift
+    command=$(for arg; do printf "'%s' " "$arg"; done | sed "s|/data/nginx/custom|$NPM_CUSTOM|g")
+    eval "$command" ;;
   *bmc-ip-monitor*) for mode; do :; done; GAMES_ORIGIN_INNER=1 exec sh -s -- "$mode" ;;
   *) echo "unexpected docker $*" >&2; exit 1 ;;
 esac
@@ -94,7 +105,10 @@ class OriginProxyTest(unittest.TestCase):
                         del row["trust_forwarded_proto"]
                     rows.append(row)
                 row.update({k: v for k, v in body.items() if k != "meta"})
-                row["meta"] = {**row["meta"], **body.get("meta", {}), "nginx_online": True}
+                used = [r for rows in case.routes.values() for r in rows if "games_" in r.get("advanced_config", "")]
+                (case.custom / "in-use").touch() if used else (case.custom / "in-use").unlink(missing_ok=True)
+                online = not used or (case.custom / "http_top.conf").exists()
+                row["meta"] = {**row["meta"], **body.get("meta", {}), "nginx_online": online}
                 self.reply({"id": row["id"]})
 
             do_GET = do_POST = do_PUT = do_DELETE = handle_any
@@ -105,11 +119,14 @@ class OriginProxyTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        self.custom = Path(temp.name, "custom")
+        self.custom.mkdir()
+        self.installed = self.custom / "http_top.conf"
         docker = Path(temp.name, "docker")
         docker.write_text(FAKE_DOCKER)
         docker.chmod(0o755)
         self.state = Path(temp.name, "home", "games-origin", "npm-before.json")
-        self.env = dict(os.environ, PATH=f"{temp.name}:{os.environ['PATH']}", HOME=f"{temp.name}/home",
+        self.env = dict(os.environ, NPM_CUSTOM=str(self.custom), PATH=f"{temp.name}:{os.environ['PATH']}", HOME=f"{temp.name}/home",
                         NPM_HOST="127.0.0.1", NPM_PORT=str(server.server_port), NPM_EMAIL="e", NPM_PASSWORD="secret-pw")
 
     def run_script(self, mode, *, ok=True, **env):
@@ -127,14 +144,24 @@ class OriginProxyTest(unittest.TestCase):
 
     def assert_restored(self):
         self.assertEqual(self.hosts(), self.hosts(self.original))
+        self.assertFalse(self.installed.exists())
+
+    def reset(self):
+        self.routes, self.writes, self.fail_on = copy.deepcopy(self.original), [], None
+        self.state.unlink(missing_ok=True)
+        for path in self.custom.iterdir():
+            path.unlink()
 
     def assert_switched(self):
+        self.assertEqual(self.installed.read_text(), LOG_FORMAT.read_text())
+        self.assertEqual({p.name for p in self.custom.iterdir()}, {"http_top.conf", "in-use", "reloads"})
         hosts = self.hosts()
         for name in [*OLD, "games"]:
             host = hosts[f"{name}.danteb.com"]
             self.assertEqual((host["kind"], host["forward_host"], host["forward_port"]), ("proxy-hosts", "games-edge", 8080))
             self.assertIn("X-Forwarded-For $realip_remote_addr;", host["advanced_config"])
-            self.assertIn("access_log off;", host["advanced_config"])
+            self.assertTrue(host["advanced_config"].startswith("access_log off;"))
+            self.assertEqual(host["advanced_config"].count("games_proxy if=$games_log_wanted;"), 2)
             self.assertEqual(host["certificate_id"], 7)
         for alias, game in {"field-tactics": "stratego", "five-crowns": "fivecrowns"}.items():
             host = hosts[f"{alias}.danteb.com"]
@@ -146,7 +173,7 @@ class OriginProxyTest(unittest.TestCase):
     def test_check_apply_repeat_and_rollback(self):
         self.assertEqual(self.run_script("--check").count(": before"), 11)
         self.assertEqual(self.writes, [])
-        self.assertFalse(self.state.exists())
+        self.assertFalse(self.state.exists() or self.installed.exists())
         self.run_script("--apply")
         self.assert_switched()
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
@@ -166,9 +193,8 @@ class OriginProxyTest(unittest.TestCase):
         for failing in range(1, 13):
             for recover, check in [("--apply", self.assert_switched), ("--rollback", self.assert_restored)]:
                 with self.subTest(failing=failing, recover=recover):
-                    self.routes = copy.deepcopy(self.original)
-                    self.state.unlink(missing_ok=True)
-                    self.writes, self.fail_on = [], failing
+                    self.reset()
+                    self.fail_on = failing
                     self.run_script("--apply", ok=False)
                     self.fail_on = None
                     self.run_script(recover)
@@ -176,10 +202,11 @@ class OriginProxyTest(unittest.TestCase):
 
     def test_failed_rollback_can_be_repeated(self):
         for failing in range(1, 13):
-            self.routes, self.writes, self.fail_on = copy.deepcopy(self.original), [], None
+            self.reset()
             self.run_script("--apply")
             self.writes, self.fail_on = [], failing
             self.run_script("--rollback", ok=False)
+            self.assertTrue(self.installed.exists(), "a host may still use it")
             self.fail_on = None
             self.run_script("--rollback")
             self.assert_restored()
@@ -218,6 +245,43 @@ class OriginProxyTest(unittest.TestCase):
         self.run_script("--apply", ok=False)
         self.assertFalse(self.state.exists())
         self.assertEqual(len(self.writes), 12)
+
+    def test_log_format_is_safe_to_install_and_remove(self):
+        # Broken before we start, or refused by nginx: no host is touched.
+        self.run_script("--apply", ok=False, NGINX_BROKEN="1")
+        self.assertFalse(self.installed.exists())
+        self.run_script("--apply", ok=False, FORMAT_REFUSED="1")
+        self.assertEqual((self.writes, self.hosts()), ([], self.hosts(self.original)))
+        self.assertEqual(list(self.custom.iterdir()), [])
+        # Someone else's file is never replaced.
+        self.installed.write_text("map $a $b {}\n")
+        for mode in ["--check", "--apply", "--rollback"]:
+            self.run_script(mode, ok=False)
+        self.assertEqual((self.writes, self.installed.read_text()), ([], "map $a $b {}\n"))
+        # An older copy of ours is, or comes back if the new one is refused.
+        outdated = LOG_FORMAT.read_text().splitlines()[0] + "\n# older\n"
+        self.installed.write_text(outdated)
+        self.run_script("--apply", ok=False, FORMAT_REFUSED="1")
+        self.assertEqual(self.installed.read_text(), outdated)
+        self.run_script("--apply")
+        self.assert_switched()
+
+    def test_missing_log_format_is_reported_and_repaired(self):
+        self.run_script("--apply")
+        self.assertIn("log format: installed", self.run_script("--check"))
+        self.installed.unlink()
+        self.assertIn("before NPM restarts", self.run_script("--check", ok=False))
+        self.run_script("--apply")
+        self.assertEqual(self.installed.read_text(), LOG_FORMAT.read_text())
+        self.run_script("--check")
+
+    def test_log_format_stays_while_something_uses_it(self):
+        self.run_script("--apply")
+        other = self.routes["proxy-hosts"][8]
+        self.assertEqual(other["domain_names"], ["cloud.danteb.com"])
+        other["advanced_config"] = "access_log /x games_proxy;"
+        self.run_script("--rollback", ok=False)
+        self.assertEqual(self.installed.read_text(), LOG_FORMAT.read_text())
 
     def test_offline_host_can_be_rolled_back(self):
         self.run_script("--apply")

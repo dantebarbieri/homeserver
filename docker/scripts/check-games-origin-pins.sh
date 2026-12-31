@@ -1,24 +1,31 @@
 #!/bin/sh
-# Fails while any pin is still a release from before the single-origin move
-# (docker/docs/GAMES-ORIGIN-CUTOVER.md). Those builds expect the old addresses.
+# Fails while any pin is the same as in an earlier commit, from before the
+# single-origin move (docker/docs/GAMES-ORIGIN-CUTOVER.md). Those builds expect
+# the old addresses.
+#   scripts/check-games-origin-pins.sh COMMIT
 set -eu
+[ "$#" = 1 ] || { echo "Usage: $0 COMMIT" >&2; exit 1; }
 cd "$(dirname "$0")/.."
 
+old_lock=$(git show "$1:./games.lock.env")
+old_web=$(git show "$1:./compose.websites.yml")
 status=0
-check() { # check NAME FILE OLD_COMMIT
-  if grep -q "$3" "$2"; then
+check() { # check NAME OLD NEW
+  [ -n "$2" ] && [ -n "$3" ] || { echo "Cannot read the $1 pin" >&2; exit 1; }
+  if [ "$2" = "$3" ]; then
     echo "$1 is still pinned to $3, from before the move" >&2
     status=1
   fi
 }
-check Accounts compose.websites.yml e216d0fd
-check Pandemic games.lock.env 281afec3d485651c761ce27f73651036c7a0b691
-check Stratego games.lock.env 3b79d1641f386740e05c3ad061de3180b940b914
-check Sorry games.lock.env 204e44c546af65882c7bb26858a4ec451421d560
-check "Five Crowns" games.lock.env f36017cb2e9f81a8ad418bb9ec3ab51ebdd50a29
-check "Flip 7" games.lock.env 5855fe551069af251747983d47d1c833b6ba4430
-check Rage games.lock.env 47ae4873cd3b88aead21ec344d5b1d355e1ab272
-check Skyjo games.lock.env 8171c4ed37402efef6ea66e31a702d8541812c23
+accounts() { sed -n 's/.*game-accounts\.git#\([0-9a-f]*\)".*/\1/p'; }
+new=$(accounts < compose.websites.yml)
+check Accounts "$(printf '%s\n' "$old_web" | accounts)" "$new"
+grep -q "image: game-accounts:$(printf %.8s "$new")\$" compose.websites.yml ||
+  { echo "The Accounts image tag differs from its commit" >&2; status=1; }
+for game in PANDEMIC STRATEGO SORRY FIVECROWNS FLIP7 RAGE SKYJO; do
+  ref() { sed -n "s/^${game}_REF=//p"; }
+  check "$game" "$(printf '%s\n' "$old_lock" | ref)" "$(ref < games.lock.env)"
+done
 skyjo=$(sed -n 's/^SKYJO_REF=//p' games.lock.env)
 grep -q "ACCOUNTS_ENGINE_BUILD_SKYJO: $skyjo\$" compose.websites.yml ||
   { echo "ACCOUNTS_ENGINE_BUILD_SKYJO differs from SKYJO_REF" >&2; status=1; }
