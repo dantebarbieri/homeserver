@@ -95,7 +95,8 @@ class ChainTest(unittest.TestCase):
 
         run("nginxproxymanager", NPM_IMAGE, "--network", f"{PROJECT}-internet", "--ip", NPM_ADDRESS,
             "-e", f"INITIAL_ADMIN_EMAIL={LOGIN['identity']}", "-e", f"INITIAL_ADMIN_PASSWORD={LOGIN['secret']}",
-            "-e", "IP_RANGES_FETCH_ENABLED=false", "-p", "127.0.0.1:8181:81", "-v", f"{DOCKER}/nginx:/data/custom:ro")
+            "-e", "IP_RANGES_FETCH_ENABLED=false", "-p", "127.0.0.1:8181:81", "-v", "/data", "-v", "/etc/letsencrypt",
+            "-v", f"{DOCKER}/nginx:/data/custom:ro")
         docker("network", "connect", "--ip", "10.253.240.122", f"{PROJECT}_accounts_proxy", "nginxproxymanager")
         docker("network", "connect", f"{PROJECT}-backend", "nginxproxymanager")
         run("bmc-ip-monitor", "alpine:3", "--network", f"{PROJECT}-backend", "-e", "NPM_HOST=nginxproxymanager",
