@@ -22,7 +22,7 @@ services:
       proxy:
       npm-internal:
       wake-web:
-      # Fixed: accounts trusts X-Forwarded-For only from this address.
+      # Fixed: games-edge and accounts trust X-Forwarded-For from this address.
       accounts_proxy:
         ipv4_address: 10.253.240.122
     volumes:
@@ -118,7 +118,7 @@ networks:
         - subnet: fd2b:92df:1a5b:22::/64
   npm-internal:
   proxy:
-  # NPM ↔ accounts (compose.websites.yml declares it identically).
+  # NPM and games-edge ↔ accounts (compose.websites.yml declares it identically).
   accounts_proxy:
     ipam:
       config:

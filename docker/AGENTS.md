@@ -61,6 +61,7 @@ All use `set -euo pipefail` (bash) or `set -eu` (POSIX sh).
 - `docs/NEXTCLOUD.md` — PostgreSQL, Redis, cron, reverse proxy config
 - `docs/TDARR.md` — HEVC compression, library setup, Sonarr/Radarr integration
 - `docs/TDARR-STUDIO.md` — Offloading TV HEVC encoding to the Mac Studio: encoder benchmark, handoff design, free-tier limits, cutover and rollback
+- `docs/GAMES-EDGE.md` — Path routing for `games.danteb.com` (Caddy behind NPM), client addresses, old-address redirects
 - `docs/AUDIOBOOKS.md` — Audiobookshelf, Storyteller readalouds, BookBridge (KOReader progress sync), libro.fm downloader
 
 ## Conventions

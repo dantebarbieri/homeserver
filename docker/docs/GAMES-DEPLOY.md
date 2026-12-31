@@ -59,6 +59,7 @@ only quiesces.
 z /srv/homeserver/docker
 bash scripts/deploy-games.sh sorry            # one game; takes the compose lock
 bash scripts/deploy-games.sh                  # all of them, stops at the first failure
+bash scripts/deploy-games.sh --build-only     # build the candidates, change nothing running
 ```
 
 To ship a new game release: bump its `*_REF` in `games.lock.env` to a full

@@ -23,7 +23,7 @@ x-game-image: &game-image
 # credential mount and STATE_DIR. See docs/ACCOUNTS.md.
 x-game-accounts-env: &game-accounts-env
   ACCOUNTS_INTERNAL_URL: http://accounts-internal:8081
-  ACCOUNTS_PUBLIC_URL: https://accounts.danteb.com
+  ACCOUNTS_PUBLIC_URL: https://games.danteb.com
 
 services:
   # Intentionally public, read-only installer downloads; no accounts or APIs.
@@ -370,6 +370,8 @@ services:
         aliases:
           - skyjo
       skyjo:
+      games_edge:
+        ipv4_address: 10.253.240.195
     # The image's baked HEALTHCHECK hits http://localhost/, which busybox wget
     # resolves to ::1 first — but nginx inside the container only binds IPv4,
     # so the check fails with "Connection refused". Force IPv4.
@@ -437,7 +439,7 @@ services:
       retries: 5
       start_period: 30s
 
-  # sorry.danteb.com — online Sorry! game + simulator
+  # games.danteb.com/sorry/ — online Sorry! game + simulator
   # Two containers sharing an internal `sorry` network:
   #   sorry (nginx) serves the SvelteKit static build and proxies /api/* +
   #   /api/rooms/<code>/ws → sorry_server:8080. Only `sorry` joins `proxy`.
@@ -452,11 +454,11 @@ services:
       proxy:
         aliases:
           - sorry
-          # NPM proxy host for sorry.danteb.com targets the `sorry-game`
-          # upstream, matching the repo name. Keep the alias so the
-          # reverse proxy config doesn't need to change.
+          # Upstream of the old sorry.danteb.com NPM host; needed for a rollback.
           - sorry-game
       sorry:
+      games_edge:
+        ipv4_address: 10.253.240.196
     # Baked HEALTHCHECK in frontend.Dockerfile hits 127.0.0.1/ — explicit
     # here as well so an image rebuild without the HEALTHCHECK line still
     # gets a working check.
@@ -514,8 +516,10 @@ services:
     mem_limit: 96m
     cpus: 0.5
     networks:
-      - proxy
-      - pandemic
+      proxy:
+      pandemic:
+      games_edge:
+        ipv4_address: 10.253.240.197
     depends_on:
       pandemic_server:
         condition: service_healthy
@@ -575,8 +579,10 @@ services:
     mem_limit: 64m
     cpus: 0.25
     networks:
-      - proxy
-      - stratego
+      proxy:
+      stratego:
+      games_edge:
+        ipv4_address: 10.253.240.198
     depends_on:
       stratego_server:
         condition: service_healthy
@@ -612,7 +618,7 @@ services:
       accounts_games:
         ipv4_address: 10.253.240.131
 
-  # fivecrowns.danteb.com: online Five Crowns (and Aunt Janet's Rules) with bots and a simulator.
+  # games.danteb.com/fivecrowns/: online Five Crowns (and Aunt Janet's Rules) with bots and a simulator.
   # `fivecrowns` (nginx) serves the app and proxies /api/* to `backend`; only it
   # joins `proxy`. Both images bring their own health checks.
   fivecrowns:
@@ -626,8 +632,10 @@ services:
     mem_limit: 96m
     cpus: 0.5
     networks:
-      - proxy
-      - fivecrowns
+      proxy:
+      fivecrowns:
+      games_edge:
+        ipv4_address: 10.253.240.199
     depends_on:
       fivecrowns_server:
         condition: service_healthy
@@ -669,7 +677,7 @@ services:
       accounts_games:
         ipv4_address: 10.253.240.135
 
-  # flip7.danteb.com: online Flip 7 with bots and a simulator.
+  # games.danteb.com/flip7/: online Flip 7 with bots and a simulator.
   # `flip7` (nginx) serves the app and proxies /api/* to `backend`; only it
   # joins `proxy`. Both images bring their own health checks.
   flip7:
@@ -683,8 +691,10 @@ services:
     mem_limit: 96m
     cpus: 0.5
     networks:
-      - proxy
-      - flip7
+      proxy:
+      flip7:
+      games_edge:
+        ipv4_address: 10.253.240.200
     depends_on:
       flip7_server:
         condition: service_healthy
@@ -727,7 +737,7 @@ services:
       accounts_games:
         ipv4_address: 10.253.240.136
 
-  # rage.danteb.com: online Rage with bots and a simulator.
+  # games.danteb.com/rage/: online Rage with bots and a simulator.
   # `rage` (nginx) serves the app and proxies /api/* to `backend`; only it
   # joins `proxy`. Both images bring their own health checks.
   rage:
@@ -741,8 +751,10 @@ services:
     mem_limit: 96m
     cpus: 0.5
     networks:
-      - proxy
-      - rage
+      proxy:
+      rage:
+      games_edge:
+        ipv4_address: 10.253.240.201
     depends_on:
       rage_server:
         condition: service_healthy
@@ -784,7 +796,46 @@ services:
       accounts_games:
         ipv4_address: 10.253.240.137
 
-  # accounts.danteb.com: shared accounts, ratings and matchmaking for the games
+  # Routes games.danteb.com by path to accounts and the games, and redirects their
+  # old addresses. NPM is its only client. docs/GAMES-EDGE.md.
+  games-edge:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    container_name: games-edge
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    # Not used (it listens on 8080), but the binary carries this capability and
+    # cannot start when it is dropped.
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      # In place of the image's anonymous volumes.
+      - /data:size=1m,mode=1777
+      - /config:size=1m,mode=1777
+    mem_limit: 128m
+    cpus: 1
+    pids_limit: 128
+    volumes:
+      - ./games-edge:/etc/caddy:ro
+    networks:
+      # Fixed: Caddy listens only here, and accounts trusts this address.
+      accounts_proxy:
+        ipv4_address: 10.253.240.124
+      games_edge:
+        ipv4_address: 10.253.240.194
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://10.253.240.124:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+      start_interval: 2s
+
+  # games.danteb.com/ and /accounts/: the games portal, shared accounts, ratings and matchmaking for the games
   # above (github.com/dantebarbieri/game-accounts). docs/ACCOUNTS.md.
   accounts:
     extends:
@@ -798,7 +849,7 @@ services:
     container_name: accounts
     init: true
     # Graceful shutdown waits for every open connection, and browsers hold
-    # /v1/events (SSE) open indefinitely, so the daemon default (180 s) became a
+    # /accounts/v1/events (SSE) open indefinitely, so the daemon default (180 s) became a
     # 3-minute outage on each recreate. Clients reconnect on their own.
     stop_grace_period: 10s
     user: "10001:10001"
@@ -827,7 +878,7 @@ services:
         exec accounts-server
     environment:
       DATABASE_URL: postgres://accounts:${ACCOUNTS_DB_PASSWORD:?ACCOUNTS_DB_PASSWORD is required}@accounts_postgres:5432/accounts
-      ACCOUNTS_PUBLIC_URL: https://accounts.danteb.com
+      ACCOUNTS_PUBLIC_URL: https://games.danteb.com
       ACCOUNTS_PUBLIC_BIND: 0.0.0.0:8080
       # Internal API: only on accounts_games, which only game backends join.
       ACCOUNTS_INTERNAL_BIND: 10.253.240.130:8081
@@ -836,9 +887,10 @@ services:
       ACCOUNTS_SIGNING_KID: ${ACCOUNTS_SIGNING_KID:-k1}
       ACCOUNTS_ROTATE_KEY_FILE: /run/secrets/rotate_key
       ACCOUNTS_VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private.pem
-      ACCOUNTS_VAPID_SUBJECT: https://accounts.danteb.com
-      # NPM's fixed address on accounts_proxy, the only network it reaches us on.
-      ACCOUNTS_TRUSTED_PROXIES: 10.253.240.122
+      ACCOUNTS_VAPID_SUBJECT: https://games.danteb.com
+      # NPM's and games-edge's fixed addresses on accounts_proxy, the only network
+      # either reaches us on.
+      ACCOUNTS_TRUSTED_PROXIES: 10.253.240.122,10.253.240.124
       # Deployed engine builds/rules for calibration imports. Pandemic, Sorry,
       # Five Crowns, Flip 7 and Rage use their calibration's engine_build (Stratego's
       # is a git tree hash of field-tactics-core, not a commit); Skyjo's is its commit, so keep it
@@ -869,7 +921,7 @@ services:
         - CMD
         - bash
         - -c
-        - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /v1/ready HTTP/1.0\\r\\nHost: accounts.danteb.com\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"
+        - "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /accounts/v1/ready HTTP/1.0\\r\\nHost: games.danteb.com\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"
       interval: 30s
       timeout: 5s
       retries: 3
@@ -985,7 +1037,16 @@ networks:
     ipam:
       config:
         - subnet: 10.253.240.112/29
-  # NPM ↔ accounts, with NPM pinned to .122 (ACCOUNTS_TRUSTED_PROXIES). Not
+  # games-edge ↔ game frontends. IPv4 only: Stratego's nginx takes the client's
+  # address from IPv4 proxies alone, so over the dual-stack `proxy` network every
+  # visitor would share one rate limit. Every member is pinned. Use .202 next.
+  games_edge:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.253.240.192/28
+  # NPM (.122) and games-edge (.124) ↔ accounts (.123). Accounts trusts
+  # X-Forwarded-For from exactly those two (ACCOUNTS_TRUSTED_PROXIES). Not
   # internal: accounts needs egress for OAuth and Web Push. Declared
   # identically in compose.core.yml.
   accounts_proxy:

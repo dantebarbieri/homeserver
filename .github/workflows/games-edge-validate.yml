@@ -1,0 +1,58 @@
+name: Validate games edge
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/games-edge-validate.yml
+      - docker/accounts/games.json
+      - docker/compose.core.yml
+      - docker/compose.websites.yml
+      - docker/games-edge/**
+      - docker/games.lock.env
+      - docker/scripts/check-games-origin-pins.sh
+      - docker/scripts/setup-games-origin-proxy.sh
+      - docker/tests/games_edge.py
+      - docker/tests/test_games_*.py
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Take Caddy from the pinned image
+        run: |
+          image=$(sed -n 's/^ *image: \(caddy:.*\)$/\1/p' docker/compose.websites.yml)
+          docker create --name caddy "$image"
+          docker cp caddy:/usr/bin/caddy "$RUNNER_TEMP/caddy"
+          docker rm caddy
+          echo "CADDY_BIN=$RUNNER_TEMP/caddy" >> "$GITHUB_ENV"
+      - name: Test routing, logs and the NPM script
+        run: |
+          uv run --no-project --python 3.13 python -B -m unittest discover -s docker/tests -p 'test_games_edge.py' -v
+          uv run --no-project --python 3.13 python -B -m unittest discover -s docker/tests -p 'test_games_origin_proxy.py' -v
+      - name: Test the full chain in Docker
+        env:
+          GAMES_EDGE_DOCKER: "1"
+        run: uv run --no-project --python 3.13 python -B -m unittest discover -s docker/tests -p 'test_games_edge_docker.py' -v
+      - name: Test old installed games in real browsers
+        env:
+          GAMES_EDGE_BROWSERS: chromium firefox webkit
+        run: |
+          uvx playwright install --with-deps chromium firefox webkit
+          uv run --no-project --python 3.13 --with playwright python -B -m unittest discover -s docker/tests -p 'test_games_edge_browser.py' -v
+
+  # Red until the cutover release: merging before then would break the games.
+  release-pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker/scripts/check-games-origin-pins.sh
