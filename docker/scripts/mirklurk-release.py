@@ -311,6 +311,17 @@ def check_backups():
     print("Wiki SQL/files backup freshness and storage headroom OK.", flush=True)
 
 
+def check_backups_without_blocking():
+    """Read-only, so a long unrelated Compose lock holder must not fail it."""
+    try:
+        check_backups()
+    except (ReleaseError, OSError) as error:
+        # A running snapshot holds the lock and briefly looks like a failure.
+        print(f"Backup check failed, rechecking under the Compose lock: {error}", file=sys.stderr, flush=True)
+        with locked():
+            check_backups()
+
+
 def snapshot_mounts():
     storage_headroom()
     for name in ("mirklurk", "mirklurk-db", "mirklurk-backup"):
@@ -966,6 +977,9 @@ def main():
             # Builds run unlocked; only the activation takes the Compose lock.
             auto_update(args.dry_run)
             return 0
+        if args.mode == "check-backups":
+            check_backups_without_blocking()
+            return 0
         with locked():
             if args.mode == "preflight":
                 preflight(args.checkout, args.source, args.image, args.previous_image)
@@ -977,10 +991,8 @@ def main():
             elif args.mode == "refresh-sitemap":
                 siteinfo(running_mediawiki())
                 refresh_sitemap(args.checkout)
-            elif args.mode == "snapshot":
-                snapshot()
             else:
-                check_backups()
+                snapshot()
     except (ReleaseError, OSError, ValueError, KeyError, ET.ParseError) as error:
         message = str(error) if isinstance(error, ReleaseError) else f"Unexpected {type(error).__name__}; inspect locally"
         print(f"MirkLurk release FAILED: {message}. No automatic rollback. If activation began, follow "

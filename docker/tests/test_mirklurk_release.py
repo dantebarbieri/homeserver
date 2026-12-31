@@ -22,6 +22,7 @@ SPEC.loader.exec_module(release)
 REAL_RUN = release.run
 REAL_SUBPROCESS_RUN = subprocess.run
 REAL_HEADROOM = release.headroom
+REAL_LOCKED = release.locked
 IMAGE = "sha256:" + "a" * 64
 PREVIOUS = "sha256:" + "b" * 64
 SOURCE = "c" * 40
@@ -439,6 +440,27 @@ class MirklurkReleaseTests(unittest.TestCase):
                         fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
             with lock.open("r") as second:
                 fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_backup_check_only_needs_the_lock_to_confirm_a_failure(self):
+        import fcntl
+        lock = self.root / "compose.lock"
+        lock.touch()
+        failure = release.ReleaseError("read-only marker remains")
+        argv = patch.object(release.sys, "argv", ["mirklurk-release.py", "check-backups"])
+        busy = patch.object(release, "locked", lambda: REAL_LOCKED(wait=0))
+        with argv, busy, patch.object(release, "LOCK", lock), lock.open("r") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with patch.object(release, "check_backups") as check:
+                self.assertEqual(release.main(), 0)
+                check.assert_called_once_with()
+            with patch.object(release, "check_backups", side_effect=failure):
+                self.assertEqual(release.main(), 1)
+            fcntl.flock(holder, fcntl.LOCK_UN)
+            with patch.object(release, "check_backups", side_effect=[failure, None]):
+                self.assertEqual(release.main(), 0)
+            with patch.object(release, "check_backups", side_effect=failure) as check:
+                self.assertEqual(release.main(), 1)
+                self.assertEqual(check.call_count, 2)
 
     def test_subprocess_failure_does_not_echo_secrets(self):
         with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
