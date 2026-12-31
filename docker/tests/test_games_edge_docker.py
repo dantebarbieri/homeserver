@@ -303,10 +303,13 @@ class ChainTest(unittest.TestCase):
         docker("restart", "nginxproxymanager")
         for _ in range(60):
             try:
-                self.ask("/skyjo/")
+                self.ask("/skyjo/api/rooms")
+                docker("exec", "nginxproxymanager", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:81/api/")
                 break
             except AssertionError:
                 time.sleep(1)
+        else:
+            self.fail(docker("logs", "--tail", "20", "nginxproxymanager"))
         self.assertIn("log format: installed", self.script("--check"))
         self.script("--rollback")
         self.assertEqual(self.configs(), self.before)
