@@ -61,8 +61,13 @@ class ChainTest(unittest.TestCase):
         (temp / ".env").touch()
         env = {**os.environ, "TRAVEL_PLANNER_PATH": str(temp), "RECIPE_APP_PATH": str(temp),
                "ACCOUNTS_DB_PASSWORD": "unused", "SKYJO_DB_PASSWORD": "unused"}
-        subprocess.run(["docker", "compose", "-p", PROJECT, "--env-file", DOCKER / "sample.env", "-f",
-                        DOCKER / "compose.websites.yml", "up", "-d", "--no-deps", "--wait", "games-edge"], env=env, check=True)
+        compose = (DOCKER / "compose.websites.yml").read_text()
+        # The main index defines these; the category file alone is not valid without them.
+        secrets = set(re.findall(r"^      - (MIRKLURK_\w+)$", compose, re.M))
+        (temp / "secrets.yml").write_text(json.dumps({"secrets": {name: {"file": str(temp / ".env")} for name in secrets}}))
+        subprocess.run(["docker", "compose", "-p", PROJECT, "--env-file", DOCKER / "sample.env",
+                        "-f", DOCKER / "compose.websites.yml", "-f", temp / "secrets.yml",
+                        "up", "-d", "--no-deps", "--wait", "games-edge"], env=env, check=True)
         docker("network", "create", "--subnet", "203.0.113.0/24", f"{PROJECT}-internet")
         docker("network", "create", f"{PROJECT}-backend")
         (temp / "echo.py").write_text(ECHO)
@@ -77,7 +82,6 @@ class ChainTest(unittest.TestCase):
         docker("network", "connect", "--ip", "10.253.240.123", "--alias", "accounts",
                f"{PROJECT}_accounts_proxy", f"{PROJECT}-echo")
         pins = dict(re.findall(r"^(\w+)_REF=(\w+)", (DOCKER / "games.lock.env").read_text(), re.M))
-        compose = (DOCKER / "compose.websites.yml").read_text()
         for game, repo in REPOS.items():
             url = f"https://raw.githubusercontent.com/dantebarbieri/{repo}/{pins[game.upper()]}/docker/nginx.conf"
             with urllib.request.urlopen(url, timeout=30) as response:
