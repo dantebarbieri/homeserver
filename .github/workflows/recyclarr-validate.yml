@@ -48,6 +48,22 @@ jobs:
             }
           }
 
+      - name: Exercise the AI and frame-rate matchers with the .NET regex engine
+        shell: pwsh
+        run: |
+          $cases = Get-Content recyclarr-configs/tests/video-processing-cases.json -Raw | ConvertFrom-Json
+          foreach ($pair in @(@("ai", "ai-upscale"), @("hfr", "high-frame-rate"))) {
+            $format = Get-Content "recyclarr-configs/custom-formats/$($pair[1]).json" -Raw | ConvertFrom-Json
+            foreach ($case in $cases) {
+              $matches = @($format.specifications | ForEach-Object {
+                [regex]::IsMatch($case.title, $_.fields.value)
+              })
+              if (($matches -contains $true) -ne $case.($pair[0])) {
+                throw "Unexpected $($pair[1]) match: $($case.title)"
+              }
+            }
+          }
+
       - name: Load configuration and local custom formats with Recyclarr
         run: |
           config_dir="$(mktemp -d)"

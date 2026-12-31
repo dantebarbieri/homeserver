@@ -8,12 +8,15 @@ import zipfile
 
 from jsonschema import Draft7Validator
 from referencing import Registry, Resource
+import regex
 import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 GATE_ID = "homeserver-english-anime-audio"
+AI_ID = "homeserver-ai-upscale"
+HFR_ID = "homeserver-high-frame-rate"
 SERVICES = ("sonarr", "radarr")
 RESOLUTIONS = (480, 576, 720, 1080, 2160)
 
@@ -32,6 +35,11 @@ def load_yaml(path):
 def download_archive(url):
     with urlopen(url, timeout=120) as response:
         return zipfile.ZipFile(io.BytesIO(response.read()))
+
+
+def matches_title(pattern, title):
+    # Unlike re, regex supports .NET-style variable-length lookbehind.
+    return regex.search(pattern, title) is not None
 
 
 def matches_english_audio(title, custom_format):
@@ -61,7 +69,9 @@ class ConfigurationTests(unittest.TestCase):
                         resource = json.loads(archive.read(name))
                         cls.guide[service][resource["trash_id"]] = resource
         for service in SERVICES:
-            cls.guide[service][GATE_ID] = cls.custom_format
+            for path in (ROOT / "custom-formats").glob("*.json"):
+                resource = json.loads(path.read_text())
+                cls.guide[service][resource["trash_id"]] = resource
             directory = ROOT / "includes" / service
             cls.profiles[service] = load_yaml(directory / "quality-profiles.yml")["quality_profiles"]
             cls.assignments[service] = load_yaml(directory / "custom-formats.yml")["custom_formats"]
@@ -117,8 +127,8 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(provider["type"], "custom-formats")
             self.assertNotIn("replace_default", provider)
             self.assertEqual(
-                list((ROOT / provider["path"]).glob("*.json")),
-                [ROOT / "custom-formats" / "english-anime-audio.json"],
+                {path.name for path in (ROOT / provider["path"]).glob("*.json")},
+                {"english-anime-audio.json", "ai-upscale.json", "high-frame-rate.json"},
             )
         resolved = {}
         for service, instances in self.main.items():
@@ -230,7 +240,7 @@ class ConfigurationTests(unittest.TestCase):
                     maximum = scores[GATE_ID] + positives
                     self.assertEqual(profile["upgrade"]["until_score"], 40000)
                     self.assertLess(maximum, profile["upgrade"]["until_score"], "Dub marker must not end upgrades")
-                    unwanted = rejected | ({"3D", "Upscaled"} if service == "radarr" else set())
+                    unwanted = rejected | ({"3D", "Upscaled", "AI Upscale"} if service == "radarr" else set())
                     for name in unwanted:
                         self.assertEqual(named[name], -100000)
                         self.assertLess(maximum + named[name], profile["min_format_score"])
@@ -263,6 +273,27 @@ class ConfigurationTests(unittest.TestCase):
                 self.assertEqual(
                     matches_english_audio(case["title"], self.custom_format), case["matches"]
                 )
+
+    def test_ai_upscales_are_rejected_and_high_frame_rate_is_neutral(self):
+        for profile in self.profiles["radarr"]:
+            with self.subTest(profile=profile["name"]):
+                scores = self.scores("radarr", profile)
+                positives = sum(max(0, score) for score in scores.values())
+                self.assertLess(positives + scores[AI_ID], profile.get("min_format_score", 0))
+                self.assertEqual(scores[HFR_ID], 0)
+
+    def test_ai_and_high_frame_rate_matching(self):
+        cases = json.loads((ROOT / "tests" / "video-processing-cases.json").read_text())
+        for key, trash_id in (("ai", AI_ID), ("hfr", HFR_ID)):
+            for case in cases:
+                with self.subTest(title=case["title"], format=key):
+                    self.assertEqual(
+                        any(
+                            matches_title(spec["fields"]["value"], case["title"])
+                            for spec in self.guide["radarr"][trash_id]["specifications"]
+                        ),
+                        case[key],
+                    )
 
 
 if __name__ == "__main__":
