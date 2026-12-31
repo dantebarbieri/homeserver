@@ -119,13 +119,18 @@ class BrowserTest(EdgeCase):
                 page = self.person()
                 page.goto(self.url("games"))
                 self.assertEqual(page.url, self.url("accounts"))
-                page.goto(self.url(host))
+                if host != "accounts":  # Already there. Leaving now could stop its worker's installation for good.
+                    page.goto(self.url(host))
                 if host in WORKERS:
-                    page.evaluate("""async () => {
-                        await navigator.serviceWorker.ready;
-                        if (!navigator.serviceWorker.controller)
-                          await new Promise(r => navigator.serviceWorker.addEventListener("controllerchange", r));
-                    }""")
+                    # Not by events or worker.state, which WebKit can miss.
+                    for _ in range(40):
+                        if page.evaluate("!!navigator.serviceWorker.controller"):
+                            break
+                        page.wait_for_timeout(250)
+                        if page.evaluate("navigator.serviceWorker.getRegistration().then(r => !!r?.active)"):
+                            page.goto(self.url(host))
+                    else:
+                        self.fail(f"{host}: the old worker did not start")
                 page.goto("about:blank")
                 pages.append(page)
         finally:
