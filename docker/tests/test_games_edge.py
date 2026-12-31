@@ -188,6 +188,7 @@ class LogTest(EdgeCase):
             ("games", "/skyjo?token=SECRET"), ("games", "/nowhere?token=SECRET"), ("games", "/rage/api/x?token=SECRET"),
             ("skyjo", "/api/rooms/A/ws?token=SECRET"), ("accounts", "/?token=SECRET"), ("unknown", "/?token=SECRET"),
             ("games", "/skyjo/shared/SECRET"), ("games", "/skyjo/api/shared/SECRET?x=1"), ("games", "/rage/shared/SECRET"),
+            ("games", "/pandemic/party/SECRET"), ("games", "/flip7/api/party/SECRET"), ("pandemic", "/party/SECRET?x=1"),
             ("skyjo", "/shared/SECRET?x=1"), ("skyjo", "/shared/SECRET/shared/SECRET"),
         ]:
             conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -207,7 +208,8 @@ class LogTest(EdgeCase):
         access = [line for line in lines if line.get("logger", "").startswith("http.log.access")]
         self.assertGreaterEqual(len(access), 12)
         paths = [line["request"]["uri"] for line in access]
-        for path in ["/pandemic/api/rooms/A/ws", "/skyjo/shared/", "/skyjo/api/shared/", "/rage/shared/", "/shared/"]:
+        for path in ["/pandemic/api/rooms/A/ws", "/skyjo/shared/", "/skyjo/api/shared/", "/rage/shared/", "/shared/",
+                     "/pandemic/party/", "/flip7/api/party/", "/party/"]:
             self.assertIn(path, paths)
         self.assertEqual({line["request"]["client_ip"] for line in access}, {CLIENT})
         self.assertTrue([line for line in lines if line["level"] == "error"], log)

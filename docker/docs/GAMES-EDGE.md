@@ -45,8 +45,9 @@ which only NPM and Accounts share.
 ## Logs
 
 Seat tokens and sign-in codes travel in query strings, and a shared replay's
-link (`/<game>/shared/<token>`) has its token in the path. Neither NPM nor Caddy
-logs any of them; anything after `/shared/` is cut off. A recovery link's token
+or party's link (`/<game>/shared/<token>`, `/<game>/party/<token>`) has its token
+in the path. Neither NPM nor Caddy logs any of them; anything after `/shared/`
+or `/party/` is cut off. A recovery link's token
 is after `#`, which browsers never send.
 
 - **NPM** writes `/data/logs/games-origin_access.log` for all eleven hosts. The
@@ -62,7 +63,7 @@ What NPM does not log, and the attack map therefore cannot show:
 - `/<game>/api/` and the old hosts' `/api/`. An expired seat answers 401 or 403,
   which would look like an attack. Skyjo and Sorry used to log these.
 - Attacks visible only in a query string, such as `/?x=${jndi:...}`, or only
-  after `/shared/`.
+  after `/shared/` or `/party/`.
 - Requests while Caddy itself is down. Visitors get the error page after 5
   seconds.
 

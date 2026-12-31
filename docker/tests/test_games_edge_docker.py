@@ -264,8 +264,8 @@ class ChainTest(unittest.TestCase):
         self.assertEqual([line.split('"')[1] for line in lines], ["/api/x", "/nope/api/x", "/accounts/oauth/callback/x", "/"])
         self.assertTrue(all(line.endswith('"-"') for line in lines), lines)
         lines = self.logged(["https://games.danteb.com/skyjo/shared/SECRET?a=1", "-e", "https://skyjo.danteb.com/shared/SECRET"],
-                            ["https://skyjo.danteb.com/shared/SECRET"], ["https://five-crowns.danteb.com/shared/SECRET"])
-        self.assertEqual([line.split('"')[1] for line in lines], ["/skyjo/shared/", "/shared/", "/shared/"])
+                            ["https://skyjo.danteb.com/shared/SECRET"], ["https://five-crowns.danteb.com/shared/SECRET"], ["https://games.danteb.com/pandemic/party/SECRET"])
+        self.assertEqual([line.split('"')[1] for line in lines], ["/skyjo/shared/", "/shared/", "/shared/", "/pandemic/party/"])
         self.assertTrue(lines[0].endswith('"https://skyjo.danteb.com/shared/"'), lines)
         # From the home network NPM believes X-Real-IP; the log must not.
         network = f'(index .NetworkSettings.Networks "{PROJECT}-backend").IPAddress'
@@ -279,7 +279,8 @@ class ChainTest(unittest.TestCase):
         for scheme in ["http", "https"]:
             for name in ["games", *REPOS, "accounts", "field-tactics", "five-crowns"]:
                 for path in ["/", "/api/rooms/A/ws", "/pandemic/api/rooms/A/ws", "/accounts/x", "/.env",
-                             "/shared/SECRET", "/skyjo/shared/SECRET", "/skyjo/api/shared/SECRET"]:
+                             "/shared/SECRET", "/skyjo/shared/SECRET", "/skyjo/api/shared/SECRET",
+                             "/party/SECRET", "/pandemic/party/SECRET"]:
                     url = f"{scheme}://{name}.danteb.com{path}?token=SECRET"
                     self.curl(url, "-o", "/dev/null", "-e", url)
         docker("stop", f"{PROJECT}-rage")
