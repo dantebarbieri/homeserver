@@ -89,9 +89,17 @@ NPM redirects, straight to the new path.
   browser to clear its cache for the site.
 - Each old service worker URL (`/service-worker.js` on Pandemic and Stratego,
   `/sw.js` elsewhere; Sorry never had one) serves
-  [`retired-worker.js`](../games-edge/retired-worker.js). It deletes the old
-  caches, unregisters itself and reloads open pages, which then follow the
-  redirect. Keep it for as long as the old addresses exist.
+  [`retired-worker.js`](../games-edge/retired-worker.js). It unregisters itself,
+  sends each open page to its new address once, and deletes the old caches.
+  Keep it for as long as the old addresses exist. It must never reload a page at
+  its old address: the browser may show a stored copy, which registers the
+  worker again, and so on for ever. Its list of addresses must match the
+  Caddyfile's.
+- Skyjo's and Sorry's old pages came without `Cache-Control`. A browser may
+  reuse such a page, without asking, for a tenth of the age it had when stored.
+  Until then Sorry can need a second visit, and Skyjo's home page can stay on
+  the old copy in Safari. Sorry's redirect therefore clears the browser's cache.
+  Don't add that to the others: with a worker, WebKit can hang.
 
 ## Changing it
 

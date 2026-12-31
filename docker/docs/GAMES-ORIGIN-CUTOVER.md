@@ -46,7 +46,13 @@ and friends are kept.
    ```
 
    If a commit changes afterwards, pull and build again.
-4. Tell players when it happens, and that they need to finish online games.
+4. Optional, but the only full cure for stored copies of Skyjo and Sorry, whose
+   pages have no `Cache-Control` ([why](GAMES-EDGE.md#old-addresses)). In NPM,
+   add `expires -1;` to the Advanced field of `skyjo.danteb.com` and
+   `sorry.danteb.com`. Then `curl -sI` must show `Cache-Control: no-cache` on
+   both. Do it ahead of the switch by at least a tenth of the page's age, going
+   by its `Last-Modified`. The switch replaces the field.
+5. Tell players when it happens, and that they need to finish online games.
 
 ## The switch
 

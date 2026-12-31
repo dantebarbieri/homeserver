@@ -115,7 +115,7 @@ class EdgeCase(unittest.TestCase):
         changes = [
             (r"\bbind 10\.253\.240\.124\b", "bind 127.0.0.1 ::1"),
             (r"\btrusted_proxies static 10\.253\.240\.122\b", "trusted_proxies static 127.0.0.1"),
-            (r"root \* /etc/caddy\b", f"root * {EDGE}"),
+            (r"root \* /etc/caddy\b", f"root * {cls.dir}"),
             (r"(?m)^(http://.*):8080 \{", rf"\1:{cls.port} {{"),
             (r"\baccounts:8080\b", f"127.0.0.1:{cls.apps['accounts'].server_port}"),
             *((rf"\b{g}:80\b", f"127.0.0.1:{cls.apps[g].server_port}") for g in GAMES),
@@ -127,6 +127,10 @@ class EdgeCase(unittest.TestCase):
             config, count = re.subn(pattern, replacement, config)
             assert count, f"the Caddyfile no longer contains {pattern}"
         (cls.dir / "Caddyfile").write_text(config)
+        worker = (EDGE / "retired-worker.js").read_text()
+        if cls.public:
+            worker = worker.replace("https://games.danteb.com", cls.public.format(port=cls.port)).replace(".danteb.com", ".localhost")
+        (cls.dir / "retired-worker.js").write_text(worker)
         cls.log = cls.dir / "log"
         cls.start_caddy()
 

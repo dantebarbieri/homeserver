@@ -140,10 +140,14 @@ http://skyjo.danteb.com:8080 {
 	}
 }
 
-# Sorry never had a service worker.
+# Sorry never had a service worker. Its old page came without Cache-Control, so
+# browsers may show their stored copy without asking. That copy's own requests
+# get this, and the next visit moves. Not for other hosts: with a worker, WebKit
+# then hangs.
 http://sorry.danteb.com:8080 {
 	import edge
 	header Cache-Control no-store
+	header Clear-Site-Data "\"cache\""
 	redir https://games.danteb.com/sorry{uri} 301
 }
 

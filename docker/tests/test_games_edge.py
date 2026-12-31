@@ -168,8 +168,14 @@ class RoutingTest(EdgeCase):
         for path in ["/", "/accounts/login?from=accounts"]:
             self.assertIsNone(self.echo(path)[1].headers["Clear-Site-Data"])
 
+    def test_only_sorry_clears_the_cache(self):
+        for host in WORKERS:
+            self.assertIsNone(self.send("/", f"{host}.danteb.com").headers["Clear-Site-Data"], host)
+        self.assertEqual(self.send("/", "sorry.danteb.com").headers["Clear-Site-Data"], '"cache"')
+
     def test_old_workers_are_replaced(self):
         worker = (EDGE / "retired-worker.js").read_bytes()
+        self.assertEqual(dict(re.findall(r'"(\w+)\.danteb\.com": "/(\w+)"', worker.decode())), {name: name for name in WORKERS})
         stale = [("If-None-Match", '"old"'), ("If-Modified-Since", "Thu, 31 Dec 2099 00:00:00 GMT"), ("Range", "bytes=0-9")]
         for name, path in WORKERS.items():
             response = self.send(path, f"{name}.danteb.com", headers=stale)
@@ -233,6 +239,13 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual(len(addresses), len(set(addresses)))
         self.assertEqual(len(addresses), len(GAMES) + 1)
         self.assertNotIn("accounts.danteb.com", web)
+
+    def test_a_cpu_limit_does_not_leave_one_thread(self):
+        web = (DOCKER / "compose.websites.yml").read_text()
+        for game in GAMES:
+            service = re.search(rf"\n  {game}_server:\n(.*?)(?=\n  [\w-]+:\n)", web, re.S)[1]
+            if "\n    cpus:" in service:
+                self.assertIn('TOKIO_WORKER_THREADS: "8"', service, game)
 
     def test_registry(self):
         games = json.loads((DOCKER / "accounts/games.json").read_text())

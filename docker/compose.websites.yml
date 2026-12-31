@@ -540,6 +540,10 @@ services:
     environment:
       <<: *game-accounts-env
       PANDEMIC_PORT: "8080"
+      # The CPU limit would leave one worker thread. A save blocks its thread while
+      # the accounts client, on the same database, may need it to finish a write:
+      # both then wait out SQLite's 5 s timeout ("database is locked").
+      TOKIO_WORKER_THREADS: "8"
       PANDEMIC_CORS_ORIGIN: ""
       STATE_DIR: /data
       ACCOUNTS_GAME_ID: pandemic
@@ -602,6 +606,10 @@ services:
     environment:
       <<: *game-accounts-env
       FIELD_TACTICS_PORT: "8080"
+      # The CPU limit would leave one worker thread. A save blocks its thread while
+      # the accounts client, on the same database, may need it to finish a write:
+      # both then wait out SQLite's 5 s timeout ("database is locked").
+      TOKIO_WORKER_THREADS: "8"
       FIELD_TACTICS_CORS_ORIGIN: ""
       STATE_DIR: /var/lib/field-tactics
       ACCOUNTS_GAME_ID: stratego
