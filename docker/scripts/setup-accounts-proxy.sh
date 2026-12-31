@@ -11,7 +11,7 @@ domain=accounts.danteb.com
 
 if [ "${ACCOUNTS_PROXY_INNER:-}" != 1 ]; then
   if [ "$mode" = --apply ]; then
-    docker exec nginxproxymanager curl --max-time 5 -fsS -o /dev/null http://accounts:8080/v1/ready ||
+    docker exec nginxproxymanager curl --max-time 5 -fsS -o /dev/null http://accounts:8080/accounts/v1/ready ||
       die "NPM cannot reach accounts:8080 (is it on compose_accounts_proxy?)"
   fi
   docker exec -i -e ACCOUNTS_PROXY_INNER=1 bmc-ip-monitor sh -s -- "$@" < "$0"

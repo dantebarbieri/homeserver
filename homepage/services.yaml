@@ -741,7 +741,7 @@
         icon: mdi-gamepad-variant
         href: https://games.danteb.com
         description: All the web games, accounts and play history
-        siteMonitor: https://accounts.danteb.com/v1/ready
+        siteMonitor: https://games.danteb.com/accounts/v1/ready
         server: my-docker
         container: accounts
         widget:
@@ -749,9 +749,9 @@
           url: http://homepage-inventory:8080/containers/accounts
     - Pandemic:
         icon: mdi-earth
-        href: https://pandemic.danteb.com
+        href: https://games.danteb.com/pandemic/
         description: Cooperative Board Game
-        siteMonitor: https://pandemic.danteb.com
+        siteMonitor: https://games.danteb.com/pandemic/
         server: my-docker
         container: pandemic
         widget:
@@ -759,9 +759,9 @@
           url: http://homepage-inventory:8080/containers/pandemic
     - Skyjo:
         icon: mdi-cards-playing
-        href: https://skyjo.danteb.com
+        href: https://games.danteb.com/skyjo/
         description: Card Game
-        siteMonitor: https://skyjo.danteb.com
+        siteMonitor: https://games.danteb.com/skyjo/
         server: my-docker
         container: skyjo
         widget:
@@ -769,9 +769,9 @@
           url: http://homepage-inventory:8080/containers/skyjo
     - Stratego:
         icon: mdi-chess-rook
-        href: https://stratego.danteb.com
+        href: https://games.danteb.com/stratego/
         description: DS Field Tactics and Classic Stratego
-        siteMonitor: https://stratego.danteb.com
+        siteMonitor: https://games.danteb.com/stratego/
         server: my-docker
         container: stratego
         widget:
@@ -779,9 +779,9 @@
           url: http://homepage-inventory:8080/containers/stratego
     - Sorry:
         icon: mdi-checkerboard
-        href: https://sorry.danteb.com
+        href: https://games.danteb.com/sorry/
         description: Board Game
-        siteMonitor: https://sorry.danteb.com
+        siteMonitor: https://games.danteb.com/sorry/
         server: my-docker
         container: sorry
         widget:
@@ -789,9 +789,9 @@
           url: http://homepage-inventory:8080/containers/sorry
     - Five Crowns:
         icon: mdi-crown
-        href: https://fivecrowns.danteb.com
+        href: https://games.danteb.com/fivecrowns/
         description: Rummy Card Game, with Aunt Janet's Rules
-        siteMonitor: https://fivecrowns.danteb.com
+        siteMonitor: https://games.danteb.com/fivecrowns/
         server: my-docker
         container: fivecrowns
         widget:
@@ -799,9 +799,9 @@
           url: http://homepage-inventory:8080/containers/fivecrowns
     - Flip 7:
         icon: mdi-numeric-7-box-multiple
-        href: https://flip7.danteb.com
+        href: https://games.danteb.com/flip7/
         description: Press-Your-Luck Card Game
-        siteMonitor: https://flip7.danteb.com
+        siteMonitor: https://games.danteb.com/flip7/
         server: my-docker
         container: flip7
         widget:
@@ -809,9 +809,9 @@
           url: http://homepage-inventory:8080/containers/flip7
     - Rage:
         icon: mdi-weather-lightning
-        href: https://rage.danteb.com
+        href: https://games.danteb.com/rage/
         description: Trick-Taking Card Game
-        siteMonitor: https://rage.danteb.com
+        siteMonitor: https://games.danteb.com/rage/
         server: my-docker
         container: rage
         widget:

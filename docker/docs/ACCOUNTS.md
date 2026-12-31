@@ -1,4 +1,4 @@
-# Shared game accounts (`accounts.danteb.com`)
+# Shared game accounts (`games.danteb.com/accounts/`)
 
 [`game-accounts`](https://github.com/dantebarbieri/game-accounts) runs the
 shared sign-in, profiles, friends, matchmaking and ratings for the web games.
@@ -12,8 +12,9 @@ setting and admin command.
 | Game registry | [`docker/accounts/games.json`](../accounts/games.json) |
 | Secrets | `${DATA}/accounts/secrets/` (created by `scripts/accounts-secrets.sh`) |
 
-Only NPM joins `accounts_proxy` (fixed `10.253.240.122`, the single
-`ACCOUNTS_TRUSTED_PROXIES` entry). Game backends join `accounts_games`,
+Only NPM (`10.253.240.122`) and `games-edge` (`10.253.240.124`) join
+`accounts_proxy`; they are the two `ACCOUNTS_TRUSTED_PROXIES`. Browsers arrive
+through both ([GAMES-EDGE.md](GAMES-EDGE.md)). Game backends join `accounts_games`,
 which is `internal: true`; the internal API binds only to that address, so it
 is unreachable from NPM or the internet. Accounts has its own owner/passkey
 checks, so the NPM host has no Authelia.
@@ -23,11 +24,10 @@ Accounts are enabled for every web game. Skyjo needed extra steps; see
 
 ## Games portal
 
-`https://accounts.danteb.com/` is the games portal: a tile for every game in
-`games.json`, games in progress and recent history. `games.danteb.com` is the
-address to give people; it is an NPM 301 redirect here, created by
-`scripts/setup-games-portal-redirect.sh --check|--apply`. It is not a second
-proxy host because the session cookie and passkeys belong to the accounts host.
+`https://games.danteb.com/` is the games portal: a tile for every game in
+`games.json`, games in progress and recent history. The games are at
+`/<game>/` on the same host, and `accounts.danteb.com` redirects here. The move
+from separate addresses is in [GAMES-ORIGIN-CUTOVER.md](GAMES-ORIGIN-CUTOVER.md).
 
 ## Secrets
 
@@ -52,9 +52,9 @@ the apps with these callback URLs:
 
 | Provider | Callback |
 |---|---|
-| Discord | `https://accounts.danteb.com/oauth/callback/discord` |
-| GitHub | `https://accounts.danteb.com/oauth/callback/github` |
-| Google | `https://accounts.danteb.com/oauth/callback/google` |
+| Discord | `https://games.danteb.com/accounts/oauth/callback/discord` |
+| GitHub | `https://games.danteb.com/accounts/oauth/callback/github` |
+| Google | `https://games.danteb.com/accounts/oauth/callback/google` |
 
 Then on Calcifer (prompts for the client ID and secret; nothing is echoed):
 
@@ -76,11 +76,12 @@ Done once, under the compose lock:
 z /srv/homeserver/docker
 bash scripts/accounts-secrets.sh init
 docker compose build accounts
-docker compose up -d accounts_postgres accounts
-docker network connect --ip 10.253.240.122 compose_accounts_proxy nginxproxymanager  # until NPM is next recreated
-sh scripts/setup-accounts-proxy.sh --check && sh scripts/setup-accounts-proxy.sh --apply
+docker compose up -d accounts_postgres accounts games-edge
 bash scripts/deploy-games.sh            # docs/GAMES-DEPLOY.md
 ```
+
+The NPM host for `games.danteb.com` forwards to `games-edge:8080`; its settings
+are in `scripts/setup-games-origin-proxy.sh`.
 
 Then load each game's bots and calibration:
 
@@ -121,8 +122,8 @@ runbook for redoing it, e.g. after a restore. Gated on the Skyjo restore test
    Done on 2026-12-10 (1 user imported). Re-running is idempotent.
 
 3. In `compose.websites.yml`, uncomment the accounts block in `skyjo_server`;
-   in `games.lock.env` set `SKYJO_ACCOUNTS=1` (bakes
-   `VITE_ACCOUNTS_URL=https://accounts.danteb.com` into the frontend). Commit,
+   in `games.lock.env` set `SKYJO_ACCOUNTS=1` (builds
+   the frontend with `VITE_ACCOUNTS=1`). Commit,
    pull, then `docker compose up -d --no-deps skyjo_server` and
    `bash scripts/deploy-games.sh skyjo`.
 4. Run Skyjo's legacy sync once now (`bash scripts/skyjo-legacy-sync.sh`; it
@@ -135,7 +136,7 @@ runbook for redoing it, e.g. after a restore. Gated on the Skyjo restore test
 ## Checks
 
 ```sh
-curl -fsS https://accounts.danteb.com/v1/ready
+curl -fsS https://games.danteb.com/accounts/v1/ready
 docker exec accounts accounts-admin sync-games   # re-reads games.json
 ```
 
@@ -143,7 +144,7 @@ docker exec accounts accounts-admin sync-games   # re-reads games.json
 
 Since game-accounts `b476350` (migration `0004_history`, additive), Accounts
 keeps a private per-account activity feed and an automatic game history for
-saved accounts at `https://accounts.danteb.com/history`. Games report through
+saved accounts at `https://games.danteb.com/accounts/history`. Games report through
 `PUT /internal/v1/history/{local_ref}` (game-accounts crate 0.2.0) and serve
 participant-only replays at `<game>/replay/<local_ref>`. The contract, rollout
 and open follow-ups (tracked as `follow-up` issues in each repository) are in

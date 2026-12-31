@@ -22,7 +22,7 @@ services:
       proxy:
       npm-internal:
       wake-web:
-      # Fixed: accounts trusts X-Forwarded-For only from this address.
+      # Fixed: games-edge and accounts trust X-Forwarded-For from this address.
       accounts_proxy:
         ipv4_address: 10.253.240.122
     volumes:
@@ -35,7 +35,8 @@ services:
       # individual bind-mounted file fails ("Device or resource busy") and, with
       # `set -e`, aborts startup so nginx never comes up. Thin include stubs seeded
       # into the data volume at /data/nginx/custom/{http.conf,server_proxy.conf}
-      # `include` the real files from here instead.
+      # `include` the real files from here instead. The exception is http_top.conf,
+      # a copy of nginx/games-log.conf (docs/GAMES-EDGE.md).
       - ./nginx:/data/custom:ro
       - ./nginx/404.html:/data/nginx/default_www/404.html
       - ./nginx/502.html:/data/nginx/default_www/502.html
@@ -118,7 +119,7 @@ networks:
         - subnet: fd2b:92df:1a5b:22::/64
   npm-internal:
   proxy:
-  # NPM ↔ accounts (compose.websites.yml declares it identically).
+  # NPM and games-edge ↔ accounts (compose.websites.yml declares it identically).
   accounts_proxy:
     ipam:
       config:

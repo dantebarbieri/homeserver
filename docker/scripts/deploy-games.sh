@@ -2,8 +2,8 @@
 # deploy-games.sh: gated builds and promotions for the web games
 # (Pandemic, Stratego, Sorry, Skyjo, Five Crowns, Flip 7, Rage). docs/GAMES-DEPLOY.md.
 #
-#   scripts/deploy-games.sh [--nightly] [game...]     games: pandemic stratego sorry skyjo
-#                                                        fivecrowns flip7 rage
+#   scripts/deploy-games.sh [--nightly|--build-only] [game...]
+#                                    games: pandemic stratego sorry skyjo fivecrowns flip7 rage
 #
 # For each game it builds the commit pinned in games.lock.env as :candidate
 # images. If they differ from :live it runs the design §13.1 sequence:
@@ -16,7 +16,8 @@
 #
 # Holds /run/lock/homeserver-compose.lock unless HOMESERVER_COMPOSE_LOCK_HELD=1
 # (the nightly docker-compose-update unit already holds it). Exits 1 if any
-# game failed; with --nightly the remaining games still run.
+# game failed; with --nightly the remaining games still run. --build-only builds
+# the :candidate images and changes nothing that is running.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -27,11 +28,13 @@ HEALTH_TIMEOUT=${HEALTH_TIMEOUT:-180}
 ALL_GAMES=(pandemic stratego sorry skyjo fivecrowns flip7 rage)
 
 nightly=no
+build_only=no
 games=()
 for arg in "$@"; do
     case "$arg" in
         --nightly) nightly=yes ;;
-        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+        --build-only) build_only=yes ;;
+        -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
         pandemic|stratego|sorry|skyjo|fivecrowns|flip7|rage) games+=("$arg") ;;
         *) echo "unknown argument: $arg" >&2; exit 64 ;;
     esac
@@ -118,15 +121,15 @@ build_candidates() {
             docker build --pull -q "${LABELS[@]}" -f docker/frontend.Dockerfile -t "$FRONT_IMG:candidate" "$URL" >/dev/null || return 1 ;;
         flip7)
             docker build --pull -q "${LABELS[@]}" -f docker/backend.Dockerfile -t "$BACK_IMG:candidate" "$URL" >/dev/null || return 1
-            docker build --pull -q "${LABELS[@]}" --build-arg VITE_ACCOUNTS_URL=https://accounts.danteb.com \
-                --build-arg PUBLIC_URL=https://flip7.danteb.com \
+            docker build --pull -q "${LABELS[@]}" --build-arg VITE_ACCOUNTS_URL=https://games.danteb.com \
+                --build-arg PUBLIC_URL=https://games.danteb.com/flip7 \
                 -f docker/frontend.Dockerfile -t "$FRONT_IMG:candidate" "$URL" >/dev/null || return 1 ;;
         skyjo)
-            local accounts_url=""
-            [ "${SKYJO_ACCOUNTS:-0}" = 1 ] && accounts_url=https://accounts.danteb.com
+            local accounts=""
+            [ "${SKYJO_ACCOUNTS:-0}" = 1 ] && accounts=1
             # The root Dockerfile: unlike docker/backend.Dockerfile it ships
             # game-admin, skyjo-calibrate and the calibration files.
-            docker build --pull -q "${LABELS[@]}" --build-arg "VITE_ACCOUNTS_URL=$accounts_url" \
+            docker build --pull -q "${LABELS[@]}" --build-arg "VITE_ACCOUNTS=$accounts" \
                 -f Dockerfile -t "$BACK_IMG:candidate" "$URL" >/dev/null || return 1
             # FROMs the local server candidate, so no --pull; refresh nginx instead.
             docker pull -q nginx:alpine >/dev/null || return 1
@@ -279,6 +282,7 @@ retag() { # retag <from-tag> <to-tag> for both images
 deploy_game() {
     setup_game "$1"
     build_candidates || { warn "$GAME: candidate build failed; live images unchanged"; return 1; }
+    [ "$build_only" = no ] || return 0
 
     local cand_b cand_f live_b live_f
     cand_b=$(image_id "$BACK_IMG:candidate") cand_f=$(image_id "$FRONT_IMG:candidate")

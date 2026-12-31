@@ -3,18 +3,22 @@
 These are independent releases, not one cutover. An available DNS record or a
 valid wildcard certificate does not mean either game is deployed.
 
-| Public origin | Application | NPM route |
-|---|---|---|
-| `https://pandemic.danteb.com` | `dantebarbieri/pandemic-game` | Proxy to `pandemic` at `/` |
-| `https://stratego.danteb.com` | `dantebarbieri/field-tactics-game`: **DS Field Tactics** and **Classic Stratego** | Proxy to `stratego` at `/` |
-| `https://fivecrowns.danteb.com` | `dantebarbieri/five-crowns-game` (alias `five-crowns.danteb.com`) | Proxy to `fivecrowns` at `/` |
-| `https://flip7.danteb.com` | `dantebarbieri/flip7-game` | Proxy to `flip7` at `/` |
-| `https://rage.danteb.com` | `dantebarbieri/rage-game` | Proxy to `rage` at `/` |
-| `https://field-tactics.danteb.com` | Alias, not a second application or service worker | 301 to the Stratego HTTPS origin, preserving path and query |
+Every game is at `https://games.danteb.com/<game>/`. NPM passes the host to
+Caddy, which routes by path and redirects the old addresses
+([GAMES-EDGE.md](GAMES-EDGE.md)).
 
-Like Sorry and Skyjo, the frontend belongs on `proxy` and its own game
-network; only the frontend reaches the single room backend. Publish no host
-ports. These are public friend-room games without Authelia. Optional sign-in,
+| Path | Application | Old address |
+|---|---|---|
+| `/skyjo/` | `dantebarbieri/skyjo` | `skyjo.danteb.com` |
+| `/sorry/` | `dantebarbieri/sorry-game` | `sorry.danteb.com` |
+| `/pandemic/` | `dantebarbieri/pandemic-game` | `pandemic.danteb.com` |
+| `/stratego/` | `dantebarbieri/field-tactics-game`: **DS Field Tactics** and **Classic Stratego** | `stratego.danteb.com`, `field-tactics.danteb.com` |
+| `/fivecrowns/` | `dantebarbieri/five-crowns-game` | `fivecrowns.danteb.com`, `five-crowns.danteb.com` |
+| `/flip7/` | `dantebarbieri/flip7-game` | `flip7.danteb.com` |
+| `/rage/` | `dantebarbieri/rage-game` | `rage.danteb.com` |
+
+Each frontend belongs on `games_edge` and its own game network; only the
+frontend reaches the single room backend. Publish no host ports. These are public friend-room games without Authelia. Optional sign-in,
 matchmaking and ratings come from the shared accounts service
 ([ACCOUNTS.md](ACCOUNTS.md)); each backend joins `accounts_games` and keeps
 its rooms in a named state volume, so a gated deploy (quiesce, then restart)
@@ -22,12 +26,12 @@ does not lose them. An ordinary player disconnect must still allow
 reconnection to the retained seat.
 
 Both games require a pair of source-pinned images. The WebSocket query
-carries the seat credential, so NPM disables both access and error logging
-for `/api/`. It sets `no-store` there, not on static assets.
+carries the seat credential, so NPM and Caddy both leave
+queries out of their logs. Caddy sets `no-store` on `/api/`, not on static assets.
 
 Pandemic builds `docker/frontend.Dockerfile` and `docker/backend.Dockerfile`
 from the same full `pandemic-game` commit in `games.lock.env`
-([GAMES-DEPLOY.md](GAMES-DEPLOY.md)). NPM
+([GAMES-DEPLOY.md](GAMES-DEPLOY.md)). Caddy
 forwards to `pandemic:80`; its nginx resolves `backend:8080` **at startup**,
 so recreate the frontend after replacing the backend. The baked checks use
 IPv4 HTTP `/` and TCP 8080; also require the end-to-end `/api/health` to say
@@ -36,14 +40,13 @@ URLs, so frontend Docker log retention remains disabled to keep WebSocket
 seat tokens out of stored logs.
 
 Stratego builds `docker/frontend.Dockerfile` and `docker/backend.Dockerfile`
-from the same full `field-tactics-game` commit in `games.lock.env`. NPM forwards to
+from the same full `field-tactics-game` commit in `games.lock.env`. Caddy forwards to
 `stratego:80`; nginx resolves `backend:8080` per request on the isolated
 `stratego` bridge. The images check `/healthz` and `/api/health`, respectively;
 the distroless backend bundles `/busybox` for its HTTP health check.
 Its access-log format strips queries, but nginx errors can still include
 WebSocket URLs, so frontend Docker log retention is disabled here too.
-DS Field Tactics and Classic Stratego remain distinct game choices; the
-`field-tactics.danteb.com` alias redirects to the canonical Stratego origin.
+DS Field Tactics and Classic Stratego remain distinct game choices.
 
 Five Crowns, Flip 7 and Rage build both Dockerfiles from one pinned commit and
 listen on port 80. Seat credentials travel inside the socket, never in its
@@ -71,19 +74,15 @@ testing, check that neither a second player nor a spectator can see them.
    *through the frontend* before creating a public route. No wiki, database,
    whole-stack or NPM container restart is part of this operation. Do not
    inspect `.env`, expanded Compose or container environments.
-4. `sh scripts/setup-web-game-proxy.sh GAME FRONTEND_PORT --check` checks the
-   NPM host types, settings and the wildcard certificate in use by Sorry.
-   After the backend and frontend are ready, run with `--apply` under the lock.
-   It creates only absent routes, logs their NPM IDs and refuses conflicts.
-   WebSockets are enabled, NPM caching is off, and the frontend owns the root
-   service worker, manifest, HTML and asset cache policies. The existing NPM
-   monitor authenticates in place. No per-host DNS record or new certificate
-   is normally needed.
+4. Add the game to `games-edge/Caddyfile` and recreate `games-edge`
+   ([GAMES-EDGE.md](GAMES-EDGE.md)). No NPM host, DNS record or certificate is
+   needed. The frontend owns its service worker, manifest, HTML and asset cache
+   policies, all under `/<game>/`.
 
 ## Public acceptance and rollback
 
 Test from the public origin over verified HTTPS, not only a container address.
-Check the manifest JSON, icons, root scope and JavaScript service worker;
+Check the manifest JSON, icons, `/<game>/` scope and JavaScript service worker;
 confirm HTML, manifest and worker revalidate, fingerprinted assets keep their
 release's cache policy, and API responses and WS upgrades are not cached.
 Register the worker, reload, and check offline local play in a fresh browser
@@ -105,12 +104,11 @@ Verify the alias without following redirects:
 
 ```sh
 curl -sS -D - -o /dev/null 'https://field-tactics.danteb.com/online?code=PROBE'
-# 301, Location: https://stratego.danteb.com/online?code=PROBE
+# 301, Location: https://games.danteb.com/stratego/online?code=PROBE
 ```
 
-For a failed first launch, remove/disable **only** the NPM entries created for
-that game (check the recorded IDs and exact domains) and stop/remove only its
-containers. Revert that game's Compose addition with a new commit so the
+For a failed first launch, take the game out of the Caddyfile and stop/remove
+only its containers. Revert that game's Compose addition with a new commit so the
 nightly updater cannot bring it back. For an update, restore the previous
 paired source/image pins with a revert and recreate only that pair. Do not use
 `compose down`, delete unrelated networks, roll back the host checkout or

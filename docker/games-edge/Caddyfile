@@ -1,0 +1,198 @@
+# Routes https://games.danteb.com and retires the games' old addresses.
+# Nginx Proxy Manager terminates HTTPS and is the only client; see
+# docker/docs/GAMES-EDGE.md. Recreate the container after editing this file.
+{
+	admin off
+	persist_config off
+	auto_https off
+	# Event streams and game sockets never finish by themselves.
+	grace_period 5s
+
+	servers {
+		protocols h1
+		# NPM's fixed address on accounts_proxy. X-Forwarded-For from anyone else
+		# is ignored.
+		trusted_proxies static 10.253.240.122
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
+
+	# Some games put seat tokens in WebSocket URLs, and Referer and Location can
+	# repeat them. A shared replay's or party's link has its token in the path.
+	# This covers access and error logs alike.
+	log {
+		output stdout
+		format filter {
+			request>uri regexp "(?i)(/(?:shared|party)/)[^?]+|\?.*$" "$1"
+			request>headers delete
+			resp_headers delete
+		}
+	}
+}
+
+(edge) {
+	bind 10.253.240.124
+	log
+	handle_errors 502 503 504 {
+		header Cache-Control no-store
+		respond "This game is restarting. Try again in a minute." {err.status_code}
+	}
+}
+
+(forward) {
+	# Exactly one address, whatever chain arrived.
+	header_up X-Forwarded-For {client_ip}
+	header_up X-Real-IP {client_ip}
+	header_up -Forwarded
+}
+
+# import game <id> <upstream>
+(game) {
+	redir /{args[0]} /{args[0]}/{http.request.uri.prefixed_query} 308
+	handle_path /{args[0]}/* {
+		header /api/* >Cache-Control no-store
+		reverse_proxy {args[1]} {
+			import forward
+			# Accounts' session cookies are not for game servers.
+			header_up Cookie "(^|;)\s*__Host-acct_[^;]*" ""
+			header_up Cookie "^[;\s]+" ""
+			# Games answer as if they were at the root; put their prefix back.
+			header_down Set-Cookie "(?i)(;\s*path=)/(?:{args[0]}(?:/|$))?" "$1/{args[0]}/"
+			header_down Location "^(?:https?://games\.danteb\.com(?::\d+)?)?/(?:{args[0]}(?:/|$))?([^/]|$)" "/{args[0]}/$1"
+			# A game's worker may only control its own path.
+			header_down -Service-Worker-Allowed
+		}
+	}
+}
+
+# import retired <worker path>: replaces an old address's service worker.
+(retired) {
+	header Cache-Control no-store
+	handle {args[0]} {
+		# Never answer 304: the browser would keep the old worker.
+		request_header -If-None-Match
+		request_header -If-Modified-Since
+		request_header -Range
+		root * /etc/caddy
+		rewrite * /retired-worker.js
+		header Content-Type "text/javascript; charset=utf-8"
+		file_server
+	}
+}
+
+http://games.danteb.com:8080 {
+	import edge
+
+	@accounts path / /sw.js /manifest.webmanifest /accounts /accounts/*
+	handle @accounts {
+		# Browsers may have kept the permanent redirect this address used to be.
+		@returning {
+			path /
+			query from=accounts
+		}
+		header @returning Clear-Site-Data "\"cache\""
+		# No flush_interval: Caddy already streams text/event-stream, and setting
+		# it would keep streams open after the browser leaves.
+		reverse_proxy accounts:8080 {
+			import forward
+		}
+	}
+
+	import game skyjo skyjo:80
+	import game sorry sorry:80
+	import game pandemic pandemic:80
+	import game stratego stratego:80
+	import game fivecrowns fivecrowns:80
+	import game flip7 flip7:80
+	import game rage rage:80
+
+	handle {
+		respond "Not found" 404
+	}
+}
+
+# --- Old addresses. The redirects are 301 but no-store, so a rollback works. ---
+
+http://accounts.danteb.com:8080 {
+	import edge
+	import retired /sw.js
+	# games.danteb.com/ used to redirect here permanently. Sending browsers that
+	# cached that to the bare address would loop.
+	@home path /
+	handle @home {
+		@query expression `{query} != ""`
+		redir @query https://games.danteb.com/?from=accounts&{query} 301
+		redir https://games.danteb.com/?from=accounts 301
+	}
+	handle /manifest.webmanifest {
+		redir https://games.danteb.com{uri} 301
+	}
+	handle {
+		redir https://games.danteb.com/accounts{uri} 301
+	}
+}
+
+http://skyjo.danteb.com:8080 {
+	import edge
+	import retired /sw.js
+	handle {
+		redir https://games.danteb.com/skyjo{uri} 301
+	}
+}
+
+# Sorry never had a service worker. Its old page came without Cache-Control, so
+# browsers may show their stored copy without asking. That copy's own requests
+# get this, and the next visit moves. Not for other hosts: with a worker, WebKit
+# then hangs.
+http://sorry.danteb.com:8080 {
+	import edge
+	header Cache-Control no-store
+	header Clear-Site-Data "\"cache\""
+	redir https://games.danteb.com/sorry{uri} 301
+}
+
+http://pandemic.danteb.com:8080 {
+	import edge
+	import retired /service-worker.js
+	handle {
+		redir https://games.danteb.com/pandemic{uri} 301
+	}
+}
+
+http://stratego.danteb.com:8080 {
+	import edge
+	import retired /service-worker.js
+	handle {
+		redir https://games.danteb.com/stratego{uri} 301
+	}
+}
+
+http://fivecrowns.danteb.com:8080 {
+	import edge
+	import retired /sw.js
+	handle {
+		redir https://games.danteb.com/fivecrowns{uri} 301
+	}
+}
+
+http://flip7.danteb.com:8080 {
+	import edge
+	import retired /sw.js
+	handle {
+		redir https://games.danteb.com/flip7{uri} 301
+	}
+}
+
+http://rage.danteb.com:8080 {
+	import edge
+	import retired /sw.js
+	handle {
+		redir https://games.danteb.com/rage{uri} 301
+	}
+}
+
+http://:8080 {
+	bind 10.253.240.124
+	respond /healthz ok 200
+	respond 404
+}

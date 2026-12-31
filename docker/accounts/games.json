@@ -2,43 +2,43 @@
   {
     "id": "pandemic",
     "display_name": "Pandemic",
-    "origin": "https://pandemic.danteb.com",
+    "url": "https://games.danteb.com/pandemic",
     "credential_file": "/run/secrets/pandemic_accounts_credential"
   },
   {
     "id": "stratego",
     "display_name": "Stratego",
-    "origin": "https://stratego.danteb.com",
+    "url": "https://games.danteb.com/stratego",
     "credential_file": "/run/secrets/stratego_accounts_credential"
   },
   {
     "id": "sorry",
     "display_name": "Sorry!",
-    "origin": "https://sorry.danteb.com",
+    "url": "https://games.danteb.com/sorry",
     "credential_file": "/run/secrets/sorry_accounts_credential"
   },
   {
     "id": "skyjo",
     "display_name": "Skyjo",
-    "origin": "https://skyjo.danteb.com",
+    "url": "https://games.danteb.com/skyjo",
     "credential_file": "/run/secrets/skyjo_accounts_credential"
   },
   {
     "id": "fivecrowns",
     "display_name": "Five Crowns",
-    "origin": "https://fivecrowns.danteb.com",
+    "url": "https://games.danteb.com/fivecrowns",
     "credential_file": "/run/secrets/fivecrowns_accounts_credential"
   },
   {
     "id": "flip7",
     "display_name": "Flip 7",
-    "origin": "https://flip7.danteb.com",
+    "url": "https://games.danteb.com/flip7",
     "credential_file": "/run/secrets/flip7_accounts_credential"
   },
   {
     "id": "rage",
     "display_name": "Rage",
-    "origin": "https://rage.danteb.com",
+    "url": "https://games.danteb.com/rage",
     "credential_file": "/run/secrets/rage_accounts_credential"
   }
 ]
