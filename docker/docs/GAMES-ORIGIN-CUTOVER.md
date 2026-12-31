@@ -30,14 +30,14 @@ and friends are kept.
 
    Then look for migrations newer than 6 in `game-accounts`' `server/migrations`.
    If there are any, the rollback's `DELETE` must name them too.
-2. Add the new sign-in callbacks beside the old ones at Google and Discord:
-   `https://games.danteb.com/accounts/oauth/callback/google` (and `/discord`).
-   A GitHub OAuth app has one callback; change it in step 8.
+2. Sign-in providers: **not applicable**. Production has no OAuth provider, so
+   there are no callbacks to change here, in step 8 or in a rollback. If one is
+   added first, use the new callbacks in [ACCOUNTS.md](ACCOUNTS.md#oauth-sign-in).
 3. Build in advance on Calcifer. This changes nothing that is running:
 
    ```sh
    git clone -b feat/games-single-origin https://github.com/dantebarbieri/homeserver.git ~/games-origin/homeserver
-   z ~/games-origin/homeserver/docker
+   cd ~/games-origin/homeserver/docker
    ln -s /srv/homeserver/docker/.env .env
    docker compose pull games-edge
    docker compose build accounts
@@ -50,21 +50,36 @@ and friends are kept.
 
 ## The switch
 
-Use one `tmux` session on Calcifer throughout: it holds the lock that keeps
-other deploys out. Avoid 02:45 to 05:45, when backups and updates run.
+Nothing here needs root, only the `docker` group. Each command block may run in
+its own shell or SSH command. Start every one with these three lines; the last
+stops it if the lock was lost:
+
+```sh
+cd /srv/homeserver/docker
+export HOMESERVER_COMPOSE_LOCK_HELD=1     # makes deploy-games.sh use the held lock
+~/games-origin/homeserver/docker/scripts/hold-compose-lock.sh status || exit 1
+```
+
+Hold the lock only between about 04:30 and 02:45. The nightly MirkLurk jobs at
+03:15 and 04:15 give up after 30 seconds without it and send an alert. The
+databases are backed up at 03:00 and everything is updated at 04:00.
+
+A command that may outlast an SSH connection can run in the background:
+`setsid nohup bash scripts/deploy-games.sh >~/games-origin/deploy.log 2>&1 </dev/null &`.
 
 ### 1. Pause deploys
 
 ```sh
-sudo systemctl stop docker-compose-update.timer
-systemctl is-active docker-compose-update.service    # must say inactive
-exec 9</run/lock/homeserver-compose.lock
-flock -n -x 9 && echo locked                          # stop if it does not say locked
-export HOMESERVER_COMPOSE_LOCK_HELD=1
-z /srv/homeserver/docker
+~/games-origin/homeserver/docker/scripts/hold-compose-lock.sh hold     # stop unless it says locked
+cd /srv/homeserver/docker
 git status --short                                    # must be empty
 git rev-parse HEAD | tee ~/games-origin/old-revision
 ```
+
+The lock belongs to a background process and lasts until step 9, at most 12
+hours. `docker-compose-update.timer` can stay on: if it fires at 04:00, the
+update waits for the lock and starts when it is released. Skyjo's hourly sync
+skips its turn.
 
 Tell other sessions not to deploy games. `dcu` and `docker compose up` do not
 take the lock.
@@ -88,17 +103,13 @@ it off, run the first loop with `on` and `drain off`, then do step 9.
 ### 3. Back up
 
 ```sh
-sudo systemctl start postgres-backup.service && echo ok     # returns when finished
-d=$(date +%F); b=/data/automated-backups/games-origin-$d
-sudo mkdir -m 700 $b
-sudo sh -c "cp -p /data/automated-backups/postgres/daily/accounts_postgres-$d.sql.gz \
-  /data/automated-backups/postgres/daily/skyjo_postgres-$d.sql.gz \
-  /data/automated-backups/game-state/daily/*_server-$d.tar.gz $b/"
-sudo sh -c "ls -l $b; gzip -t $b/*.gz" && echo readable
+bash ~/games-origin/homeserver/docker/scripts/backup-games.sh ~/games-origin/backup-$(date +%F-%H%M)
 ```
 
-There must be nine files: two databases and seven games. The separate folder
-keeps them from the seven-day cleanup.
+It must end with `readable:` and list nine files as `ok`: two databases and
+seven games. It uses the nightly backup's methods with the volumes mounted
+read-only, then unpacks every file and checks each SQLite database. The folder
+is private to you, holds player data and is not copied offsite.
 
 ### 4. Keep the running images
 
@@ -148,9 +159,6 @@ Do not restart NPM until `--check` passes.
 
 ### 8. Check
 
-Set the GitHub OAuth app's callback to
-`https://games.danteb.com/accounts/oauth/callback/github`. Then:
-
 ```sh
 o=https://games.danteb.com
 curl -fsS $o/accounts/v1/ready                          # the old /v1/ready is a 404
@@ -164,12 +172,16 @@ done
 for h in field-tactics five-crowns accounts; do
   curl -sS -o /dev/null -w "%{http_code} %{redirect_url}\n" "https://$h.danteb.com/x?a=1"
 done
-docker exec accounts accounts-admin recovery-link <your account UUID>
+(umask 077; docker exec accounts accounts-admin recovery-link <your account UUID> >~/games-origin/recovery-link)
 ```
 
-The recovery link signs in as you, once, within 7 days. Open it yourself. Run
-this command, and later the ones for other accounts, only in your own terminal:
-never in an agent session, a script that logs, or a pipe to `tee`.
+The recovery link signs in as you, once, within 7 days. It is in a private file
+so that no agent session or log shows it. Read it in your own terminal with
+`ssh calcifer cat games-origin/recovery-link`, open it, then delete the file.
+Handle the other accounts' links the same way.
+
+These checks need you and your devices. The switch does not have to wait for
+them, but the owner step and the other links do.
 
 - Add a passkey with the link, sign out, and sign in with it.
 - Check history, friends and an old replay.
@@ -221,20 +233,20 @@ Only then create the other accounts' recovery links and send each one privately.
 ### 9. Resume
 
 ```sh
-exec 9<&-; unset HOMESERVER_COMPOSE_LOCK_HELD
-sudo systemctl start docker-compose-update.timer
+~/games-origin/homeserver/docker/scripts/hold-compose-lock.sh release
 ```
 
-If 04:00 passed meanwhile, the update starts at once. Move any Uptime Kuma
+If 04:00 passed meanwhile, the waiting update starts at once and pulls `main`.
+Never release the lock half-way: `main` must match what is running. Move any Uptime Kuma
 monitors of the old addresses.
 
 ## Rolling back
 
-Works at any point after step 4. Keep or retake the lock and keep the timer
-stopped (step 1), but leave `~/games-origin/old-revision` as it is.
+Works at any point after step 4. Keep or retake the lock (step 1) until the
+revert is merged and running, but leave `~/games-origin/old-revision` as it is.
 
 ```sh
-z /srv/homeserver/docker
+cd /srv/homeserver/docker
 sh scripts/setup-games-origin-proxy.sh --rollback     # before pulling: the revert removes the script
 ```
 
@@ -268,7 +280,11 @@ before the old one starts. It says `DELETE 0` if the new release never ran. It
 removes only the record: the migration's changes are additive and stay, and
 deploying the new release again reapplies it safely.
 
-Set GitHub's callback back, check a sign-in and a game at the old addresses,
+No game needs the like. Skyjo's migration 010 only forgets old room bans, and
+the previous Skyjo ignores migrations it does not know. In the others the saved
+games keep their format; the one new table, `replay_shares`, is ignored.
+
+Check a sign-in and a game at the old addresses,
 and do step 9.
 
 - Old passkeys work again at `accounts.danteb.com`. Ones made at
@@ -282,7 +298,8 @@ and do step 9.
 ## Afterwards
 
 Once a rollback is no longer wanted: delete the `pre-origin` tags,
-`~/games-origin` and the step 3 folder. Remove
+`~/games-origin`, which includes the step 3 backup. Remove
 `setup-accounts-proxy.sh`, `setup-web-game-proxy.sh`,
-`setup-games-portal-redirect.sh`, `check-games-origin-pins.sh`, their tests and
+`setup-games-portal-redirect.sh`, `check-games-origin-pins.sh`,
+`backup-games.sh`, their tests and
 the workflow's `release-pins` job. Take the game frontends off `proxy`.

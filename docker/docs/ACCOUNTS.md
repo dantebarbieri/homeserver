@@ -122,8 +122,8 @@ runbook for redoing it, e.g. after a restore. Gated on the Skyjo restore test
    Done on 2026-12-10 (1 user imported). Re-running is idempotent.
 
 3. In `compose.websites.yml`, uncomment the accounts block in `skyjo_server`;
-   in `games.lock.env` set `SKYJO_ACCOUNTS=1` (bakes
-   `VITE_ACCOUNTS_URL=https://games.danteb.com` into the frontend). Commit,
+   in `games.lock.env` set `SKYJO_ACCOUNTS=1` (builds
+   the frontend with `VITE_ACCOUNTS=1`). Commit,
    pull, then `docker compose up -d --no-deps skyjo_server` and
    `bash scripts/deploy-games.sh skyjo`.
 4. Run Skyjo's legacy sync once now (`bash scripts/skyjo-legacy-sync.sh`; it

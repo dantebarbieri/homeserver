@@ -34,7 +34,7 @@ Accounts trusts exactly NPM and Caddy (`ACCOUNTS_TRUSTED_PROXIES`).
 | Flip 7 | `X-Real-IP` from its nginx | yes |
 | Stratego | nginx `limit_req` and `limit_conn` | yes, over IPv4 only |
 | Sorry, Pandemic | account, never address | not affected |
-| Skyjo | the socket's own address, which is its nginx | **no, and it never was**: all visitors share one limit and one room ban. Needs a fix in the `skyjo` repository |
+| Skyjo | `X-Real-IP` from its nginx | yes, from the single-origin release on. Before it, all visitors shared one limit and one room ban |
 
 `games_edge` (`10.253.240.192/28`) joins Caddy to the game frontends. It is
 IPv4 only on purpose: Stratego's nginx does not trust IPv6 proxies, so over the

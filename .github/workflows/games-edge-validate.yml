@@ -13,7 +13,10 @@ on:
       - docker/games-edge/**
       - docker/games.lock.env
       - docker/nginx/games-log.conf
+      - docker/scripts/backup-games.sh
       - docker/scripts/check-games-origin-pins.sh
+      - docker/scripts/deploy-games.sh
+      - docker/scripts/hold-compose-lock.sh
       - docker/scripts/setup-games-origin-proxy.sh
       - docker/tests/games_edge.py
       - docker/tests/test_games_*.py
@@ -45,6 +48,12 @@ jobs:
         env:
           GAMES_EDGE_DOCKER: "1"
         run: uv run --no-project --python 3.13 python -B -m unittest discover -s docker/tests -p 'test_games_edge_docker.py' -v
+      - name: Test the lock, backup and deploy scripts
+        env:
+          GAMES_CUTOVER_DOCKER: "1"
+        run: |
+          sudo touch /run/lock/homeserver-compose.lock
+          uv run --no-project --python 3.13 python -B -m unittest discover -s docker/tests -p 'test_games_cutover.py' -v
       - name: Test old installed games in real browsers
         env:
           GAMES_EDGE_BROWSERS: chromium firefox webkit

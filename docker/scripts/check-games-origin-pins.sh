@@ -29,4 +29,8 @@ done
 skyjo=$(sed -n 's/^SKYJO_REF=//p' games.lock.env)
 grep -q "ACCOUNTS_ENGINE_BUILD_SKYJO: $skyjo\$" compose.websites.yml ||
   { echo "ACCOUNTS_ENGINE_BUILD_SKYJO differs from SKYJO_REF" >&2; status=1; }
+# Docker ignores a build argument the Dockerfile does not know, and Skyjo would
+# then ship without sign-in.
+curl -fsS "https://raw.githubusercontent.com/dantebarbieri/skyjo/$skyjo/Dockerfile" | grep -q '^ARG VITE_ACCOUNTS=' ||
+  { echo "The pinned Skyjo does not know VITE_ACCOUNTS" >&2; status=1; }
 exit "$status"

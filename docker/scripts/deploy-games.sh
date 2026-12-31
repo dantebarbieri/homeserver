@@ -125,11 +125,11 @@ build_candidates() {
                 --build-arg PUBLIC_URL=https://games.danteb.com/flip7 \
                 -f docker/frontend.Dockerfile -t "$FRONT_IMG:candidate" "$URL" >/dev/null || return 1 ;;
         skyjo)
-            local accounts_url=""
-            [ "${SKYJO_ACCOUNTS:-0}" = 1 ] && accounts_url=https://games.danteb.com
+            local accounts=""
+            [ "${SKYJO_ACCOUNTS:-0}" = 1 ] && accounts=1
             # The root Dockerfile: unlike docker/backend.Dockerfile it ships
             # game-admin, skyjo-calibrate and the calibration files.
-            docker build --pull -q "${LABELS[@]}" --build-arg "VITE_ACCOUNTS_URL=$accounts_url" \
+            docker build --pull -q "${LABELS[@]}" --build-arg "VITE_ACCOUNTS=$accounts" \
                 -f Dockerfile -t "$BACK_IMG:candidate" "$URL" >/dev/null || return 1
             # FROMs the local server candidate, so no --pull; refresh nginx instead.
             docker pull -q nginx:alpine >/dev/null || return 1
