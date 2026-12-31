@@ -104,7 +104,8 @@ class ChainTest(unittest.TestCase):
             command=("sleep", "1800"))
         docker("exec", "bmc-ip-monitor", "apk", "add", "-q", "--no-cache", "curl", "jq")
         cls.create_old_hosts(temp)
-        docker("exec", "nginxproxymanager", "mkdir", "-p", "/data/nginx/custom")  # as on Calcifer
+        docker("exec", "nginxproxymanager", "sh", "-c", "mkdir -p /data/nginx/custom && "
+               "echo 'include /data/custom/server_proxy.conf;' > /data/nginx/custom/server_proxy.conf")  # as on Calcifer
         cls.before = cls.configs()
         cls.state = temp / "npm-before.json"
         cls.output = cls.script("--check") + cls.script("--apply") + cls.script("--check")
@@ -284,6 +285,15 @@ class ChainTest(unittest.TestCase):
         docker("stop", f"{PROJECT}-rage")
         self.curl("https://games.danteb.com/rage/?token=SECRET", "-o", "/dev/null")
         docker("start", f"{PROJECT}-rage")
+        docker("stop", "games-edge")
+        for path in ["/rage/?token=SECRET", "/skyjo/shared/SECRET"]:
+            status = self.curl(f"https://games.danteb.com{path}", "-o", "/dev/null", "-w", "%{http_code}")
+            self.assertIn(status, ["502", "504"])
+        docker("start", "games-edge")
+        for _ in range(30):
+            if self.curl("https://games.danteb.com/accounts/x", "-o", "/dev/null", "-w", "%{http_code}") == "200":
+                break
+            time.sleep(1)
         time.sleep(0.5)
         self.assertEqual(docker("exec", "nginxproxymanager", "sh", "-c", "grep -rl SECRET /data/logs || true"), "")
         for name in ["nginxproxymanager", "games-edge"]:
@@ -313,7 +323,7 @@ class ChainTest(unittest.TestCase):
         self.assertIn("log format: installed", self.script("--check"))
         self.script("--rollback")
         self.assertEqual(self.configs(), self.before)
-        self.assertEqual(docker("exec", "nginxproxymanager", "ls", "/data/nginx/custom").strip(), "")
+        self.assertEqual(docker("exec", "nginxproxymanager", "ls", "/data/nginx/custom").strip(), "server_proxy.conf")
         docker("exec", "nginxproxymanager", "nginx", "-t")
         self.assertEqual(self.script("--check").count(": before"), 11)
 
