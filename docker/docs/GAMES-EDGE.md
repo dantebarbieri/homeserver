@@ -63,7 +63,8 @@ What NPM does not log, and the attack map therefore cannot show:
   which would look like an attack. Skyjo and Sorry used to log these.
 - Attacks visible only in a query string, such as `/?x=${jndi:...}`, or only
   after `/shared/`.
-- Requests while Caddy itself is down.
+- Requests while Caddy itself is down. Visitors get the error page after 5
+  seconds.
 
 The formats are in [`nginx/games-log.conf`](../nginx/games-log.conf).
 `setup-games-origin-proxy.sh` copies it to `/data/nginx/custom/http_top.conf`,

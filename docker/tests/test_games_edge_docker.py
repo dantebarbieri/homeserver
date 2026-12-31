@@ -288,7 +288,7 @@ class ChainTest(unittest.TestCase):
         docker("stop", "games-edge")
         try:
             for path in ["/rage/?token=SECRET", "/skyjo/shared/SECRET"]:
-                status = self.curl(f"https://games.danteb.com{path}", "-m", "90", "-o", "/dev/null", "-w", "%{http_code}")
+                status = self.curl(f"https://games.danteb.com{path}", "-m", "15", "-o", "/dev/null", "-w", "%{http_code}")
                 self.assertIn(status, ["502", "504"])
         finally:
             docker("start", "games-edge")

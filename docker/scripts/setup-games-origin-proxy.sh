@@ -141,6 +141,7 @@ location / {
     proxy_set_header X-Forwarded-For $realip_remote_addr;
     proxy_set_header X-Real-IP $realip_remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_connect_timeout 5s;
     proxy_read_timeout 86400s;
     proxy_send_timeout 86400s;
     proxy_pass $forward_scheme://$server:$port$request_uri;
