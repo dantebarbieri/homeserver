@@ -286,10 +286,12 @@ class ChainTest(unittest.TestCase):
         self.curl("https://games.danteb.com/rage/?token=SECRET", "-o", "/dev/null")
         docker("start", f"{PROJECT}-rage")
         docker("stop", "games-edge")
-        for path in ["/rage/?token=SECRET", "/skyjo/shared/SECRET"]:
-            status = self.curl(f"https://games.danteb.com{path}", "-o", "/dev/null", "-w", "%{http_code}")
-            self.assertIn(status, ["502", "504"])
-        docker("start", "games-edge")
+        try:
+            for path in ["/rage/?token=SECRET", "/skyjo/shared/SECRET"]:
+                status = self.curl(f"https://games.danteb.com{path}", "-m", "90", "-o", "/dev/null", "-w", "%{http_code}")
+                self.assertIn(status, ["502", "504"])
+        finally:
+            docker("start", "games-edge")
         for _ in range(30):
             if self.curl("https://games.danteb.com/accounts/x", "-o", "/dev/null", "-w", "%{http_code}") == "200":
                 break
