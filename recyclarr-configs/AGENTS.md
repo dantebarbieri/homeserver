@@ -12,6 +12,8 @@ separate approved deployment procedure.
 - `settings.yml`: local providers registered separately for each service.
 - `custom-formats/english-anime-audio.json`: shared title-only English-audio
   matcher, additive to official guide resources.
+- `custom-formats/ai-upscale.json`, `high-frame-rate.json`: Radarr-only
+  title matchers; AI is rejected, high frame rate is tagged at score 0.
 - `tests/`: schema, source-order, scoring-invariant, and matcher checks.
 - `secrets.yml.example`: dummy connection template. Real secrets are private.
 

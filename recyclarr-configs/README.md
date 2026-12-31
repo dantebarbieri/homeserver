@@ -13,6 +13,8 @@ in `docker/compose.starr.yml` and the validation workflow.
 | `includes/{sonarr,radarr}/quality-profiles.yml` | Quality ordering and upgrade policy |
 | `includes/{sonarr,radarr}/custom-formats.yml` | Guide formats, scores, and eligibility |
 | `custom-formats/english-anime-audio.json` | Shared release-title matcher, registered separately for each app |
+| `custom-formats/ai-upscale.json` | Rejects AI-processed movies the guide's Upscaled format misses |
+| `custom-formats/high-frame-rate.json` | Tags 48fps+ movie releases for review, without a penalty |
 | `secrets.yml.example` | Connection template; real `secrets.yml` is never committed |
 | `tests/` | Schema, scoring, source-ordering, and title-matching regression checks |
 
@@ -114,6 +116,18 @@ DV protection is title/source matching, not inspection of the video's
 Dolby Vision profile. A Profile 5 file has no HDR10-compatible base layer
 and may need a properly tone-mapped version for incompatible clients.
 See [Plex playback](../docker/docs/PLEX.md).
+
+### AI upscales and high frame rate (Radarr)
+
+**AI Upscale** scores -100000, more than all bonuses combined, so AI-processed
+releases are never grabbed automatically. It matches an `AI` label after the
+year, so titles such as *A.I. Artificial Intelligence* are safe, and the
+uploader Marjenbo, whose releases are AI upscales interpolated to 60fps.
+
+**High Frame Rate** scores 0. Some movies were natively mastered above 24fps
+(*Gemini Man*), so it only adds a tag to Radarr and the filename as a prompt
+to investigate. Both match release titles, not the video itself.
+`tests/video-processing-cases.json` holds the examples.
 
 ## Validation without production access
 
