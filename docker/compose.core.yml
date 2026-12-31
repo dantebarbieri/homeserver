@@ -35,7 +35,8 @@ services:
       # individual bind-mounted file fails ("Device or resource busy") and, with
       # `set -e`, aborts startup so nginx never comes up. Thin include stubs seeded
       # into the data volume at /data/nginx/custom/{http.conf,server_proxy.conf}
-      # `include` the real files from here instead.
+      # `include` the real files from here instead. The exception is http_top.conf,
+      # a copy of nginx/games-log.conf (docs/GAMES-EDGE.md).
       - ./nginx:/data/custom:ro
       - ./nginx/404.html:/data/nginx/default_www/404.html
       - ./nginx/502.html:/data/nginx/default_www/502.html

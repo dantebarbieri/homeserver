@@ -26,8 +26,8 @@ does not lose them. An ordinary player disconnect must still allow
 reconnection to the retained seat.
 
 Both games require a pair of source-pinned images. The WebSocket query
-carries the seat credential, so NPM logs nothing for these hosts and Caddy
-strips queries. Caddy sets `no-store` on `/api/`, not on static assets.
+carries the seat credential, so NPM and Caddy both leave
+queries out of their logs. Caddy sets `no-store` on `/api/`, not on static assets.
 
 Pandemic builds `docker/frontend.Dockerfile` and `docker/backend.Dockerfile`
 from the same full `pandemic-game` commit in `games.lock.env`

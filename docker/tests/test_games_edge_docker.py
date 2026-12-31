@@ -104,6 +104,7 @@ class ChainTest(unittest.TestCase):
             command=("sleep", "1800"))
         docker("exec", "bmc-ip-monitor", "apk", "add", "-q", "--no-cache", "curl", "jq")
         cls.create_old_hosts(temp)
+        docker("exec", "nginxproxymanager", "mkdir", "-p", "/data/nginx/custom")  # as on Calcifer
         cls.before = cls.configs()
         cls.state = temp / "npm-before.json"
         cls.output = cls.script("--check") + cls.script("--apply") + cls.script("--check")
@@ -113,7 +114,7 @@ class ChainTest(unittest.TestCase):
         result = subprocess.run(["sh", DOCKER / "scripts/setup-games-origin-proxy.sh", mode, cls.state],
                                 capture_output=True, text=True)
         if result.returncode:
-            raise AssertionError(result.stdout + result.stderr + docker("logs", "--tail", "40", "nginxproxymanager"))
+            raise AssertionError(result.stdout + result.stderr + docker("exec", "nginxproxymanager", "nginx", "-T")[-6000:])
         return result.stdout
 
     @classmethod
@@ -246,6 +247,8 @@ class ChainTest(unittest.TestCase):
             for name, game in {"field-tactics": "stratego", "five-crowns": "fivecrowns"}.items():
                 self.assertEqual(self.curl(f"{scheme}://{name}.danteb.com/x?a=1", *redirect),
                                  f"301 https://games.danteb.com/{game}/x?a=1")
+                self.assertEqual(self.curl(f"{scheme}://{name}.danteb.com/shared/abc", *redirect),
+                                 f"301 https://games.danteb.com/{game}/shared/abc")
                 self.assertIn("cache-control: no-store", self.curl(f"{scheme}://{name}.danteb.com/", "-i").lower())
         self.assertIn("strict-transport-security: max-age", self.curl("https://games.danteb.com/", "-i").lower())
 
@@ -259,6 +262,10 @@ class ChainTest(unittest.TestCase):
                             ["https://games.danteb.com/accounts/oauth/callback/x?code=SECRET"], ["https://games.danteb.com"])
         self.assertEqual([line.split('"')[1] for line in lines], ["/api/x", "/nope/api/x", "/accounts/oauth/callback/x", "/"])
         self.assertTrue(all(line.endswith('"-"') for line in lines), lines)
+        lines = self.logged(["https://games.danteb.com/skyjo/shared/SECRET?a=1", "-e", "https://skyjo.danteb.com/shared/SECRET"],
+                            ["https://skyjo.danteb.com/shared/SECRET"], ["https://five-crowns.danteb.com/shared/SECRET"])
+        self.assertEqual([line.split('"')[1] for line in lines], ["/skyjo/shared/", "/shared/", "/shared/"])
+        self.assertTrue(lines[0].endswith('"https://skyjo.danteb.com/shared/"'), lines)
         # From the home network NPM believes X-Real-IP; the log must not.
         network = f'(index .NetworkSettings.Networks "{PROJECT}-backend").IPAddress'
         npm, peer = (docker("inspect", "-f", "{{%s}}" % network, name).strip() for name in ["nginxproxymanager", f"{PROJECT}-skyjo"])
@@ -270,7 +277,8 @@ class ChainTest(unittest.TestCase):
     def test_no_log_anywhere_has_the_token(self):
         for scheme in ["http", "https"]:
             for name in ["games", *REPOS, "accounts", "field-tactics", "five-crowns"]:
-                for path in ["/", "/api/rooms/A/ws", "/pandemic/api/rooms/A/ws", "/accounts/x", "/.env"]:
+                for path in ["/", "/api/rooms/A/ws", "/pandemic/api/rooms/A/ws", "/accounts/x", "/.env",
+                             "/shared/SECRET", "/skyjo/shared/SECRET", "/skyjo/api/shared/SECRET"]:
                     url = f"{scheme}://{name}.danteb.com{path}?token=SECRET"
                     self.curl(url, "-o", "/dev/null", "-e", url)
         docker("stop", f"{PROJECT}-rage")

@@ -44,9 +44,33 @@ which only NPM and Accounts share.
 
 ## Logs
 
-Seat tokens and sign-in codes travel in query strings. NPM logs nothing for
-these hosts. Caddy logs the path, status and client address, without queries or
-headers, for errors too: `docker logs games-edge`.
+Seat tokens and sign-in codes travel in query strings, and a shared replay's
+link (`/<game>/shared/<token>`) has its token in the path. Neither NPM nor Caddy
+logs any of them; anything after `/shared/` is cut off. A recovery link's token
+is after `#`, which browsers never send.
+
+- **NPM** writes `/data/logs/games-origin_access.log` for all eleven hosts. The
+  attack map (`attacks/`) reads it like NPM's other `*_access.log` files, and
+  NPM rotates it with them. Nothing else reads those logs, and the offsite
+  backup skips them. The lines have NPM's own layout, without the query string
+  and the Referer's query. The address is the real peer.
+- **Caddy** logs the path, status and client address, for errors too:
+  `docker logs games-edge`.
+
+What NPM does not log, and the attack map therefore cannot show:
+
+- `/<game>/api/` and the old hosts' `/api/`. An expired seat answers 401 or 403,
+  which would look like an attack. Skyjo and Sorry used to log these.
+- Attacks visible only in a query string, such as `/?x=${jndi:...}`, or only
+  after `/shared/`.
+- Requests while Caddy itself is down.
+
+The formats are in [`nginx/games-log.conf`](../nginx/games-log.conf).
+`setup-games-origin-proxy.sh` copies it to `/data/nginx/custom/http_top.conf`,
+which NPM reads before its hosts. **Never remove that file while a host uses
+it: NPM would not start, and every site would be down.** That is why it is a
+copy, which a revert of this repository cannot take away. After changing the
+formats, run the script with `--apply` again; `--check` reports an old copy.
 
 ## Old addresses
 
@@ -88,6 +112,7 @@ CADDY_BIN=/path/to/caddy uv run --no-project python -B -m unittest discover -s d
 uv run --no-project python -B -m unittest discover -s docker/tests -p 'test_games_origin_proxy.py'
 ```
 
-`test_games_edge_browser.py` needs Playwright. `test_games_edge_docker.py`
-builds the real chain with each game's pinned `nginx.conf` and creates
-production's subnets, so never run it on Calcifer.
+`test_games_edge_browser.py` needs Playwright. `test_games_edge_docker.py` moves
+and restores a real NPM, sends requests through it, Caddy and each game's pinned
+`nginx.conf`, and gives NPM's log to the attack map's parser. It uses
+production's container names and subnets, so never run it on Calcifer.

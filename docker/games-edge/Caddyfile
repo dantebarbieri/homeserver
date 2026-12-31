@@ -18,11 +18,12 @@
 	}
 
 	# Some games put seat tokens in WebSocket URLs, and Referer and Location can
-	# repeat them. This covers access and error logs alike.
+	# repeat them. A shared replay's link has its token in the path. This covers
+	# access and error logs alike.
 	log {
 		output stdout
 		format filter {
-			request>uri regexp \?.*$ ""
+			request>uri regexp "(?i)(/shared/)[^?]+|\?.*$" "$1"
 			request>headers delete
 			resp_headers delete
 		}

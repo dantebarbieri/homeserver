@@ -147,7 +147,7 @@ class RoutingTest(EdgeCase):
 
     def test_old_addresses_redirect(self):
         for game in GAMES:
-            for path in ["/", "/rooms/ABCD?x=1&y=a%2Fb", "/api/rooms/A/ws?token=t", "/a%20b", "//x"]:
+            for path in ["/", "/rooms/ABCD?x=1&y=a%2Fb", "/api/rooms/A/ws?token=t", "/shared/abc_-123", "/a%20b", "//x"]:
                 response = self.send(path, f"{game}.danteb.com")
                 self.assertEqual(response.status, 301)
                 self.assertEqual(response.headers["Location"], f"https://games.danteb.com/{game}{path}")
@@ -155,7 +155,7 @@ class RoutingTest(EdgeCase):
         for path, target in {
             "/": "/?from=accounts", "/?a=1&b=2": "/?from=accounts&a=1&b=2",
             "/history?game=skyjo": "/accounts/history?game=skyjo", "/login": "/accounts/login",
-            "/profiles/7": "/accounts/profiles/7", "/v1/ready": "/accounts/v1/ready",
+            "/profiles/7": "/accounts/profiles/7", "/recover": "/accounts/recover", "/v1/ready": "/accounts/v1/ready",
             "/manifest.webmanifest": "/manifest.webmanifest",
         }.items():
             response = self.send(path, "accounts.danteb.com")
@@ -187,6 +187,8 @@ class LogTest(EdgeCase):
             ("games", "/pandemic/api/rooms/A/ws?token=SECRET"), ("games", "/accounts/oauth/callback/x?code=SECRET"),
             ("games", "/skyjo?token=SECRET"), ("games", "/nowhere?token=SECRET"), ("games", "/rage/api/x?token=SECRET"),
             ("skyjo", "/api/rooms/A/ws?token=SECRET"), ("accounts", "/?token=SECRET"), ("unknown", "/?token=SECRET"),
+            ("games", "/skyjo/shared/SECRET"), ("games", "/skyjo/api/shared/SECRET?x=1"), ("games", "/rage/shared/SECRET"),
+            ("skyjo", "/shared/SECRET?x=1"), ("skyjo", "/shared/SECRET/shared/SECRET"),
         ]:
             conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
             conn.request("GET", path, headers={
@@ -203,8 +205,10 @@ class LogTest(EdgeCase):
         self.assertNotIn("?", log)
         lines = [json.loads(line) for line in log.splitlines() if line.startswith("{")]
         access = [line for line in lines if line.get("logger", "").startswith("http.log.access")]
-        self.assertGreaterEqual(len(access), 7)
-        self.assertIn("/pandemic/api/rooms/A/ws", [line["request"]["uri"] for line in access])
+        self.assertGreaterEqual(len(access), 12)
+        paths = [line["request"]["uri"] for line in access]
+        for path in ["/pandemic/api/rooms/A/ws", "/skyjo/shared/", "/skyjo/api/shared/", "/rage/shared/", "/shared/"]:
+            self.assertIn(path, paths)
         self.assertEqual({line["request"]["client_ip"] for line in access}, {CLIENT})
         self.assertTrue([line for line in lines if line["level"] == "error"], log)
 
