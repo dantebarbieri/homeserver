@@ -62,7 +62,7 @@ docker compose -f compose.gaming.yml up -d
 | **SearXNG** | searxng, searxng_redis |
 | **Starr** | radarr, sonarr, bazarr, prowlarr, recyclarr, seerr, tdarr |
 | **Utilities** | vaultwarden, syncthing, ntfy |
-| **Websites** | travel-planner, vacation-planner, recipe, skyjo, sorry, pandemic, pandemic_server, stratego, stratego_server, fivecrowns, fivecrowns_server, flip7, flip7_server, rage, rage_server, accounts, accounts_postgres, mirklurk, mirklurk-db, mirklurk-backup, mirklurk-map, mirklurk-map-uploads |
+| **Websites** | travel-planner, [picks](../trip-picks/README.md), vacation-planner, recipe, skyjo, sorry, pandemic, pandemic_server, stratego, stratego_server, fivecrowns, fivecrowns_server, flip7, flip7_server, rage, rage_server, accounts, accounts_postgres, mirklurk, mirklurk-db, mirklurk-backup, mirklurk-map, mirklurk-map-uploads |
 
 See [Pandemic and Stratego hosting](docs/WEB-GAMES.md) for the independent
 release gates, public friend-room routes and rollback procedure.

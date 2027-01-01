@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!app.py
+!web/
+!web/index.html
+!web/style.css
+!web/app.js
+!web/compass.svg

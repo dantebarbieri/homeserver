@@ -1,0 +1,7 @@
+*.xlsx
+*.sqlite*
+*.html
+!web/index.html
+*.webp
+photos.json
+state/
