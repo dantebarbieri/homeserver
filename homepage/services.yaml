@@ -669,6 +669,16 @@
         widget:
           <<: *container-info
           url: http://homepage-inventory:8080/containers/travel-planner
+    - Trip Picks:
+        icon: mdi-compass-outline
+        href: https://picks.danteb.com
+        description: Family Activity Ratings
+        siteMonitor: https://picks.danteb.com
+        server: my-docker
+        container: picks
+        widget:
+          <<: *container-info
+          url: http://homepage-inventory:8080/containers/picks
     - Vacation Planner:
         icon: mdi-beach
         href: https://vacation.danteb.com

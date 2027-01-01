@@ -56,6 +56,39 @@ services:
       retries: 3
       start_period: 10s
 
+  # Private activity ratings. Personal invites and data setup: trip-picks/README.md.
+  picks:
+    extends:
+      file: compose.common.yml
+      service: common-service
+    image: trip-picks:local
+    build:
+      context: ../trip-picks
+    container_name: picks
+    init: true
+    user: "${HOST_UID}:${HOST_GID}"
+    environment:
+      PUBLIC_URL: https://picks.danteb.com
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 192m
+    cpus: 1
+    pids_limit: 64
+    volumes:
+      - ${DATA}/picks:/state
+    expose:
+      - "8080"
+    networks:
+      - proxy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   # Shared PTO plan for Dante and Anjali (vacation-planner/README.md). Authelia
   # one_factor in NPM; state is one JSON file plus backups in ${DATA}/vacation-planner.
   vacation-planner:
