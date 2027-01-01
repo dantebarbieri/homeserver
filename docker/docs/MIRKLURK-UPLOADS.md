@@ -121,6 +121,8 @@ No guarantee is made for an administrator bypassing this coordination contract.
 The hourly :45 `mirklurk-backup-check` timer fails on a missing/stale complete
 snapshot (26 hours), remaining maintenance marker, unhealthy/stale SQL backup,
 less than 5 GiB free disk, or less than 5%/10,000 free inodes, and uses ntfy.
+It reads without the Compose lock, so a long game or service deploy cannot fail
+it, and takes the lock only to recheck a failure before alerting.
 Before stopping the app, snapshots additionally require room for the apparent
 size of images, branding and retained daily SQL plus 5 GiB reserve. This is
 monitoring/admission control, not an upload quota.
