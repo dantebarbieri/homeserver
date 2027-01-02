@@ -25,6 +25,8 @@ of modifying `/usr`; recheck the services after SteamOS upgrades.
 | fastfetch | official release binary in `~deck/.local/bin/fastfetch` | delete it |
 | Logo and config | `~deck/.config/fastfetch/{jiji.txt,config.jsonc}` (truecolor `file-raw`, 34×28) | delete the folder |
 | Launch | `~deck/.bashrc` block between `>>> jiji fastfetch >>>` markers: first interactive shell, logo on top below 108 columns | delete the block |
+| Ghostty SSH colours | `~deck/.config/ghibli/ssh-theme.bash`, `~deck/.config/ghostty/themes/`, and the `~deck/.bashrc` block between `>>> ghostty ssh theme >>>` markers ([below](#ghostty-ssh-colours)) | delete the files and the block |
+| Ghostty terminal type | `~deck/.terminfo/{x/xterm-ghostty,g/ghostty}` | delete the folder |
 
 `deck`'s password is still needed for `sudo`; its prompt shows asterisks in
 local terminals and SSH sessions with a TTY (`ssh -t`). The deck-only
@@ -54,6 +56,41 @@ after SteamOS upgrades; a working service now is not a future-update test.
 Re-enrolling Jiji with a different Tailscale IP also requires updating the
 No-Face DNS record. Disable node key expiry in the Tailscale admin console
 if unattended access must not require periodic re-authentication.
+
+## Ghostty SSH colours
+
+`ssh` in an interactive shell on Jiji recolours the Ghostty tab for the next
+host, then restores Jiji's own theme on exit. It is the bash port of the wrapper
+described in [`nixos/README.md`](../nixos/README.md#ghostty-ssh-colours). Jiji
+has no SSH key of its own, so hopping onwards needs agent forwarding
+(`ssh -A jiji`).
+
+To install or update it, run this from a clone of this repository:
+
+```bash
+ssh jiji 'mkdir -p ~/.config/ghibli ~/.config/ghostty/themes'
+scp nixos/home/ghostty/themes/* jiji:.config/ghostty/themes/
+scp nixos/home/ghostty/ssh-theme.bash jiji:.config/ghibli/
+```
+
+Then, the first time only, add this to `~deck/.bashrc`:
+
+```bash
+# >>> ghostty ssh theme >>>
+[[ -r ~/.config/ghibli/ssh-theme.bash ]] && . ~/.config/ghibli/ssh-theme.bash
+# <<< ghostty ssh theme <<<
+```
+
+SteamOS 3.9.10 has no `xterm-ghostty` terminfo entry, which can break Backspace
+and screen clearing. Install it in `deck`'s home from a Mac with Ghostty:
+
+```bash
+TERMINFO=/Applications/Ghostty.app/Contents/Resources/terminfo \
+  infocmp -x xterm-ghostty | ssh jiji 'tic -x -o ~/.terminfo -'
+```
+
+The colour files survived the 3.9.8 to 3.9.10 update on 2027-01-01. The terminfo
+entry was added after it.
 
 ## Sleep and wake
 

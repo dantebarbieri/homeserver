@@ -401,10 +401,33 @@ does nothing in other terminals or when input or output is redirected. Every
 machine you SSH onwards from needs it, so the server has it too.
 
 To add a host, add `home/ghostty/themes/<name>` and match its names and
-addresses in `_ghibli_ssh_theme`. These files are the source for the
+addresses in `_ghibli_ssh_theme` and in both ports below. These files are the source for the
 hand-installed copies on the Macs (`~/.config/ghibli/ssh-theme.zsh` and
-`~/.config/ghostty/themes/`); copy changes there as well. Totoro uses a separate
-PowerShell port, `~/.config/ghibli/ssh-theme.ps1`.
+`~/.config/ghostty/themes/`); copy changes there as well.
+
+Two ports sit beside it for machines without zsh. Both are also installed by
+hand and need the same host list and themes:
+
+- `ssh-theme.bash` is for Jiji; see [`docs/JIJI.md`](../docs/JIJI.md#ghostty-ssh-colours).
+- `ssh-theme.ps1` is for Totoro (PowerShell 7). It only acts inside an SSH
+  session that came from Ghostty, so Windows Terminal keeps its own schemes.
+
+To install or update Totoro, run this from a clone of this repository on a
+machine that can reach it:
+
+```bash
+ssh totoro 'New-Item -ItemType Directory -Force ~/.config/ghibli, ~/.config/ghostty/themes | Out-Null'
+scp nixos/home/ghostty/themes/* totoro:.config/ghostty/themes/
+scp nixos/home/ghostty/ssh-theme.ps1 totoro:.config/ghibli/
+```
+
+Then, the first time only, add this to `$PROFILE` on Totoro:
+
+```powershell
+$ghibliSshTheme = Join-Path $HOME '.config/ghibli/ssh-theme.ps1'
+if (Test-Path $ghibliSshTheme) { . $ghibliSshTheme }
+Remove-Variable ghibliSshTheme
+```
 
 ### First activation (one time)
 
