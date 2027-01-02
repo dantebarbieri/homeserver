@@ -107,3 +107,44 @@ class PicksTest(unittest.TestCase):
         key = post(self.guest,'ideas',**idea).json['id']
         self.assertEqual(read(self.owner,'trip').json['items'][-1]['id'],key)
         self.assertEqual(post(self.owner,'rate',person=1,activity=key,score=3,version=0).status_code,200)
+
+    def test_separate_destinations(self):
+        self.invite()
+        other = self.app.test_client()
+        link = post(self.owner, 'travelers', action='add', name='Other').json['link']
+        post(other, 'join', key=link.split('#join=')[1])
+        # A traveler who already voted is later exempted from this destination.
+        self.assertEqual(post(other, 'rate', person=3, activity='A-8', score=1,
+                              flag="Can't do", note='old note', version=0).status_code, 200)
+        shared = post(other, 'ideas', person=3, city='Shared', title='Ferry').json['id']
+        with sqlite3.connect(self.state / 'trip.sqlite') as db:
+            db.executemany('INSERT INTO destination_travelers VALUES(?,?)', [('A city', 1), ('A city', 2)])
+        db.close()
+
+        private = post(self.guest, 'ideas', person=2, city='A city', title='Garden').json['id']
+        self.assertEqual(post(self.guest, 'rate', person=2, activity='A-8', score=4, version=0).status_code, 200)
+        for client in (self.owner, self.guest):
+            catalog = read(client, 'trip').json
+            self.assertTrue(catalog['fixedDestinations'])
+            self.assertEqual({a['id']:a['travelers'] for a in catalog['items']},
+                             {'A-8':[1,2], private:[1,2], shared:None})
+            votes = read(client, 'family').json['votes']
+            self.assertCountEqual([v['score'] for v in votes], [4,5])
+            with read(client, 'photo/A-8') as response:
+                self.assertEqual(response.status_code, 200)
+
+        catalog = read(other, 'trip').json
+        self.assertEqual([a['id'] for a in catalog['items']], [shared])
+        self.assertEqual(catalog['mine'], {})
+        self.assertEqual(read(other, 'family').json['votes'], [])
+        self.assertEqual(read(other, 'photo/A-8').status_code, 404)
+        self.assertEqual(post(other, 'rate', person=3, activity='A-8', score=4, version=1).status_code, 404)
+        for city in ['A city', 'a CITY']:
+            self.assertEqual(post(other, 'ideas', person=3, city=city, title='Walk').status_code, 400)
+        self.assertEqual(post(other, 'ideas', person=3, city='Shared', title='Walk').status_code, 200)
+        self.assertEqual(post(other, 'rate', person=3, activity=shared, score=5, version=0).status_code, 200)
+        self.assertIn(shared, [v['activity'] for v in read(self.owner, 'family').json['votes']])
+        with sqlite3.connect(self.state / 'trip.sqlite') as db:
+            self.assertEqual(db.execute('SELECT score,flag,note FROM votes WHERE person=3 AND activity=?',
+                                        ('A-8',)).fetchone(), (1, "Can't do", 'old note'))
+        db.close()

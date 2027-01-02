@@ -4,6 +4,7 @@ import json
 import os
 import secrets
 import sqlite3
+from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,6 +24,16 @@ def field(name, limit, required=False):
     return value.strip()
 
 
+def participates(city, person):
+    return city not in g.travelers or person in g.travelers[city]
+
+
+def require_activity(key):
+    row = g.db.execute('SELECT city FROM activities WHERE id=?', (key,)).fetchone()
+    if not row or not participates(row['city'], g.me['id']):
+        abort(404, 'Activity unavailable. Refresh to see your current destinations.')
+
+
 def create_app(state, origin):
     app = Flask(__name__, static_folder='web', static_url_path='/assets')
     app.config['MAX_CONTENT_LENGTH'] = 16384
@@ -33,6 +44,12 @@ def create_app(state, origin):
         raise ValueError('HTTPS required outside local development')
     cookie = '__Host-picks' if secure else 'picks'
     lifetime = 180 * 86400
+    database = (state / 'trip.sqlite').as_uri() + '?mode=rw'
+    # Existing trips start unrestricted. Membership follows the traveler across link changes.
+    with closing(sqlite3.connect(database, uri=True)) as db:
+        db.execute('''CREATE TABLE IF NOT EXISTS destination_travelers(
+            city TEXT NOT NULL, person INTEGER NOT NULL REFERENCES people(id),
+            PRIMARY KEY(city,person))''')
 
     @app.before_request
     def authenticate():
@@ -44,7 +61,7 @@ def create_app(state, origin):
             g.data = request.get_json()
             if not isinstance(g.data, dict):
                 abort(400)
-        g.db = sqlite3.connect((state / 'trip.sqlite').as_uri() + '?mode=rw', uri=True)
+        g.db = sqlite3.connect(database, uri=True)
         g.db.row_factory = sqlite3.Row
         g.db.execute('PRAGMA foreign_keys = ON')
         if request.endpoint in ('health', 'join'):
@@ -60,6 +77,9 @@ def create_app(state, origin):
             abort(401, 'Open your personal link to sign in.')
         if request.endpoint in ('rate', 'idea') and g.data.get('person') != g.me['id']:
             abort(409, 'The signed-in traveler changed. Refresh before saving.')
+        g.travelers = {}
+        for city, person in g.db.execute('SELECT city,person FROM destination_travelers'):
+            g.travelers.setdefault(city, []).append(person)
 
     @app.teardown_request
     def close(_):
@@ -148,16 +168,22 @@ def create_app(state, origin):
     def trip():
         items = []
         for row in g.db.execute('SELECT * FROM activities ORDER BY rowid'):
+            if not participates(row['city'], g.me['id']):
+                continue
             key = row['id']
             items.append(dict(json.loads(row['details']), id=key, city=row['city'],
-                              archived=bool(row['archived']), photo=photos.get(key)))
+                              travelers=g.travelers.get(row['city']), archived=bool(row['archived']),
+                              photo=photos.get(key)))
+        visible = {a['id'] for a in items}
         mine = {v['activity']: dict(v) for v in g.db.execute(
-            'SELECT activity,score,flag,note,version FROM votes WHERE person=?', (g.me['id'],))}
+            'SELECT activity,score,flag,note,version FROM votes WHERE person=?', (g.me['id'],))
+            if v['activity'] in visible}
         return {'title': g.db.execute('SELECT title FROM trip').fetchone()[0],
-                'me': dict(g.me), 'items': items, 'mine': mine}
+                'me': dict(g.me), 'items': items, 'mine': mine, 'fixedDestinations': bool(g.travelers)}
 
     @app.get('/api/photo/<key>')
     def photo(key):
+        require_activity(key)
         if key not in photos:
             abort(404)
         return send_from_directory(state, key + '.webp', mimetype='image/webp')
@@ -166,9 +192,15 @@ def create_app(state, origin):
     def family():
         people = g.db.execute('''SELECT id, name, owner, access IS NOT NULL AS active
             FROM people WHERE access IS NOT NULL OR ? ORDER BY id''', (g.me['owner'],))
-        votes = g.db.execute('''SELECT person, activity, score, flag FROM votes v JOIN people p
-            ON v.person=p.id WHERE p.access IS NOT NULL AND (score IS NOT NULL OR flag!='')''')
-        return {'people': list(map(dict, people)), 'votes': list(map(dict, votes))}
+        votes = g.db.execute('''SELECT person, activity, score, flag, a.city FROM votes v
+            JOIN people p ON v.person=p.id JOIN activities a ON a.id=v.activity
+            WHERE p.access IS NOT NULL AND (score IS NOT NULL OR flag!='')''')
+        # A previous vote can outlive a change in itinerary. Keep it stored, but
+        # show it only if both the voter and the viewer participate.
+        shared = [{'person': person, 'activity': key, 'score': score, 'flag': flag}
+                  for person, key, score, flag, city in votes
+                  if participates(city, g.me['id']) and participates(city, person)]
+        return {'people': list(map(dict, people)), 'votes': shared}
 
     @app.post('/api/rate')
     def rate():
@@ -183,8 +215,7 @@ def create_app(state, origin):
             abort(400)
         who = g.me['id']
         with g.db:
-            if not g.db.execute('SELECT 1 FROM activities WHERE id=?', (key,)).fetchone():
-                abort(404)
+            require_activity(key)
             old = g.db.execute('SELECT version FROM votes WHERE person=? AND activity=?', (who, key)).fetchone()
             if version != (old[0] if old else 0):
                 abort(409, 'This rating changed on another device. Refresh to see it before editing.')
@@ -208,6 +239,9 @@ def create_app(state, origin):
         key = 'idea-' + secrets.token_hex(8)
         with g.db:
             row = g.db.execute('SELECT archived FROM activities WHERE city=?', (city,)).fetchone()
+            # With separate itineraries, a typo must not create a shared copy of a private stop.
+            if g.travelers and (not row or not participates(city, g.me['id'])):
+                abort(400, 'Choose a destination from your trip.')
             g.db.execute('INSERT INTO activities VALUES(?,?,?,?)',
                          (key, city, row[0] if row else 0, json.dumps(details)))
         return {'id': key}
