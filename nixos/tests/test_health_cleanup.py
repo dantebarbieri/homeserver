@@ -266,6 +266,21 @@ class HealthCleanupTests(unittest.TestCase):
         self.assertIn("calcifer", hosts)
         self.assertEqual(hosts, set(home["ghosttyThemes"]))
 
+    def test_ssh_wrapper_ports_cover_the_same_hosts(self):
+        ghostty = ROOT / "nixos/home/ghostty"
+        zsh = re.findall(r"^ +(\S+)\) print (\S+); return",
+                         (ghostty / "ssh-theme.zsh").read_text(), re.M)
+        bash = re.findall(r"^ +(\S+)\) echo (\S+); break",
+                          (ghostty / "ssh-theme.bash").read_text(), re.M)
+        self.assertEqual(bash, zsh)
+        powershell = re.findall(r"^ +'(\^\S+)' \{ return '(\S+)' \}",
+                                (ghostty / "ssh-theme.ps1").read_text(), re.M)
+        self.assertEqual([theme for _, theme in powershell], [theme for _, theme in zsh])
+        for (pattern, theme), (names, _) in zip(powershell, zsh):
+            for name in names.split("|"):
+                with self.subTest(theme=theme, name=name):
+                    self.assertRegex(name.replace("*", "example"), pattern)
+
     def test_mail_calendar_retired(self):
         self.assertFalse(self.config["mailSyncService"])
         self.assertFalse(self.config["mailSyncTimer"])
