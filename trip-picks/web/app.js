@@ -111,7 +111,7 @@ function render() {
   main.innerHTML = `<section class="heading">
     <div><div class="kicker">${escape(trip.title)} ${icon('plane')}</div><h1>${card ? 'Your next pick' : mode === 'list' ? 'My activities' : 'Family picks'}</h1></div>
     <div id="progress"></div></section>
-    ${mode === 'family' ? `<div class="bar"><span>Ratings and flags are shared. Notes stay private.</span>
+    ${mode === 'family' ? `<div class="bar"><span>Ratings and flags are shared with travelers visiting each destination. Notes stay private.</span>
       <div><button data-action="refresh">${icon('refresh')} Refresh</button>${trip.me.owner ? '<button class="primary" data-action="people">Add traveler</button>' : ''}</div></div>` : ''}
     <section class="filters" aria-label="Filter activities">
       ${!card ? `<label class="searchbox">${icon('search')}<input id="search" type="search" aria-label="Search activities" placeholder="Search activities or cities" value="${escape(query)}"></label>` : ''}
@@ -184,12 +184,13 @@ function compare(items) {
   const people = family.people.filter(p => p.active);
   const votes = new Map(family.votes.map(v => [`${v.activity}:${v.person}`,v]));
   return items.map(a => {
-    const answers = people.map(p => ({name:p.name, ...votes.get(`${a.id}:${p.id}`)}));
+    const participants = a.travelers ? people.filter(p => a.travelers.includes(p.id)) : people;
+    const answers = participants.map(p => ({name:p.name, ...votes.get(`${a.id}:${p.id}`)}));
     const values = answers.map(v => v.score).filter(Boolean);
     const average = values.length ? values.reduce((s,n) => s+n,0)/values.length : 0;
     const cant = answers.some(v => v.flag === "Can't do");
     const likes = values.filter(n => n >= 4).length;
-    const match = !cant && people.length > 1 && likes === people.length;
+    const match = !cant && answers.length > 1 && likes === answers.length;
     const split = likes && values.some(n => n <= 2);
     const must = answers.some(v => v.flag === 'Must do');
     return {a,answers,average,match,split,must,cant,likes};
@@ -200,7 +201,7 @@ function sharedRow({a, answers, average, match, likes}) {
   return `<article class="row shared" data-id="${escape(a.id)}">
     <button data-detail="${escape(a.id)}" class="cover" aria-label="Details for ${escape(a.title)}">${photo(a,true)}</button>
     <div class="body">${place(a)}<h2>${escape(a.title)}</h2>
-    <p>${match ? '<strong>Everyone’s in!</strong>' : `${likes} of ${answers.length} interested`} · ${average ? average.toFixed(1) + ' / 5 average' : 'No scores yet'}</p>
+    <p>${match ? `<strong>${answers.length === 2 ? 'Both interested' : 'Everyone’s in!'}</strong>` : `${likes} of ${answers.length} interested`} · ${average ? average.toFixed(1) + ' / 5 average' : 'No scores yet'}</p>
     <div class="people">${answers.map(v => `<span class="s${v.score || 0}">${escape(v.name)} <b>${v.score ?? '–'}</b> ${escape(v.flag)}</span>`).join('')}</div>
     <button class="text" data-detail="${escape(a.id)}">Details & my rating ${icon('right')}</button></div></article>`;
 }
@@ -248,7 +249,7 @@ function help() {
     <ol>${scores.map(n => `<li>${labels[n]}</li>`).join('')}</ol>
     <p><b>Later</b> leaves the score blank. <b>Undo</b> reverses your last change. In <b>My list</b>, search or filter by rating, then select a new one.</p>
     <p>Use <b>Details & notes</b> to mark a non-negotiable “Must do” or a “Can’t do” if you can’t participate. You can also clear your rating there.</p>
-    <p><b>Family</b> shows scores and constraints to everyone on this trip. Notes are private to your profile. Ideas are shared.</p>`);
+    <p><b>Family</b> shows scores, constraints and ideas to the people visiting each destination. Notes are private to your profile.</p>`);
 }
 function roster() {
   modal('Travelers', `<p>Make a personal sign-in link for each traveler. Send it only to that person.</p>
@@ -272,9 +273,12 @@ async function manage(params, name) {
   await load();
 }
 function idea() {
-  modal('Suggest an activity', `<p>Everyone can rate your idea once you add it.</p><form id="newidea">
-    <label>Destination<input list="cities" value="${escape(city)}" name="city" required maxlength="64"></label>
-    <datalist id="cities">${unique('city').map(c => `<option value="${escape(c)}"></option>`).join('')}</datalist>
+  const destination = trip.fixedDestinations
+    ? `<select name="city" required>${options(unique('city'),city,'Choose a destination')}</select>`
+    : `<input list="cities" value="${escape(city)}" name="city" required maxlength="64">
+       <datalist id="cities">${unique('city').map(c => `<option value="${escape(c)}"></option>`).join('')}</datalist>`;
+  modal('Suggest an activity', `<p>People visiting this destination can see and rate your idea.</p><form id="newidea">
+    <label>Destination${destination}</label>
     <label>Activity<input name="title" required maxlength="120"></label>
     <label>Why go?<textarea rows="3" name="why" maxlength="500"></textarea></label>
     <label>Website (optional)<input type="url" name="link" maxlength="1024" placeholder="https://"></label>

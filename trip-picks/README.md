@@ -6,10 +6,27 @@ Swipes left and right always give a 2 and a 4 respectively. Later leaves the
 score blank. A blank and a neutral 3 are distinct. The list supports search,
 review by score, and changing or clearing a vote. Flags are independent of scores.
 
-**Family** shows each active traveler's scores and flags. Only the signed-in
-profile receives its notes. A match requires at least two active travelers, all
-at 4 or 5 and nobody marked “Can't do”. Averages exclude missing responses.
-**+ Idea** adds an activity for everyone. Open Family again or refresh for new votes.
+**Family** shows the scores and flags of active travelers visiting each destination.
+Only the signed-in profile receives its notes. A match requires at least two active
+participants for that destination, all at 4 or 5 and nobody marked “Can't do”.
+Averages exclude missing responses. **+ Idea** shares an activity with those
+travelers. Open Family again or refresh for new votes.
+
+## Separate itineraries
+
+The server creates `destination_travelers(city, person)` on startup. A destination
+with no rows is shared by all travelers. To restrict a destination, insert rows
+for every participating `people.id` using the exact `activities.city` in one
+transaction. Include the organizer if appropriate. Membership survives link
+replacement; new profiles only see shared destinations by default. Removing the
+last row makes a destination shared again. Keep these settings in the private
+database. Back it up before changing membership.
+
+The server filters activities, photos and votes, and limits rating changes to
+participants. Earlier answers from exempt travelers stay stored and do not count.
+When any destination is restricted, ideas must use an existing visible destination
+so a misspelled name cannot accidentally become a shared destination. Reload any
+already-open tabs after a change to pick up the new lists and progress totals.
 
 ## Personal access
 
